@@ -111,9 +111,14 @@ func TestLocalizeJPInventoryToCN(t *testing.T) {
 func TestCNPetExportKeepsCustomNicknames(t *testing.T) {
 	raw := []byte(`{
 		"pets_export": {
-			"six_dim_names": {"1": "攻击"},
-			"boxes": [{"index": 1, "name": "主力", "count": 1, "limit": 30}],
-			"pets": [{"guid": "1", "pet_id": 500026, "name": "小龙宝", "box_name": "主力"}]
+			"six_dim_names": {"1": "攻击", "3": "防御"},
+			"boxes": [{"index": 1, "name": "お気に入り・1", "count": 3, "limit": 30}],
+			"species_counts": [{"pet_id": 500357, "name": "啵啵丁", "count": 2}],
+			"pets": [
+				{"guid": "1", "pet_id": 500026, "name": "小龙宝", "box_name": "お気に入り・1"},
+				{"guid": "2", "pet_id": 500357, "name": "啵啵丁", "box_name": "お気に入り・1", "special": 2, "is_flash": true, "is_special": true},
+				{"guid": "3", "pet_id": 500357, "name": "ミク", "box_name": "お気に入り・1", "special": 2, "is_flash": true, "is_special": true}
+			]
 		}
 	}`)
 	got, err := ParseNativePetsRaw(raw)
@@ -123,18 +128,26 @@ func TestCNPetExportKeepsCustomNicknames(t *testing.T) {
 	if got.Pets[0].Name != "小龙宝" {
 		t.Fatalf("custom CN nickname overwritten: %q", got.Pets[0].Name)
 	}
+	if got.Pets[1].Name != "啵啵丁" {
+		t.Fatalf("CN pure-flash pet mislabeled as star: %q", got.Pets[1].Name)
+	}
+	if got.Pets[2].Name != "ミク" {
+		t.Fatalf("CN pet with JP nickname overwritten: %q", got.Pets[2].Name)
+	}
 }
 
 func TestJPPetExportKeepsCustomNicknames(t *testing.T) {
 	raw := []byte(`{
 		"pets_export": {
 			"six_dim_names": {"1": "攻撃"},
-			"boxes": [{"index": 1, "name": "キボ小屋 1号", "count": 3, "limit": 30}],
-			"species_counts": [{"pet_id": 500026, "name": "アズドラーン", "count": 2}, {"pet_id": 500002, "name": "レイニィ", "count": 1}],
+			"boxes": [{"index": 1, "name": "キボ小屋 1号", "count": 5, "limit": 30}],
+			"species_counts": [{"pet_id": 500026, "name": "アズドラーン", "count": 2}, {"pet_id": 500002, "name": "レイニィ", "count": 3}],
 			"pets": [
 				{"guid": "1", "pet_id": 500026, "name": "星彩のアズドラーン", "box_index": 1, "box_name": "キボ小屋 1号", "is_special": true, "special": 4},
 				{"guid": "2", "pet_id": 500026, "name": "ポチ丸", "box_index": 1, "box_name": "キボ小屋 1号"},
-				{"guid": "3", "pet_id": 500002, "name": "異彩のレイニィ", "box_index": 1, "box_name": "キボ小屋 1号", "is_color": true}
+				{"guid": "3", "pet_id": 500002, "name": "異彩のレイニィ", "box_index": 1, "box_name": "キボ小屋 1号", "is_color": true, "is_special": true, "special": 1, "color": 1},
+				{"guid": "4", "pet_id": 500002, "name": "レイニィ", "box_index": 1, "box_name": "キボ小屋 1号", "is_flash": true, "is_special": true, "special": 2},
+				{"guid": "5", "pet_id": 500002, "name": "星彩のレイニィ", "box_index": 1, "box_name": "キボ小屋 1号", "is_color": true, "is_flash": true, "is_special": true, "special": 5}
 			]
 		}
 	}`)
@@ -150,5 +163,11 @@ func TestJPPetExportKeepsCustomNicknames(t *testing.T) {
 	}
 	if got.Pets[2].Name != "异色水灵仔" {
 		t.Fatalf("default JP color name = %q, want 异色水灵仔", got.Pets[2].Name)
+	}
+	if got.Pets[3].Name != "水灵仔" {
+		t.Fatalf("default JP pure-flash name = %q, want 水灵仔", got.Pets[3].Name)
+	}
+	if got.Pets[4].Name != "星彩水灵仔" {
+		t.Fatalf("default JP star+flash name = %q, want 星彩水灵仔", got.Pets[4].Name)
 	}
 }

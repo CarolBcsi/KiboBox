@@ -45,10 +45,7 @@ func getZHCNDict() *zhCNDictData {
 
 func containsJapaneseKana(s string) bool {
 	for _, r := range s {
-		if (r >= 0x3040 && r <= 0x309F) || (r >= 0x30A0 && r <= 0x30FF) {
-			return true
-		}
-		if r == 'ー' || r == '・' {
+		if (r >= 0x3041 && r <= 0x3096) || (r >= 0x30A1 && r <= 0x30FA) {
 			return true
 		}
 	}
@@ -72,15 +69,31 @@ func isJapanesePetExport(out *nativePetExport) bool {
 	if out == nil {
 		return false
 	}
+	// 优先依据玩家不可修改的系统配置表判定语言，避免国服玩家自定义日文昵称/小屋名误判。
+	hasCNSystem := false
 	for _, v := range out.SixDimNames {
-		if containsJapaneseKana(v) || v == "攻撃" || v == "防御" || v == "会心率" {
+		if containsJapaneseKana(v) || v == "攻撃" || v == "会心率" {
 			return true
+		}
+		if v == "攻击" || v == "暴击率" {
+			hasCNSystem = true
 		}
 	}
 	for _, v := range out.LaborNames {
 		if containsJapaneseKana(v) || v == "点火" || v == "手作業" || v == "伐採" || v == "採鉱" {
 			return true
 		}
+		if v == "燃火" || v == "耕作" || v == "伐木" || v == "采矿" {
+			hasCNSystem = true
+		}
+	}
+	for _, sp := range out.SpeciesCounts {
+		if containsJapaneseKana(sp.Name) {
+			return true
+		}
+	}
+	if hasCNSystem {
+		return false
 	}
 	for _, b := range out.Boxes {
 		if strings.Contains(b.Name, "キボ小屋") || containsJapaneseKana(b.Name) {
@@ -88,7 +101,7 @@ func isJapanesePetExport(out *nativePetExport) bool {
 		}
 	}
 	for _, p := range out.Pets {
-		if containsJapaneseKana(p.Name) || containsJapaneseKana(p.BoxName) {
+		if strings.Contains(p.BoxName, "キボ小屋") || containsJapaneseKana(p.BoxName) {
 			return true
 		}
 	}
@@ -102,14 +115,14 @@ func localizeBoxNameToCN(name string) string {
 	return name
 }
 
-func localizePetDisplayName(base string, isSpecial, isColor bool) string {
+func localizePetDisplayName(base string, isStar, isColor bool) string {
 	if base == "" {
 		return ""
 	}
-	if isSpecial && !strings.HasPrefix(base, "星彩") {
+	if isStar && !strings.HasPrefix(base, "星彩") {
 		return "星彩" + base
 	}
-	if isColor && !isSpecial && !strings.HasPrefix(base, "异色") {
+	if isColor && !isStar && !strings.HasPrefix(base, "异色") {
 		return "异色" + base
 	}
 	return base
@@ -232,7 +245,9 @@ func localizePetExportToCN(out *nativePetExport) {
 		p := &out.Pets[i]
 		p.BoxName = localizeBoxNameToCN(p.BoxName)
 		if cn := dict.Pets[strconv.Itoa(p.PetID)]; cn != "" && isDefaultJPPetName(p.Name, p.PetID, dict, speciesJPNames) {
-			p.Name = localizePetDisplayName(cn, p.IsSpecial || p.Special > 0, p.IsColor)
+			star := p.Special&4 != 0
+			color := p.Color > 0 || (!star && p.IsColor)
+			p.Name = localizePetDisplayName(cn, star, color)
 		}
 	}
 }
