@@ -457,9 +457,20 @@ func capturePositionText(point nativeCapturePoint) string {
 		int(math.Round(point.Position[0])), int(math.Round(point.Position[1])), int(math.Round(point.Position[2])))
 }
 
-// catalogMapDialog 是点缩略图后的大图弹窗：1060 宽，标题、画布、来源三段。
+// catalogMapDialog 是点缩略图后的大图弹窗：最高 1060 宽，小屏按窗口等比缩放。
 func (a *nativeApp) catalogMapDialog(panel ui.Element) {
-	const panelW = 1060
+	vp := ui.Current().Size().Get()
+	panelW := float32(1060)
+	if vp.Width > 0 {
+		panelW = min32(1060, max32(vp.Width-48, 360))
+	}
+	viewW := panelW - 32
+	viewH := float32(captureViewHeight) * (viewW / float32(captureViewWidth))
+	if vp.Height > 0 {
+		if maxH := max32(vp.Height-170, 220); viewH > maxH {
+			viewH = maxH
+		}
+	}
 	a.applyGlassDialogSurface(panel.Style(s.Width(panelW), s.Padding(0)), 20).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Padding(14, 16, 10, 16), s.Align(s.Start), s.Gap(12)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
@@ -470,7 +481,7 @@ func (a *nativeApp) catalogMapDialog(panel ui.Element) {
 		})
 		ui.Box().Style(s.Width(s.Fill), s.Padding(0, 16)).Children(func() {
 			crop := a.catalogState.mapPreview
-			ui.Box().Style(s.Width(captureViewWidth), s.Height(captureViewHeight), s.Radius(10), s.Overflow(s.Clip), s.Background(a.pal.surface)).Draw(func(p *ui.Painter, r ui.Rect) {
+			ui.Box().Style(s.Width(viewW), s.Height(viewH), s.Radius(10), s.Overflow(s.Clip), s.Background(a.pal.surface)).Draw(func(p *ui.Painter, r ui.Rect) {
 				a.captureDraw(p, r, crop, 12, true)
 			})
 		})

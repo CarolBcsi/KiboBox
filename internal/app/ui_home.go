@@ -61,9 +61,6 @@ func (a *nativeApp) homePage() {
 			})
 		})
 	})
-	if a.homeState.productionOpen.Get() {
-		a.productionDialog()
-	}
 }
 
 func (a *nativeApp) homeHeader() {
@@ -298,6 +295,7 @@ func (a *nativeApp) homeParams() {
 		b := motionButton().Style(s.Padding(7, 14), s.Radius(9), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Background(a.pal.paper), s.Hover(s.BorderColor(a.pal.accent))).Children(func() {
 			ui.Text("奇波与科技").Style(s.FontSize(13), s.TextColor(a.pal.ink))
 		})
+		a.homeState.productionAnchor = b
 		b.OnClick(func() {
 			a.openProduction()
 		})

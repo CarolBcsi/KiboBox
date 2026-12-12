@@ -73,6 +73,9 @@ func (a *nativeApp) petToolbarPopover(key string, width, panelWidth, height floa
 		})
 		anchor = trigger
 	}
+	panelWidth = max32(panelWidth, width)
+	viewHeight := min32(height, 240)
+	popLayout := a.popoverLayout("toolbar:" + key)
 	trigger.OnClick(func() {
 		if disabled {
 			return
@@ -81,21 +84,20 @@ func (a *nativeApp) petToolbarPopover(key string, width, panelWidth, height floa
 		if next {
 			a.petsState.filterDraft.Open = key
 			a.petsPopoverAnimate = key
+			a.prepareAnchoredPopover(popLayout, anchor, panelWidth, viewHeight+10)
 		} else {
 			a.petsState.filterDraft.Open = ""
 			a.petsPopoverAnimate = ""
 		}
 		poppedSig.Set(next)
 	})
-	ui.PopoverBase(anchor, poppedSig, func(panel ui.Element) {
-		panelWidth = max32(panelWidth, width)
-		viewHeight := min32(height, 240)
-		panelAttrs := []s.Attr{s.Width(panelWidth)}
+	a.anchoredPopoverDialog(anchor, poppedSig, popLayout, "pet-toolbar-popover", panelWidth, viewHeight+10, func() bool {
 		if a.petsPopoverAnimate == key {
-			panelAttrs = append(panelAttrs, popoverEnter(false)...)
 			a.petsPopoverAnimate = ""
+			return true
 		}
-		panel.Style(panelAttrs...).Label("pet-toolbar-popover")
+		return false
+	}, func() {
 		a.glassPopoverCard(panelWidth, 1, func() {
 			ui.ScrollView().TrackScroll(a.scrollState("popover:"+key)).Style(s.Width(panelWidth-10), s.Height(viewHeight), s.MinHeight(0)).Children(func() {
 				ui.Column().Style(s.Width(panelWidth-10), s.Height(height), s.Gap(1)).Children(func() {
@@ -103,7 +105,7 @@ func (a *nativeApp) petToolbarPopover(key string, width, panelWidth, height floa
 				})
 			})
 		})
-	}, ui.Placement{Side: ui.SideBottom, Align: s.Center, Offset: 5, EdgeMargin: 8})
+	})
 	ui.Effect(func() {
 		if !poppedSig.Get() && a.petsState.filterDraft.Open == key {
 			a.petsState.filterDraft.Open = ""

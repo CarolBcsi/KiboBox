@@ -63,7 +63,7 @@ func (a *nativeApp) petsToolbar() {
 			if a.petsState.assignments == nil {
 				a.petsState.assignments = map[string]bool{}
 			}
-			a.petMultiToolbarMenu("pet-assignment", "全部派驻状态", petAssignmentChoices, a.petsState.assignments)
+			a.petMultiToolbarMenu("pet-assignment", "全部派驻", petAssignmentChoices, a.petsState.assignments)
 
 			if !a.petCardsShowEmptySlots() {
 				a.petSortToolbarMenu()
@@ -75,12 +75,10 @@ func (a *nativeApp) petsToolbar() {
 				filterLabel = fmt.Sprintf("筛选 (%d)", filterCount)
 			}
 			if len(a.pets.Pets) == 0 {
+				a.petsState.filterAnchor = ui.Element{}
 				a.petDisabledButton(filterLabel)
 			} else {
-				a.petToolButton(filterLabel, filterCount > 0, func() {
-					a.petsState.filterDraft = a.petsState.filter.clone()
-					a.petsState.filterOpen.Set(true)
-				})
+				a.petsState.filterAnchor = a.petToolButton(filterLabel, filterCount > 0, a.openPetFilterModal)
 			}
 			a.petQuietButton("重置", func() {
 				a.petsState.query = ""
@@ -279,7 +277,7 @@ func (a *nativeApp) petFilterChips() {
 	})
 }
 
-func (a *nativeApp) petToolButton(label string, active bool, action func()) {
+func (a *nativeApp) petToolButton(label string, active bool, action func()) ui.Element {
 	bg := a.pal.paper
 	border := a.pal.line
 	textColor := a.pal.ink
@@ -302,6 +300,7 @@ func (a *nativeApp) petToolButton(label string, active bool, action func()) {
 	b.OnClick(func() {
 		action()
 	})
+	return b
 }
 
 func (a *nativeApp) petDisabledButton(label string) {

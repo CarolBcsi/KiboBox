@@ -466,22 +466,34 @@ func (a *nativeApp) openProduction() {
 	a.homeState.prodCook1 = a.settings.TechCookTool1
 	a.homeState.prodCook2 = a.settings.TechCookTool2
 	a.homeState.prodLoaded = true
+	if a.win != nil {
+		w, _ := a.win.ContentSize()
+		dw := float32(620)
+		if maxW := float32(w) * 0.92; maxW > 0 && maxW < dw {
+			dw = maxW
+		}
+		if dw < 420 {
+			dw = 420
+		}
+		a.prepareDialogGrow(&a.homeState.productionGrow, a.homeState.productionAnchor, dw, 420)
+	}
 	a.homeState.productionOpen.Set(true)
 }
 
 func (a *nativeApp) productionDialog() {
-	c := ui.Current()
-	dialogWidth := float32(620)
-	if w := c.Size().Get().Width * 0.92; w > 0 && w < dialogWidth {
-		dialogWidth = w
+	winSize := ui.Current().Size()
+	dialogWidth := func() float32 {
+		dw := float32(620)
+		if w := winSize.Get().Width * 0.92; w > 0 && w < dw {
+			dw = w
+		}
+		if dw < 420 {
+			dw = 420
+		}
+		return dw
 	}
-	if dialogWidth < 420 {
-		dialogWidth = 420
-	}
-	ui.DialogBase(a.homeState.productionOpen, func(backdrop, panel ui.Element) {
-		a.styleGlassDialogBackdrop(backdrop)
-		styleDialogPanelMotion(panel)
-		a.applyGlassDialogSurface(panel.Style(s.Width(dialogWidth), s.Padding(0)), 18).Children(func() {
+	a.anchoredDialog(a.homeState.productionOpen, &a.homeState.productionGrow, 18, dialogWidth, nil, func(panel ui.Element) {
+		panel.Style(s.Padding(0)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Padding(14, 18), s.Align(s.Center), s.BorderColor(a.pal.line), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 				ui.Text("奇波与科技").Style(s.FontSize(16), s.FontWeight(s.Bold))
 				ui.Box().Style(s.Grow(1))
@@ -490,40 +502,57 @@ func (a *nativeApp) productionDialog() {
 				})
 			})
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16, 18, 20, 18), s.Gap(14)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Radius(14), s.Wrap(true), s.Gap(14), s.Align(s.Center)).Children(func() {
-					a.productionField("作物成熟提速 %", "prodFarm", &a.homeState.prodFarm, 0, 100)
-					a.productionField("加工提速 %", "prodCraft", &a.homeState.prodCraft, 0, 100)
-					a.productionField("种植先锋 %", "prodPlant", &a.homeState.prodPlant, 0, 60)
-					a.productionField("浇水先锋 %", "prodWater", &a.homeState.prodWater, 0, 60)
-					a.productionField("浇水提速 %", "prodWaterSpeed", &a.homeState.prodWaterSpeed, 0, 100)
-					a.productionField("省种 %", "prodSeedSave", &a.homeState.prodSeedSave, 0, 80)
-					ui.Row().Style(s.Width(190), s.Align(s.Center), s.Gap(6)).Children(func() {
-						ui.Text("土壤科技").Style(s.FontSize(13), s.TextColor(a.pal.muted), s.NoWrap(true))
-						soilLabels := []string{"未解锁", "Ⅰ +0.1 亩产", "Ⅱ +0.2 亩产"}
-						a.petSelectMenu(a.homeState.prodSoilLabel, soilLabels, petSelectConfig{
-							Width:    petSelectButtonWidth(a.homeState.prodSoilLabel, 13, 8, 62, 0),
-							FontSize: 13,
-							PadX:     8,
-						}, func(v string) {
-							a.homeState.prodSoilLabel = v
-							switch v {
-							case "Ⅱ +0.2 亩产":
-								a.homeState.prodSoil = 2
-							case "Ⅰ +0.1 亩产":
-								a.homeState.prodSoil = 1
-							default:
-								a.homeState.prodSoil = 0
-							}
-							a.invalidate()
+				cardStyle := []s.Attr{s.Width(s.Fill), s.Padding(14, 16), s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Radius(14), s.Gap(12)}
+				ui.Column().Style(cardStyle...).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
+						a.productionField("作物成熟提速 %", "prodFarm", &a.homeState.prodFarm, 0, 100)
+						a.productionField("加工提速 %", "prodCraft", &a.homeState.prodCraft, 0, 100)
+					})
+					ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
+						a.productionField("种植先锋 %", "prodPlant", &a.homeState.prodPlant, 0, 60)
+						a.productionField("浇水先锋 %", "prodWater", &a.homeState.prodWater, 0, 60)
+					})
+					ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
+						a.productionField("浇水提速 %", "prodWaterSpeed", &a.homeState.prodWaterSpeed, 0, 100)
+						a.productionField("省种 %", "prodSeedSave", &a.homeState.prodSeedSave, 0, 80)
+					})
+					ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
+						ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
+							ui.Text("土壤科技").Style(s.Width(104), s.NoShrink(true), s.FontSize(13), s.TextColor(a.pal.muted), s.NoWrap(true))
+							soilLabels := []string{"未解锁", "Ⅰ +0.1 亩产", "Ⅱ +0.2 亩产"}
+							a.petSelectMenu(a.homeState.prodSoilLabel, soilLabels, petSelectConfig{
+								Width:    petSelectButtonWidth(a.homeState.prodSoilLabel, 13, 8, 62, 0),
+								FontSize: 13,
+								PadX:     8,
+							}, func(v string) {
+								a.homeState.prodSoilLabel = v
+								switch v {
+								case "Ⅱ +0.2 亩产":
+									a.homeState.prodSoil = 2
+								case "Ⅰ +0.1 亩产":
+									a.homeState.prodSoil = 1
+								default:
+									a.homeState.prodSoil = 0
+								}
+								a.invalidate()
+							})
 						})
+						ui.Box().Style(s.Grow(1), s.MinWidth(0))
 					})
 				})
-				ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Radius(14), s.Wrap(true), s.Gap(14), s.Align(s.Center)).Children(func() {
-					a.productionCheck(&a.homeState.prodTool1, "农具改良 Ⅰ")
-					a.productionCheck(&a.homeState.prodTool2, "农具改良 Ⅱ")
-					a.productionCheck(&a.homeState.prodCookMaster, "料理达人 +10% 产出")
-					a.productionCheck(&a.homeState.prodCook1, "加工工具 Ⅰ")
-					a.productionCheck(&a.homeState.prodCook2, "加工工具 Ⅱ")
+				ui.Column().Style(cardStyle...).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
+						a.productionCheck(&a.homeState.prodTool1, "农具改良 Ⅰ")
+						a.productionCheck(&a.homeState.prodTool2, "农具改良 Ⅱ")
+					})
+					ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
+						a.productionCheck(&a.homeState.prodCookMaster, "料理达人 +10% 产出")
+						a.productionCheck(&a.homeState.prodCook1, "加工工具 Ⅰ")
+					})
+					ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
+						a.productionCheck(&a.homeState.prodCook2, "加工工具 Ⅱ")
+						ui.Box().Style(s.Grow(1), s.MinWidth(0))
+					})
 				})
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
 					ui.Text("这些加成同样作用于作物与推荐。").Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Grow(1))
@@ -540,8 +569,8 @@ func (a *nativeApp) productionDialog() {
 }
 
 func (a *nativeApp) productionField(label, key string, value *float64, lo, hi float64) {
-	ui.Row().Style(s.Width(190), s.Align(s.Center), s.Gap(6)).Children(func() {
-		ui.Text(label).Style(s.FontSize(13), s.TextColor(a.pal.muted), s.NoWrap(true))
+	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Text(label).Style(s.Width(104), s.NoShrink(true), s.FontSize(13), s.TextColor(a.pal.muted), s.NoWrap(true))
 		ui.Box().Style(s.Width(70), s.NoShrink(true)).Children(func() {
 			a.numberField("prod-"+key, value, lo, hi, 62, 13, 30, 8, 4)
 		})
@@ -549,7 +578,7 @@ func (a *nativeApp) productionField(label, key string, value *float64, lo, hi fl
 }
 
 func (a *nativeApp) productionCheck(value *bool, label string) {
-	ui.Box().Style(s.Width(190)).Children(func() {
+	ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 		sig := ui.NewSignal(*value)
 		ui.Checkbox(sig, label)
 		ui.Effect(func() {

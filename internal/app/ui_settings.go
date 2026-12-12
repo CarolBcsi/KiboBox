@@ -163,9 +163,22 @@ func (a *nativeApp) dataSyncNoticeModal() {
 }
 
 func (a *nativeApp) settingsModal() {
+	winSize := ui.Current().Size()
+	panelW := func() float32 {
+		if w := winSize.Get().Width; w > 0 {
+			return min32(settingsPanelWidth, max32(w-48, 360))
+		}
+		return settingsPanelWidth
+	}
+	panelH := func() float32 {
+		if h := winSize.Get().Height; h > 0 {
+			return max32(h-72, 420)
+		}
+		return settingsPanelHeight
+	}
 	ui.DialogBase(a.settingsOpen, func(backdrop, panel ui.Element) {
 		a.styleGlassDialogBackdrop(backdrop)
-		panel.Style(mygostyle.Width(settingsPanelWidth), mygostyle.Height(settingsPanelHeight), mygostyle.MaxWidth(settingsPanelWidth),
+		panel.Style(mygostyle.Width(panelW), mygostyle.Height(panelH), mygostyle.MaxWidth(settingsPanelWidth),
 			mygostyle.Padding(0), mygostyle.Background(mygostyle.RGBA(0, 0, 0, 0)), mygostyle.BorderWidth(0),
 			ui.Animate(settingsGrowMotion),
 			mygostyle.Enter(

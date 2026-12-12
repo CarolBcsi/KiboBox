@@ -79,14 +79,29 @@ func (a *nativeApp) beginRefreshPhase(phase string) {
 					a.refreshLoop = false
 					stopped.Store(true)
 				}
-				a.invalidate()
+				a.invalidateRefresh()
 			})
 		}
 	}()
 }
 
-// finishRefresh 收尾：先保证加载状态至少一个涟漪周期，再定格兰或叉，之后淡回箭头。
+func (a *nativeApp) invalidateRefresh() {
+	if a.refreshTick != nil {
+		a.refreshTick.Update(func(v int) int { return v + 1 })
+	}
+}
+
+// finishRefresh 收尾：先保证加载状态至少一个涟漪周期，再定格对勾或叉，之后淡回箭头。
 func (a *nativeApp) finishRefresh(fail bool, after func()) {
+	a.finishRefreshWith(fail, true, after)
+}
+
+// finishRefreshQuiet 仅驱动右上角刷新图标收尾，不触发整棵页面树重建（用于后台同步无变化场景）。
+func (a *nativeApp) finishRefreshQuiet(fail bool, after func()) {
+	a.finishRefreshWith(fail, false, after)
+}
+
+func (a *nativeApp) finishRefreshWith(fail, fullInvalidate bool, after func()) {
 	go func() {
 		if remain := refreshSpinMinimum - time.Since(a.refreshStarted); remain > 0 {
 			time.Sleep(remain)
@@ -105,7 +120,11 @@ func (a *nativeApp) finishRefresh(fail bool, after func()) {
 			if after != nil {
 				after()
 			}
-			a.invalidate()
+			if fullInvalidate {
+				a.invalidate()
+			} else {
+				a.invalidateRefresh()
+			}
 		})
 	}()
 }

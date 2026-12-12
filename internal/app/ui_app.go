@@ -157,14 +157,17 @@ type nativeCatalogState struct {
 
 	// 筛选弹窗草稿
 	filterOpen     *ui.Signal[bool]
+	filterGrow     dialogGrowAnchor
 	filterName     string
 	filterDraft    map[string]bool
 	filterDraftAll bool
 	filterQuery    string
 
 	// 配置筛选弹窗草稿
-	configOpen  *ui.Signal[bool]
-	configDraft []nativeCatalogFacet
+	configOpen   *ui.Signal[bool]
+	configAnchor ui.Element
+	configGrow   dialogGrowAnchor
+	configDraft  []nativeCatalogFacet
 
 	selected   string
 	detailOpen *ui.Signal[bool]
@@ -197,6 +200,8 @@ type nativePetsState struct {
 	toolbarWidths     map[string]*petToolbarWidthAnim
 	live              bool
 	filterOpen        *ui.Signal[bool]
+	filterAnchor      ui.Element
+	filterGrow        dialogGrowAnchor
 	housePickerOpen   *ui.Signal[bool]
 	housePickerAnchor ui.Element
 	housePickerShiftX float32
@@ -248,8 +253,10 @@ type nativeHomeState struct {
 	marketSyncing  bool
 	multiplier     float64
 	multiApplied   float64
-	productionOpen *ui.Signal[bool]
-	prodLoaded     bool
+	productionOpen   *ui.Signal[bool]
+	productionAnchor ui.Element
+	productionGrow   dialogGrowAnchor
+	prodLoaded       bool
 	prodFarm       float64
 	prodCraft      float64
 	prodPlant      float64
@@ -298,6 +305,7 @@ type nativeApp struct {
 	toastSeq            int
 	toasts              []*activeToast
 	toastHovered        map[int]bool
+	popoverLayouts      map[string]*anchoredPopoverLayout
 	toastTickerActive   bool
 	toastRev            *ui.Signal[int]
 	refreshStarted      time.Time
@@ -306,6 +314,7 @@ type nativeApp struct {
 	refreshFade           float32 // 指示器可见度 0..1
 	refreshLoop           bool
 	refreshBusy           bool
+	refreshTick           *ui.Signal[int]
 	petAutoSyncStop       chan struct{}
 	petAutoSyncBusy       bool
 	petAutoSyncInterval   time.Duration
@@ -481,6 +490,7 @@ func newNativeApp(build buildInfo, pinned bool) *nativeApp {
 		weeklyOpen:         ui.NewSignal(false),
 		toastRev:           ui.NewSignal(0),
 		toastHovered:       map[int]bool{},
+		refreshTick:        ui.NewSignal(0),
 		petsState: nativePetsState{
 			selectedByHouse: map[string]string{},
 			filter:          newFilterState(),
@@ -660,10 +670,11 @@ func (a *nativeApp) view() {
 
 	// 全部弹窗挂在 rev 重建之外：弹窗内切菜单、改开关或搜索只重建面板内容，
 	// 不再销毁重挂 DialogBase 导致遮罩和面板重播入场动画。
-	a.mountedDialog(a.petsState.filterOpen, a.petFilterPage)
+	a.petFilterModal()
 	a.petHousePickerModal()
-	a.mountedDialog(a.catalogState.filterOpen, a.catalogFilterDialog)
-	a.mountedDialog(a.catalogState.configOpen, a.catalogConfigDialog)
+	a.catalogFilterModal()
+	a.catalogConfigModal()
+	a.productionDialog()
 	a.mountedDialog(a.catalogState.detailOpen, a.catalogDetailDialog)
 	a.mountedDialog(a.catalogState.mapOpen, a.catalogMapDialog)
 

@@ -243,7 +243,7 @@ func (a *nativeApp) catalogFilterCard() {
 					a.catalogState.scope = "全部"
 					a.invalidate()
 				})
-				a.catalogOutlineButton("配置筛选", a.catalogTrigramIcon, func() { a.catalogState.configOpen.Set(true) })
+				a.catalogState.configAnchor = a.catalogOutlineButton("配置筛选", a.catalogTrigramIcon, a.catalogOpenConfig)
 			})
 		})
 	})
@@ -335,7 +335,7 @@ func (a *nativeApp) catalogFacetButton(name, values string, active bool) {
 		}
 	})
 	b.OnClick(func() {
-		a.catalogOpenFilter(name)
+		a.catalogOpenFilter(name, b)
 	})
 }
 
@@ -384,7 +384,7 @@ func (a *nativeApp) catalogQuietButton(label string, action func()) {
 
 // catalogOutlineButton 是旧版 .outline：白底细边、墨色字；带 icon 的按钮把图标画出来，
 // 不依赖字体里有没有 ☷ 这类符号。
-func (a *nativeApp) catalogOutlineButton(label string, icon func(), action func()) {
+func (a *nativeApp) catalogOutlineButton(label string, icon func(), action func()) ui.Element {
 	b := motionButton().Style(s.Height(34), s.Padding(0, 11), s.Radius(8), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Background(a.pal.paper), s.Align(s.Center), s.Gap(7), s.Hover(s.Background(a.pal.hover))).Children(func() {
 		if icon != nil {
 			icon()
@@ -394,6 +394,7 @@ func (a *nativeApp) catalogOutlineButton(label string, icon func(), action func(
 	b.OnClick(func() {
 		action()
 	})
+	return b
 }
 
 // catalogDirectionButton 是旧版 .outline.direction：36 宽、38 高的方形描边按钮，与同行下拉框等高。

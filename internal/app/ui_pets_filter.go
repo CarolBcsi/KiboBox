@@ -256,12 +256,48 @@ func (a *nativeApp) petFilterNumeric(value *string, width float32) {
 	})
 }
 
+func petFilterPanelSize(width, height float32) (float32, float32) {
+	panelW := float32(560)
+	if width > 0 {
+		panelW = min32(560, max32(width-48, 360))
+	}
+	panelH := float32(800)
+	if height > 0 {
+		panelH = min32(800, max32(height-56, 360))
+	}
+	return panelW, panelH
+}
+
+func (a *nativeApp) openPetFilterModal() {
+	a.petsState.filterDraft = a.petsState.filter.clone()
+	if a.win != nil {
+		w, h := a.win.ContentSize()
+		panelW, panelH := petFilterPanelSize(float32(w), float32(h))
+		a.prepareDialogGrow(&a.petsState.filterGrow, a.petsState.filterAnchor, panelW, panelH)
+	}
+	a.scrollState("pets:filter").ScrollTo(0, 0)
+	a.petsState.filterOpen.Set(true)
+}
+
+func (a *nativeApp) petFilterModal() {
+	winSize := ui.Current().Size()
+	panelW := func() float32 {
+		w, _ := petFilterPanelSize(winSize.Get().Width, winSize.Get().Height)
+		return w
+	}
+	panelH := func() float32 {
+		_, h := petFilterPanelSize(winSize.Get().Width, winSize.Get().Height)
+		return h
+	}
+	a.anchoredDialog(a.petsState.filterOpen, &a.petsState.filterGrow, 20, panelW, panelH, a.petFilterPage)
+}
+
 func (a *nativeApp) petFilterPage(panel ui.Element) {
 	f := &a.petsState.filterDraft
-	// 内容栅格：面板 560，左右各 19；滚动区右侧多留 10 给滚动条；
-	// 卡片左右各 16 的内边距之后按列均分，不再写死每列宽度。
+	vp := ui.Current().Size().Get()
+	panelW, _ := petFilterPanelSize(vp.Width, vp.Height)
+	scrollW := panelW - 38
 	const (
-		scrollW = 522
 		colGap2 = 14
 		colGap3 = 12
 	)
@@ -269,15 +305,15 @@ func (a *nativeApp) petFilterPage(panel ui.Element) {
 	cardInner := contentW - petFilterCardPad*2
 	col2 := (cardInner - colGap2) / 2
 	col3 := (cardInner - colGap3*2) / 3
-	a.applyGlassDialogSurface(panel.Style(s.Width(560), s.Height(800), s.Padding(19)), 20).Children(func() {
-		ui.Row().Style(s.Width(522), s.Height(32), s.Margin(0, 0, 13, 0), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+	panel.Style(s.Padding(19)).Children(func() {
+		ui.Row().Style(s.Width(scrollW), s.Height(32), s.Margin(0, 0, 13, 0), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 			ui.Text("个体筛选").Style(s.FontSize(20), s.FontWeight(s.Bold))
 			a.modalCloseButton(func() {
 				a.petsState.filterOpen.Set(false)
 			})
 		})
 
-		ui.ScrollView().Style(s.Width(scrollW), s.Height(657), s.Padding(1, 15, 4, 5)).Children(func() {
+		ui.ScrollView().TrackScroll(a.scrollState("pets:filter")).Style(s.Width(scrollW), s.Grow(1), s.MinHeight(0), s.Padding(1, 15, 4, 5)).Children(func() {
 			ui.Column().Style(s.Width(contentW), s.Gap(12)).Children(func() {
 				a.petFilterCard("评级与好感", func() {
 					ui.Row().Style(s.Gap(colGap2)).Children(func() {
@@ -443,21 +479,22 @@ func (a *nativeApp) petFilterMenu(key string, width, height float32, summary str
 		ui.Text(summary).Style(textAttrs...)
 		a.petChevron(open)
 	})
+	viewHeight := height
+	if viewHeight > 240 {
+		viewHeight = 240
+	}
+	popLayout := a.popoverLayout("filter:" + key)
 	trigger.OnClick(func() {
 		next := !poppedSig.Get()
-		poppedSig.Set(next)
 		if next {
 			a.petsState.filterDraft.Open = key
+			a.prepareAnchoredPopover(popLayout, trigger, width, viewHeight+10)
 		} else {
 			a.petsState.filterDraft.Open = ""
 		}
+		poppedSig.Set(next)
 	})
-	ui.PopoverBase(trigger, poppedSig, func(panel ui.Element) {
-		viewHeight := height
-		if viewHeight > 240 {
-			viewHeight = 240
-		}
-		panel.Style(append([]s.Attr{s.Width(width)}, popoverEnter(false)...)...).Label("pet-filter-popover")
+	a.anchoredPopoverDialog(trigger, poppedSig, popLayout, "pet-filter-popover", width, viewHeight+10, nil, func() {
 		a.glassPopoverCard(width, 1, func() {
 			ui.ScrollView().Style(s.Width(width-10), s.Height(viewHeight), s.MinHeight(0)).Children(func() {
 				ui.Column().Style(s.Width(width-10), s.Height(height), s.Gap(1)).Children(rows)

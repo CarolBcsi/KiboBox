@@ -168,17 +168,23 @@ const (
 
 // refreshButton 是右上角的通用刷新：空闲箭头，加载涟漪，结束定格对勾或叉。
 func (a *nativeApp) refreshButton() {
+	if a.refreshTick == nil {
+		a.refreshTick = ui.NewSignal(0)
+	}
 	b := motionButton().Style(s.Width(36), s.Height(36), s.Radius(8), s.Background(s.Transparent), s.Hover(s.Background(a.pal.hover))).Children(func() {
 		ui.Box().Style(s.Width(36), s.Height(36), s.Position(s.Relative)).Children(func() {
-			fade := a.refreshFade
-			if fade < 1 {
-				ui.Icon(iconRefresh).Style(
-					s.Position(s.Absolute), s.Left(9.5), s.Top(9.5),
-					s.Width(17), s.Height(17), s.TextColor(a.pal.muted), s.Opacity(1-fade))
-			}
-			if fade > 0 {
-				a.refreshIndicator(fade)
-			}
+			ui.Dynamic(func() {
+				_ = a.refreshTick.Get()
+				fade := a.refreshFade
+				if fade < 1 {
+					ui.Icon(iconRefresh).Style(
+						s.Position(s.Absolute), s.Left(9.5), s.Top(9.5),
+						s.Width(17), s.Height(17), s.TextColor(a.pal.muted), s.Opacity(1-fade))
+				}
+				if fade > 0 {
+					a.refreshIndicator(fade)
+				}
+			})
 		})
 	})
 	b.Label("刷新数据")

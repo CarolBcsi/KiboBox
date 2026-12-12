@@ -218,24 +218,28 @@ func (a *nativeApp) petHouseToolbarMenu() {
 			ui.Text(selectedLabel).Style(s.FontSize(12.5), s.TextColor(a.pal.ink), s.NoWrap(true), s.Ellipsis(selectedLabel))
 		})
 	})
+	estListH := min32(float32(len(entries)*33+2), 320)
+	estPanelH := estListH + 48
+	popLayout := a.popoverLayout("toolbar:pet-house")
 	trigger.OnClick(func() {
 		next := !poppedSig.Get()
 		if next {
 			a.petsState.filterDraft.Open = "pet-house"
 			a.petsPopoverAnimate = "pet-house"
+			a.prepareAnchoredPopover(popLayout, trigger, panelWidth, estPanelH)
 		} else {
 			a.petsState.filterDraft.Open = ""
 			a.petsPopoverAnimate = ""
 		}
 		poppedSig.Set(next)
 	})
-	ui.PopoverBase(trigger, poppedSig, func(panel ui.Element) {
-		panelAttrs := []s.Attr{s.Width(panelWidth)}
+	a.anchoredPopoverDialog(trigger, poppedSig, popLayout, "pet-toolbar-popover", panelWidth, estPanelH, func() bool {
 		if a.petsPopoverAnimate == "pet-house" {
-			panelAttrs = append(panelAttrs, popoverEnter(false)...)
 			a.petsPopoverAnimate = ""
+			return true
 		}
-		panel.Style(panelAttrs...).Label("pet-toolbar-popover")
+		return false
+	}, func() {
 		querySig := ui.NewSignal("")
 		innerW := panelWidth - 10
 		a.glassPopoverCard(panelWidth, 5, func() {
@@ -270,7 +274,7 @@ func (a *nativeApp) petHouseToolbarMenu() {
 				})
 			})
 		})
-	}, ui.Placement{Side: ui.SideBottom, Align: s.Center, Offset: 5, EdgeMargin: 8})
+	})
 	ui.Effect(func() {
 		if !poppedSig.Get() && a.petsState.filterDraft.Open == "pet-house" {
 			a.petsState.filterDraft.Open = ""
@@ -322,12 +326,16 @@ type scopedQueryBox struct {
 
 func (a *nativeApp) petQuerySearchBox(querySig *ui.Signal[string]) {
 	current := petQueryFieldValue(a.petsState.queryField)
+	boxWidth := float32(220)
+	if w := ui.Current().Size().Get().Width; w > 0 && w < 1120 {
+		boxWidth = 168
+	}
 	a.scopedQuerySearchBox(scopedQueryBox{
 		choices:     petQueryFieldChoices,
 		current:     current,
 		placeholder: petQueryPlaceholder(current),
 		querySig:    querySig,
-		width:       236,
+		width:       boxWidth,
 		height:      38,
 		isOpen:      func() bool { return a.petsState.filterDraft.Open == "pet-query-field" },
 		shouldAnim: func() bool {
@@ -415,25 +423,27 @@ func (a *nativeApp) scopedQuerySearchBox(cfg scopedQueryBox) {
 		}
 	})
 
-	trigger.OnClick(func() {
-		next := !poppedSig.Get()
-		if cfg.onToggle != nil {
-			cfg.onToggle(next)
-		}
-		poppedSig.Set(next)
-	})
-
 	panelWidth := float32(96)
 	for _, choice := range cfg.choices {
 		panelWidth = max32(panelWidth, nativeCatalogMeasureText(choice.Label, 13)+42)
 	}
 	height := float32(len(cfg.choices)*33 + 2)
-	ui.PopoverBase(shell, poppedSig, func(panel ui.Element) {
-		panelAttrs := []s.Attr{s.Width(panelWidth)}
-		if cfg.shouldAnim != nil && cfg.shouldAnim() {
-			panelAttrs = append(panelAttrs, popoverEnter(false)...)
+	popKey := "scoped-query:" + cfg.current
+	if len(cfg.choices) > 0 {
+		popKey = "scoped-query:" + cfg.choices[0].Value
+	}
+	popLayout := a.popoverLayout(popKey)
+	trigger.OnClick(func() {
+		next := !poppedSig.Get()
+		if cfg.onToggle != nil {
+			cfg.onToggle(next)
 		}
-		panel.Style(panelAttrs...).Label("pet-toolbar-popover")
+		if next {
+			a.prepareAnchoredPopover(popLayout, shell, panelWidth, height+10)
+		}
+		poppedSig.Set(next)
+	})
+	a.anchoredPopoverDialog(shell, poppedSig, popLayout, "pet-toolbar-popover", panelWidth, height+10, cfg.shouldAnim, func() {
 		a.glassPopoverCard(panelWidth, 1, func() {
 			ui.Column().Style(s.Width(panelWidth-10), s.Height(height), s.Gap(1)).Children(func() {
 				for _, choice := range cfg.choices {
@@ -446,7 +456,7 @@ func (a *nativeApp) scopedQuerySearchBox(cfg scopedQueryBox) {
 				}
 			})
 		})
-	}, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 5, EdgeMargin: 8})
+	})
 	ui.Effect(func() {
 		if !poppedSig.Get() && cfg.isOpen != nil && cfg.isOpen() && cfg.onToggle != nil {
 			cfg.onToggle(false)

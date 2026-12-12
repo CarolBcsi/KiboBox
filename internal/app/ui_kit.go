@@ -47,38 +47,126 @@ var settingsSegmentMotion = ui.Animation{
 // 下拉弹层动效（参考 Cloudy 账户卡片）：
 // 外层玻璃框走带轻微弹性的物理弹簧曲线（340ms, Bounce 0.12），不挂 Blur 以免开离屏层导致
 // Liquid Glass 采样到透明黑底闪暗；Blur 只挂在玻璃内部的菜单内容层上，实现真正的「玻璃长出 + 内容渐清」。
+// 参照体力胶囊的「液态玻璃气泡从按钮长出/缩回」：外层玻璃壳走纯 Pose 物理弹簧，
+// 内层菜单内容用 .Cache() 错峰淡入/先退场，避免缩放过程内容模糊或掉帧。
 var popoverMotion = &ui.Transition{
-	Animation:    ui.Animation{Spring: ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.12}},
-	ExitDuration: 180 * time.Millisecond,
-	ExitEase:     ui.CubicBezier(.4, 0, 1, 1),
-	Flip:         true,
+	Animation:    ui.Animation{Spring: ui.SpringOptions{Duration: 360 * time.Millisecond, Bounce: 0.10}},
+	Pose:         true,
+	ExitDuration: 260 * time.Millisecond,
+	ExitEase:     ui.CubicBezier(.32, 0, .2, 1),
 }
 
 var popoverContentMotion = &ui.Transition{
-	Animation:    ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut},
-	ExitDuration: 120 * time.Millisecond,
+	Animation:    ui.Animation{Duration: 180 * time.Millisecond, Delay: 45 * time.Millisecond, Ease: ui.EaseOut},
+	Opacity:      true,
+	ExitDuration: 180 * time.Millisecond,
 	ExitEase:     ui.CubicBezier(.4, 0, 1, 1),
 }
 
 func popoverEnter(up bool) []s.Attr {
-	travel := float32(-10)
-	exitTravel := float32(-7)
+	return popoverMotionAttrs(up, true)
+}
+
+func popoverMotionAttrs(up, enter bool) []s.Attr {
+	travel := float32(-24)
 	origin := float32(0)
 	if up {
-		travel = 10
-		exitTravel = 7
+		travel = 24
 		origin = 1
 	}
-	return []s.Attr{
+	attrs := []s.Attr{
 		ui.Animate(popoverMotion),
 		s.Origin(0.5, origin),
-		s.Enter(s.Opacity(0), s.Translate(0, travel), s.Scale(0.90)),
-		s.Exit(s.Opacity(0), s.Translate(0, exitTravel), s.Scale(0.93)),
+		s.Exit(s.Translate(0, travel), s.Scale(0.06)),
 	}
+	if enter {
+		attrs = append(attrs, s.Enter(s.Translate(0, travel), s.Scale(0.06)))
+	}
+	return attrs
+}
+
+type anchoredPopoverLayout struct {
+	px, py, shiftX, shiftY, scale float32
+	ready                         bool
+}
+
+func (a *nativeApp) popoverLayout(key string) *anchoredPopoverLayout {
+	if a.popoverLayouts == nil {
+		a.popoverLayouts = map[string]*anchoredPopoverLayout{}
+	}
+	l := a.popoverLayouts[key]
+	if l == nil {
+		l = &anchoredPopoverLayout{}
+		a.popoverLayouts[key] = l
+	}
+	return l
+}
+
+func (a *nativeApp) prepareAnchoredPopover(l *anchoredPopoverLayout, anchor ui.Element, panelW, panelH float32) {
+	if l == nil {
+		return
+	}
+	var width, height float32
+	if a.win != nil {
+		w, h := a.win.ContentSize()
+		width, height = float32(w), float32(h)
+	}
+	originBounds := anchor.Bounds()
+	if originBounds.W <= 0 || originBounds.H <= 0 {
+		if l.ready {
+			return
+		}
+		l.px, l.py, l.shiftX, l.shiftY, l.scale = 8, 8, 0, 0, 0.06
+		l.ready = true
+		return
+	}
+	px := originBounds.X + originBounds.W/2 - panelW/2
+	if width > 0 && px+panelW > width-8 {
+		px = width - panelW - 8
+	}
+	if px < 8 {
+		px = 8
+	}
+	py := originBounds.Y + originBounds.H + 5
+	if height > 0 && py+panelH > height-8 && originBounds.Y-panelH-5 >= 8 {
+		py = originBounds.Y - panelH - 5
+	}
+	l.px = px
+	l.py = py
+	l.shiftX = (originBounds.X + originBounds.W/2) - (px + panelW/2)
+	l.shiftY = (originBounds.Y + originBounds.H/2) - (py + panelH/2)
+	rawScale := min32(originBounds.W/panelW, originBounds.H/panelH)
+	l.scale = min32(max32(rawScale, 0.06), 1)
+	l.ready = true
+}
+
+func (a *nativeApp) anchoredPopoverDialog(anchor ui.Element, open *ui.Signal[bool], layout *anchoredPopoverLayout, label string, panelW, panelH float32, shouldEnter func() bool, content func()) {
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		if layout != nil && !layout.ready {
+			a.prepareAnchoredPopover(layout, anchor, panelW, panelH)
+		}
+		var px, py, shiftX, shiftY float32
+		scale := float32(0.06)
+		if layout != nil {
+			px, py, shiftX, shiftY, scale = layout.px, layout.py, layout.shiftX, layout.shiftY, layout.scale
+		}
+		backdrop.Style(s.Background(s.Transparent), s.Padding(0), s.Align(s.Start), s.Justify(s.Start))
+		attrs := []s.Attr{
+			s.Position(s.Absolute), s.Left(px), s.Top(py),
+			s.Width(panelW), s.MaxWidth(panelW),
+			s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0),
+			ui.Animate(settingsGrowMotion),
+			s.Exit(s.Translate(shiftX, shiftY), s.Scale(scale)),
+		}
+		if shouldEnter == nil || shouldEnter() {
+			attrs = append(attrs, s.Enter(s.Translate(shiftX, shiftY), s.Scale(scale)))
+		}
+		panel.Style(attrs...).Label(label).Children(content)
+	})
 }
 
 // glassPopoverCard 是下拉菜单共用的 Liquid Glass 卡片外壳：
-// 外层玻璃直接合成在主画布上实时折射背后界面，内层菜单内容独立做 Blur → Sharp 渐清。
+// 外层玻璃壳由调用方通过 popoverEnter / popoverMotionAttrs 做物理弹簧缩放，内层内容缓存子树错峰淡入。
 func (a *nativeApp) glassPopoverCard(width, gap float32, body func()) {
 	tint := s.RGBA(250, 250, 252, 0.72)
 	border := s.RGBA(0, 0, 0, 0.10)
@@ -99,9 +187,9 @@ func (a *nativeApp) glassPopoverCard(width, gap float32, body func()) {
 		ui.Column().Style(
 			s.Width(s.Fill), s.Gap(gap),
 			ui.Animate(popoverContentMotion),
-			s.Enter(s.Opacity(0), s.Blur(5)),
-			s.Exit(s.Opacity(0), s.Blur(4)),
-		).Children(body)
+			s.Enter(s.Opacity(0)),
+			s.Exit(s.Opacity(0)),
+		).Cache().Children(body)
 	})
 }
 
@@ -177,6 +265,84 @@ func styleDialogPanelMotion(panel ui.Element) {
 		s.Enter(s.Opacity(0), s.Translate(0, 6), s.Scale(0.98)),
 		s.Exit(s.Opacity(0), s.Translate(0, 6), s.Scale(0.98)),
 	)
+}
+
+// dialogGrowAnchor 记录 iOS 风格「从按钮展开/缩回按钮」的锚点几何参数。
+type dialogGrowAnchor struct {
+	shiftX float32
+	shiftY float32
+	scale  float32
+}
+
+var (
+	iosDialogGrowMotion = &ui.Transition{
+		Animation:    ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.08}},
+		Pose:         true,
+		ExitDuration: 260 * time.Millisecond,
+		ExitEase:     ui.CubicBezier(.32, 0, .2, 1),
+	}
+	iosDialogBodyFadeMotion = &ui.Transition{
+		Animation:    ui.Animation{Duration: 200 * time.Millisecond, Delay: 50 * time.Millisecond, Ease: ui.EaseOut},
+		Opacity:      true,
+		ExitDuration: 110 * time.Millisecond,
+		ExitEase:     ui.CubicBezier(.4, 0, 1, 1),
+	}
+)
+
+func (a *nativeApp) prepareDialogGrow(g *dialogGrowAnchor, anchor ui.Element, panelW, panelH float32) {
+	if g == nil {
+		return
+	}
+	g.shiftX, g.shiftY, g.scale = 0, 0, 0.94
+	if a.win == nil || panelW <= 0 || panelH <= 0 {
+		return
+	}
+	width, height := a.win.ContentSize()
+	bounds := anchor.Bounds()
+	if width > 0 && height > 0 && bounds.W > 0 && bounds.H > 0 {
+		g.shiftX = bounds.X + bounds.W/2 - float32(width)/2
+		g.shiftY = bounds.Y + bounds.H/2 - float32(height)/2
+		scale := min32(bounds.W/panelW, bounds.H/panelH)
+		g.scale = min32(max32(scale, 0.08), 1)
+	}
+}
+
+func (a *nativeApp) anchoredDialog(open *ui.Signal[bool], g *dialogGrowAnchor, radius float32, panelW, panelH func() float32, render func(panel ui.Element)) {
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		a.styleGlassDialogBackdrop(backdrop)
+		scale := float32(0.94)
+		var shiftX, shiftY float32
+		if g != nil && g.scale > 0 {
+			shiftX, shiftY, scale = g.shiftX, g.shiftY, g.scale
+		}
+		attrs := []s.Attr{
+			s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0),
+			ui.Animate(iosDialogGrowMotion),
+			s.Enter(s.Translate(shiftX, shiftY), s.Scale(scale)),
+			s.Exit(s.Translate(shiftX, shiftY), s.Scale(scale)),
+		}
+		if panelW != nil {
+			attrs = append(attrs, s.Width(panelW))
+		}
+		if panelH != nil {
+			attrs = append(attrs, s.Height(panelH))
+		}
+		panel.Style(attrs...).Children(func() {
+			ui.Dynamic(func() {
+				_ = a.rev.Get()
+				shell := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
+				a.applyGlassDialogSurface(shell, radius).Children(func() {
+					body := ui.Column().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						ui.Animate(iosDialogBodyFadeMotion),
+						s.Enter(s.Opacity(0)),
+						s.Exit(s.Opacity(0)),
+					).Cache()
+					render(body)
+				})
+			})
+		})
+	})
 }
 
 func settingsSegColors(dark bool, pal nativePalette) (track, thumb s.Color) {

@@ -204,7 +204,7 @@ func TestPreview(t *testing.T) {
 		}
 	case "pets-assignment-picked":
 		tt.Frame()
-		if err := tt.Click("全部派驻状态"); err != nil {
+		if err := tt.Click("全部派驻"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -252,7 +252,7 @@ func TestPreview(t *testing.T) {
 		tt.Frame()
 	case "pets-assignment-menu":
 		tt.Frame()
-		if err := tt.Click("全部派驻状态"); err != nil {
+		if err := tt.Click("全部派驻"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()

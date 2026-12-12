@@ -101,26 +101,25 @@ func (a *nativeApp) petSelectMenu(current string, options []string, cfg petSelec
 			a.petChevron(open.Get())
 		})
 	})
+	panelWidth := max32(width, petSelectPanelWidth(options, cfg.FontSize))
+	innerWidth := panelWidth - 10
+	panelHeight := float32(len(options))*33 + 10
+	viewHeight := min32(panelHeight, 240)
+	popLayout := a.popoverLayout("select:" + openKey)
+
 	trigger.OnClick(func() {
 		next := !a.selectOpen[openKey]
 		for key := range a.selectOpen {
 			a.selectOpen[key] = false
 		}
 		a.selectOpen[openKey] = next
+		if next {
+			a.prepareAnchoredPopover(popLayout, trigger, panelWidth, viewHeight+10)
+		}
 		open.Set(next)
-		a.invalidate()
 	})
 
-	// 与「我的奇波」petToolbarPopover 一致：最长选项可以把面板撑宽，
-	// 但面板永远不会比按钮窄；居中后左右多出的留白相等。
-	panelWidth := max32(width, petSelectPanelWidth(options, cfg.FontSize))
-	innerWidth := panelWidth - 10
-	panelHeight := float32(len(options))*33 + 10
-	viewHeight := min32(panelHeight, 240)
-
-	place := ui.Placement{Side: ui.SideBottom, Align: s.Center, Offset: 5, EdgeMargin: 8}
-	ui.PopoverBase(trigger, open, func(panel ui.Element) {
-		panel.Style(append([]s.Attr{s.Width(panelWidth)}, popoverEnter(false)...)...).Label("pet-select-popover")
+	a.anchoredPopoverDialog(trigger, open, popLayout, "pet-select-popover", panelWidth, viewHeight+10, nil, func() {
 		a.glassPopoverCard(panelWidth, 1, func() {
 			ui.ScrollView().Style(s.Width(innerWidth), s.Height(viewHeight), s.MinHeight(0)).Children(func() {
 				ui.Column().Style(s.Width(innerWidth), s.Height(panelHeight), s.Gap(1)).Children(func() {
@@ -150,7 +149,6 @@ func (a *nativeApp) petSelectMenu(current string, options []string, cfg petSelec
 						row.OnClick(func() {
 							a.selectOpen[openKey] = false
 							open.Set(false)
-							a.invalidate()
 							if value != current {
 								pick(value)
 							}
@@ -159,7 +157,7 @@ func (a *nativeApp) petSelectMenu(current string, options []string, cfg petSelec
 				})
 			})
 		})
-	}, place)
+	})
 	ui.Effect(func() {
 		a.selectOpen[openKey] = open.Get()
 	})
