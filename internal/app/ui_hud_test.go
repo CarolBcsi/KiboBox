@@ -40,6 +40,10 @@ func TestHUDSettingsCard(t *testing.T) {
 	if tester.HasText("插件浮窗") {
 		t.Fatal("旧的插件浮窗入口不应保留")
 	}
+	app.setPetPluginModEnabled(digest, "kibo.hudrange", false)
+	if app.hudEnabled() {
+		t.Fatal("关闭奇波雷达后应自动关闭游戏 HUD")
+	}
 }
 
 func TestHUDModelReadsRadarCount(t *testing.T) {

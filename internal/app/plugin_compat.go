@@ -81,6 +81,10 @@ func readPetPluginSnapshot(entry string) (*petPluginSnapshot, error) {
 	return plugin.ReadPetPluginSnapshot(entry)
 }
 
+func readPetPluginSnapshotWithScope(entry, scope string) (*petPluginSnapshot, error) {
+	return plugin.ReadPetPluginSnapshotWithScope(entry, scope)
+}
+
 func writePetPluginCache(snapshot *petPluginSnapshot, savedAt time.Time) error {
 	return plugin.WritePetPluginCache(snapshot, savedAt)
 }

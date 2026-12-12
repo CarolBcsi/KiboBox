@@ -485,6 +485,10 @@ func (a *nativeApp) pluginModRowsFor(digest string, mods []petModInfo, allowRemo
 	for _, mod := range mods {
 		item := mod
 		rt := info.Mods[item.ID]
+		if !info.GameLive {
+			// 游戏未运行时 status.json 是上次退出前留下的过期快照，不拿它覆盖 enabled.ini 开关意图。
+			rt = petModRuntime{}
+		}
 		key := digest + "|" + item.ID
 		// 开关展示游戏内实际启停；刚点击切换的 900ms 内先以用户意图为准，
 		// 避免宿主（每 0.5s 重读）尚未更新 status.json 时把开关弹回去抖动一下。

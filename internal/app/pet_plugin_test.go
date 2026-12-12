@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -708,29 +709,72 @@ func TestPetPluginAutoSyncSettings(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 
 	app := newNativeApp(buildInfo{Version: "0.5.3", Display: "0.5.3"}, false)
-	if got := app.petPluginSyncIntervalSec(); got != 30 {
-		t.Fatalf("default petPluginSyncIntervalSec() = %d, want 30", got)
+	if got := app.petPluginSyncIntervalSec(); got != 180 {
+		t.Fatalf("default petPluginSyncIntervalSec() = %d, want 180", got)
 	}
 
-	app.settings.PetPluginSyncInterval = 42 // 非法值应回落到 30
-	if got := app.petPluginSyncIntervalSec(); got != 30 {
-		t.Fatalf("invalid interval fallback = %d, want 30", got)
+	app.settings.PetPluginSyncInterval = 30 // 低于新下限或非法值应回落到 180
+	if got := app.petPluginSyncIntervalSec(); got != 180 {
+		t.Fatalf("invalid interval fallback = %d, want 180", got)
 	}
 
 	app.savePetAutoSync(true)
-	if !app.settings.PetPluginAutoSync || app.settings.PetPluginSyncInterval != 30 {
-		t.Fatalf("savePetAutoSync(true) = (%v, %d), want (true, 30)", app.settings.PetPluginAutoSync, app.settings.PetPluginSyncInterval)
+	if !app.settings.PetPluginAutoSync || app.settings.PetPluginSyncInterval != 180 {
+		t.Fatalf("savePetAutoSync(true) = (%v, %d), want (true, 180)", app.settings.PetPluginAutoSync, app.settings.PetPluginSyncInterval)
 	}
 
-	app.savePetSyncInterval(15)
+	app.savePetSyncInterval(600)
 	saved, err := (SettingsService{}).Load()
 	if err != nil {
 		t.Fatalf("SettingsService.Load failed: %v", err)
 	}
-	if !saved.PetPluginAutoSync || saved.PetPluginSyncInterval != 15 {
-		t.Fatalf("persisted auto sync = (%v, %d), want (true, 15)", saved.PetPluginAutoSync, saved.PetPluginSyncInterval)
+	if !saved.PetPluginAutoSync || saved.PetPluginSyncInterval != 600 {
+		t.Fatalf("persisted auto sync = (%v, %d), want (true, 600)", saved.PetPluginAutoSync, saved.PetPluginSyncInterval)
 	}
-	if got := app.petPluginSyncIntervalSec(); got != 15 {
-		t.Fatalf("petPluginSyncIntervalSec() = %d, want 15", got)
+	if got := app.petPluginSyncIntervalSec(); got != 600 {
+		t.Fatalf("petPluginSyncIntervalSec() = %d, want 600", got)
+	}
+}
+
+func TestWritePetPluginCachePreservesInventoryOnPetsOnlySync(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+
+	fullSnap := &petPluginSnapshot{
+		PetsRaw:      json.RawMessage(`{"total_pets":1,"pets":[]}`),
+		InventoryRaw: json.RawMessage(`{"items":[{"id":101,"count":5}]}`),
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := writePetPluginCache(fullSnap, now); err != nil {
+		t.Fatalf("writePetPluginCache(full) failed: %v", err)
+	}
+
+	petsOnly := &petPluginSnapshot{
+		PetsRaw: json.RawMessage(`{"total_pets":2,"pets":[]}`),
+	}
+	if err := writePetPluginCache(petsOnly, now.Add(time.Minute)); err != nil {
+		t.Fatalf("writePetPluginCache(petsOnly) failed: %v", err)
+	}
+
+	cached, _, ok := readPetPluginCache()
+	if !ok || cached == nil {
+		t.Fatal("readPetPluginCache() returned not ok")
+	}
+	if string(cached.PetsRaw) != `{"total_pets":2,"pets":[]}` {
+		t.Fatalf("PetsRaw = %s, want updated pets", cached.PetsRaw)
+	}
+	if string(cached.InventoryRaw) != `{"items":[{"id":101,"count":5}]}` {
+		t.Fatalf("InventoryRaw = %s, want preserved inventory", cached.InventoryRaw)
+	}
+}
+
+func TestPopoverLayoutPreservesReadyBoundsOnRebuild(t *testing.T) {
+	app := newNativeApp(buildInfo{Version: "0.5.3", Display: "0.5.3"}, false)
+	layout := app.popoverLayout("toolbar:pet-release")
+	layout.px, layout.py, layout.shiftX, layout.shiftY, layout.scale, layout.ready = 240, 120, -10, -20, 0.5, true
+
+	// 整页重建后 anchor 尚未布局（Bounds 为 0），不应把已就绪坐标重置到 (8, 8)。
+	app.prepareAnchoredPopover(layout, ui.Element{}, 180, 200)
+	if layout.px != 240 || layout.py != 120 || layout.scale != 0.5 {
+		t.Fatalf("layout overwritten to (%v, %v, %v), want (240, 120, 0.5)", layout.px, layout.py, layout.scale)
 	}
 }

@@ -451,8 +451,12 @@ func (a *nativeApp) setPetPluginModEnabled(digest, id string, on bool) {
 		a.petPluginMessage = id + " " + label + "，约 0.5 秒内生效。"
 	}
 	a.pluginModPending[digest+"|"+id] = pluginModIntent{on: on, until: time.Now().Add(hold)}
-	if id == "kibo.hudrange" && on && !a.hudEnabled() {
-		a.setHUDEnabled(true)
+	if id == "kibo.hudrange" {
+		if on && !a.hudEnabled() {
+			a.setHUDEnabled(true)
+		} else if !on && a.hudEnabled() {
+			a.setHUDEnabled(false)
+		}
 	}
 	// 这里不整页重建：开关的滑动动画正靠组件自己的帧循环推进，重建会打断它；
 	// 状态文案由 Signal 立即更新，随后 refreshPluginRuntimeSoon 再校正一次。
@@ -934,11 +938,10 @@ var petSyncIntervalOptions = []struct {
 	Value   string
 	Seconds int
 }{
-	{Label: "15秒", Value: "15", Seconds: 15},
-	{Label: "30秒", Value: "30", Seconds: 30},
 	{Label: "1分钟", Value: "60", Seconds: 60},
 	{Label: "3分钟", Value: "180", Seconds: 180},
 	{Label: "5分钟", Value: "300", Seconds: 300},
+	{Label: "10分钟", Value: "600", Seconds: 600},
 }
 
 func (a *nativeApp) petPluginSyncIntervalSec() int {
@@ -947,7 +950,7 @@ func (a *nativeApp) petPluginSyncIntervalSec() int {
 			return opt.Seconds
 		}
 	}
-	return 30
+	return 180
 }
 
 func (a *nativeApp) petAutoSyncRows(digest string, taken bool) {
@@ -965,7 +968,7 @@ func (a *nativeApp) petAutoSyncRows(digest string, taken bool) {
 		a.settingsRow(false, func() {
 			ui.Column().Style(s.Grow(1), s.Gap(2), s.Padding(0, 0, 0, 14)).Children(func() {
 				ui.Text("同步间隔").Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
-				ui.Text("推荐 30 秒，高频抓奇波或加工时可选 15 秒").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+				ui.Text("默认 3 分钟，间隔过短会增加游戏主线程采集卡顿").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 			})
 			labels := make([]string, len(petSyncIntervalOptions))
 			values := make([]string, len(petSyncIntervalOptions))
@@ -1073,11 +1076,15 @@ func (a *nativeApp) triggerPetAutoSync() {
 	if err != nil {
 		return
 	}
+	scope := "pets"
+	if a.pets == nil {
+		scope = "full"
+	}
 	a.refreshStarted = time.Now()
 	a.petAutoSyncBusy = true
 	a.beginRefreshPhase("loading")
 	go func() {
-		snapshot, err := readPetPluginSnapshot(entry)
+		snapshot, err := readPetPluginSnapshotWithScope(entry, scope)
 		if a.win == nil {
 			return
 		}
@@ -1087,7 +1094,17 @@ func (a *nativeApp) triggerPetAutoSync() {
 				a.refreshPhase = ""
 				a.refreshT = 0
 				a.refreshFade = 0
-				a.invalidate()
+				a.invalidateRefresh()
+			})
+			return
+		}
+		if snapshot.Unchanged {
+			a.finishRefreshQuiet(false, func() {
+				a.petAutoSyncBusy = false
+				if !a.settings.PetPluginEnabled || !a.settings.PetPluginAutoSync {
+					return
+				}
+				a.recordPetPluginRead()
 			})
 			return
 		}

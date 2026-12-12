@@ -1030,18 +1030,32 @@ func checkPluginBinary(payload []byte) error {
 type PetPluginSnapshot struct {
 	Pets      *data.NativePetExport
 	Inventory *data.NativeInventory
+	Unchanged bool
 	// 原始载荷保留下来，写缓存时原样落盘，重启后按同一套解析读回。
 	PetsRaw      json.RawMessage
 	InventoryRaw json.RawMessage
 }
 
 func ReadPetPluginSnapshot(entry string) (*PetPluginSnapshot, error) {
+	return ReadPetPluginSnapshotWithScope(entry, "")
+}
+
+func ReadPetPluginSnapshotWithScope(entry, scope string) (*PetPluginSnapshot, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, entry)
 	cmd.Dir = filepath.Dir(entry)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	cmd.Stdin = strings.NewReader("{\"protocol_version\":1,\"command\":\"read_pets\"}\n")
+	reqBytes, _ := json.Marshal(struct {
+		Protocol int    `json:"protocol_version"`
+		Command  string `json:"command"`
+		Scope    string `json:"scope,omitempty"`
+	}{
+		Protocol: petPluginProtocol,
+		Command:  "read_pets",
+		Scope:    scope,
+	})
+	cmd.Stdin = bytes.NewReader(append(reqBytes, '\n'))
 	cmd.WaitDelay = time.Second
 	var out PetPluginOutput
 	cmd.Stdout = &out
@@ -1056,6 +1070,7 @@ func ReadPetPluginSnapshot(entry string) (*PetPluginSnapshot, error) {
 		Protocol  int             `json:"protocol_version"`
 		Pets      json.RawMessage `json:"pets_export"`
 		Inventory json.RawMessage `json:"inventory"`
+		Unchanged bool            `json:"unchanged"`
 		Error     string          `json:"error"`
 		State     string          `json:"state"`
 	}
@@ -1067,6 +1082,9 @@ func ReadPetPluginSnapshot(entry string) (*PetPluginSnapshot, error) {
 	}
 	if response.Error != "" {
 		return nil, fmt.Errorf("插件读取失败：%s", response.Error)
+	}
+	if response.Unchanged {
+		return &PetPluginSnapshot{Unchanged: true}, nil
 	}
 	if len(response.Pets) == 0 || response.Pets[0] != '{' {
 		return nil, fmt.Errorf("插件没有返回奇波快照")
@@ -1109,10 +1127,16 @@ func WritePetPluginCache(snapshot *PetPluginSnapshot, savedAt time.Time) error {
 	if len(snapshot.PetsRaw) == 0 {
 		return errors.New("快照为空")
 	}
+	invRaw := snapshot.InventoryRaw
+	if len(invRaw) == 0 {
+		if prev, _, ok := ReadPetPluginCache(); ok && prev != nil {
+			invRaw = prev.InventoryRaw
+		}
+	}
 	payload, err := json.Marshal(petPluginCacheFile{
 		SavedAt:   savedAt.Format(time.RFC3339),
 		Pets:      snapshot.PetsRaw,
-		Inventory: snapshot.InventoryRaw,
+		Inventory: invRaw,
 	})
 	if err != nil {
 		return err
