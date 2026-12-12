@@ -433,6 +433,7 @@ func (a *nativeApp) scopedQuerySearchBox(cfg scopedQueryBox) {
 		popKey = "scoped-query:" + cfg.choices[0].Value
 	}
 	popLayout := a.popoverLayout(popKey)
+	popLayout.alignStart = true
 	trigger.OnClick(func() {
 		next := !poppedSig.Get()
 		if cfg.onToggle != nil {

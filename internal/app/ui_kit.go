@@ -87,6 +87,7 @@ func popoverMotionAttrs(up, enter bool) []s.Attr {
 
 type anchoredPopoverLayout struct {
 	px, py, shiftX, shiftY, scale float32
+	alignStart                    bool
 	ready                         bool
 }
 
@@ -121,6 +122,9 @@ func (a *nativeApp) prepareAnchoredPopover(l *anchoredPopoverLayout, anchor ui.E
 		return
 	}
 	px := originBounds.X + originBounds.W/2 - panelW/2
+	if l.alignStart {
+		px = originBounds.X
+	}
 	if width > 0 && px+panelW > width-8 {
 		px = width - panelW - 8
 	}
@@ -133,7 +137,11 @@ func (a *nativeApp) prepareAnchoredPopover(l *anchoredPopoverLayout, anchor ui.E
 	}
 	l.px = px
 	l.py = py
-	l.shiftX = (originBounds.X + originBounds.W/2) - (px + panelW/2)
+	if l.alignStart {
+		l.shiftX = (originBounds.X + min32(originBounds.W, panelW)/2) - (px + panelW/2)
+	} else {
+		l.shiftX = (originBounds.X + originBounds.W/2) - (px + panelW/2)
+	}
 	l.shiftY = (originBounds.Y + originBounds.H/2) - (py + panelH/2)
 	rawScale := min32(originBounds.W/panelW, originBounds.H/panelH)
 	l.scale = min32(max32(rawScale, 0.06), 1)
