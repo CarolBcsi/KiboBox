@@ -139,6 +139,7 @@ type nativeCraftItem struct {
 	OutputID        string           `json:"outputId"`
 	Tier            string           `json:"tier"`
 	Category        string           `json:"category"`
+	Tab             string           `json:"tab"`
 	Facilities      []string         `json:"facilities"`
 	Duration        float64          `json:"duration"`
 	CurrentDuration float64          `json:"currentDuration"`

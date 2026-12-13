@@ -82,6 +82,7 @@ func (a *nativeApp) jumpToCraftItem(id string) {
 	if !visible {
 		a.craft.query = ""
 		a.craft.facility = "all"
+		a.craft.tab = "all"
 		a.craft.tier = "全部"
 	}
 	changed := a.craft.selected != id

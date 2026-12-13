@@ -21,11 +21,18 @@ func detailPanelAt(t *testing.T, height float32) (*nativeApp, *ui.Tester, string
 	if len(items) == 0 {
 		t.Fatal("no craft items")
 	}
-	app.craft.selected = items[0].ID
+	picked := items[0]
+	for _, item := range items {
+		if len(app.craftUses(item.Name)) == 0 && len(item.Materials) >= 2 {
+			picked = item
+			break
+		}
+	}
+	app.craft.selected = picked.ID
 	tt := ui.NewTester(app.view, 1260, height)
 	tt.Frame()
 	tt.Frame()
-	return app, tt, items[0].ID
+	return app, tt, picked.ID
 }
 
 func TestCraftDetailCardEntersWithMotion(t *testing.T) {

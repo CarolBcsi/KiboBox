@@ -69,14 +69,12 @@ func (a *nativeApp) filteredCraftItems() []*nativeCraftItem {
 	for i := range a.crafting.Items {
 		item := &a.crafting.Items[i]
 		if a.craft.facility != "" && a.craft.facility != "all" && a.craft.facility != "全部设施" {
-			found := false
-			for _, facility := range item.Facilities {
-				if facility == a.craft.facility {
-					found = true
-					break
-				}
+			if !craftHasFacility(item.Facilities, a.craft.facility) {
+				continue
 			}
-			if !found {
+		}
+		if a.craft.tab != "" && a.craft.tab != "all" && a.craft.tab != "全部" {
+			if item.Tab != a.craft.tab {
 				continue
 			}
 		}
@@ -99,25 +97,111 @@ func (a *nativeApp) filteredCraftItems() []*nativeCraftItem {
 		}
 		out = append(out, item)
 	}
+	allFacilities := a.craft.facility == "" || a.craft.facility == "all" || a.craft.facility == "全部设施"
 	sort.SliceStable(out, func(i, j int) bool {
 		left, right := out[i], out[j]
-		leftRank, leftOK := rank[firstCraftFacility(left)]
-		rightRank, rightOK := rank[firstCraftFacility(right)]
-		if !leftOK {
-			leftRank = 999
+		if allFacilities {
+			leftRank, leftOK := rank[firstCraftFacility(left)]
+			rightRank, rightOK := rank[firstCraftFacility(right)]
+			if !leftOK {
+				leftRank = 999
+			}
+			if !rightOK {
+				rightRank = 999
+			}
+			if leftRank != rightRank {
+				return leftRank < rightRank
+			}
 		}
-		if !rightOK {
-			rightRank = 999
-		}
-		if leftRank != rightRank {
-			return leftRank < rightRank
+		leftTab, rightTab := craftTabRank(left.Tab), craftTabRank(right.Tab)
+		if leftTab != rightTab {
+			return leftTab < rightTab
 		}
 		leftTier := tierNumber(left.Tier)
 		rightTier := tierNumber(right.Tier)
+		if leftTier == 0 {
+			leftTier = 99
+		}
+		if rightTier == 0 {
+			rightTier = 99
+		}
 		if leftTier != rightTier {
-			return leftTier > rightTier
+			return leftTier < rightTier
+		}
+		leftID, rightID := craftProductIDNum(left.ID), craftProductIDNum(right.ID)
+		if leftID != rightID {
+			return leftID < rightID
 		}
 		return left.Name < right.Name
+	})
+	return out
+}
+
+func craftHasFacility(facilities []string, target string) bool {
+	for _, facility := range facilities {
+		if facility == target {
+			return true
+		}
+	}
+	return false
+}
+
+func craftTabRank(tab string) int {
+	switch tab {
+	case "生产":
+		return 0
+	case "装饰":
+		return 1
+	case "商品", "星结卡", "工业半成品", "恢复药剂":
+		return 2
+	case "冒险", "记忆":
+		return 3
+	case "任务道具":
+		return 9
+	case "":
+		return 10
+	default:
+		return 5
+	}
+}
+
+func craftProductIDNum(id string) int {
+	if idx := strings.LastIndex(id, "-"); idx >= 0 && idx+1 < len(id) {
+		id = id[idx+1:]
+	}
+	var n int
+	fmt.Sscan(id, &n)
+	if n <= 0 {
+		return 1 << 30
+	}
+	return n
+}
+
+func (a *nativeApp) craftTabCounts() []craftFacilityCount {
+	if a.crafting == nil || a.craft.facility == "" || a.craft.facility == "all" || a.craft.facility == "全部设施" {
+		return nil
+	}
+	counts := map[string]int{}
+	for i := range a.crafting.Items {
+		item := &a.crafting.Items[i]
+		if !craftHasFacility(item.Facilities, a.craft.facility) || item.Tab == "" {
+			continue
+		}
+		counts[item.Tab]++
+	}
+	if len(counts) < 2 {
+		return nil
+	}
+	out := make([]craftFacilityCount, 0, len(counts))
+	for name, count := range counts {
+		out = append(out, craftFacilityCount{Name: name, Count: count})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		li, ri := craftTabRank(out[i].Name), craftTabRank(out[j].Name)
+		if li != ri {
+			return li < ri
+		}
+		return out[i].Name < out[j].Name
 	})
 	return out
 }
@@ -154,18 +238,84 @@ func (a *nativeApp) setCraftFacility(facility string) {
 		facility = "all"
 	}
 	a.craft.facility = facility
+	a.craft.tab = "all"
+	a.craftTabSignal().Set("all")
 	a.craftFacilitySignal().Set(facility)
+}
+
+func (a *nativeApp) craftTabSignal() *ui.Signal[string] {
+	if a.craft.tabSig == nil {
+		initial := a.craft.tab
+		if initial == "" || initial == "全部" {
+			initial = "all"
+		}
+		a.craft.tabSig = ui.NewSignal(initial)
+	}
+	return a.craft.tabSig
+}
+
+func (a *nativeApp) setCraftTab(tab string) {
+	if tab == "" || tab == "全部" {
+		tab = "all"
+	}
+	a.craft.tab = tab
+	a.craftTabSignal().Set(tab)
+}
+
+func (a *nativeApp) craftTabBar() {
+	tabs := a.craftTabCounts()
+	if len(tabs) < 2 {
+		return
+	}
+	total := 0
+	for _, t := range tabs {
+		total += t.Count
+	}
+	cur := a.craft.tab
+	if cur == "" || cur == "全部" {
+		cur = "all"
+	}
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		renderPill := func(key, label string, count int) {
+			active := cur == key
+			bg, fg, border := a.pal.surface, a.pal.muted, a.pal.line
+			if active {
+				bg, fg, border = a.pal.accentSoft, a.pal.accent, a.pal.accent
+			}
+			b := motionButton().Label("craft-tab-" + key).Style(
+				s.Padding(5, 11), s.Radius(999), s.Background(bg),
+				s.BorderWidth(1), s.BorderColor(border),
+				s.Gap(5), s.Align(s.Center), s.Hover(s.Background(a.pal.hover)),
+			).Children(func() {
+				ui.Text(label).Style(s.FontSize(12), s.TextColor(fg), s.NoWrap(true))
+				ui.Text(fmt.Sprintf("%d", count)).Style(s.FontSize(11), s.TextColor(fg), s.NoWrap(true))
+			})
+			b.OnClick(func() { a.setCraftTab(key) })
+		}
+		renderPill("all", "全部", total)
+		for _, t := range tabs {
+			renderPill(t.Name, t.Name, t.Count)
+		}
+	})
 }
 
 func (a *nativeApp) craftPage() {
 	c := ui.Current()
 	facSig := a.craftFacilitySignal()
+	tabSig := a.craftTabSignal()
 	curFac := a.craft.facility
 	if curFac == "" || curFac == "全部设施" {
 		curFac = "all"
 	}
 	if facSig.Peek() != curFac {
 		facSig.Set(curFac)
+	}
+	curTab := a.craft.tab
+	if curTab == "" || curTab == "全部" {
+		curTab = "all"
+	}
+	if tabSig.Peek() != curTab {
+		tabSig.Set(curTab)
 	}
 
 	width := c.Size().Get().Width
@@ -186,56 +336,60 @@ func (a *nativeApp) craftPage() {
 			a.craftToolbar()
 			ui.Dynamic(func() {
 				_ = facSig.Get()
-				items := a.filteredCraftItems()
-				if a.craft.selected != "" {
-					visible := false
-					for _, item := range items {
-						if item.ID == a.craft.selected {
-							visible = true
-							break
+				_ = tabSig.Get()
+				ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+					a.craftTabBar()
+					items := a.filteredCraftItems()
+					if a.craft.selected != "" {
+						visible := false
+						for _, item := range items {
+							if item.ID == a.craft.selected {
+								visible = true
+								break
+							}
+						}
+						if !visible {
+							a.craft.selected = ""
+							a.craft.detailOpen.Set(false)
 						}
 					}
-					if !visible {
-						a.craft.selected = ""
-						a.craft.detailOpen.Set(false)
+					leftWidth := avail
+					if a.craft.detailOpen.Get() && !stacked {
+						leftWidth = avail - detailWidth - craftDetailGap
 					}
-				}
-				leftWidth := avail
-				if a.craft.detailOpen.Get() && !stacked {
-					leftWidth = avail - detailWidth - craftDetailGap
-				}
-				columns := int((leftWidth + craftCardGap) / (craftCardMin + craftCardGap))
-				if columns < 1 {
-					columns = 1
-				}
-				cardWidth := (leftWidth - float32(columns-1)*craftCardGap) / float32(columns)
-				listBody := func() {
-					switch {
-					case a.crafting == nil:
-						a.craftEmptyNotice(fallback(a.errorSuffix(a.craftingErr), "加工数据没有载入。"))
-					case len(items) == 0:
-						a.craftEmptyNotice("没有匹配的产物，换个设施或关键词。")
-					case a.craft.mode == 1:
-						a.craftTable(items, leftWidth)
-					default:
-						a.craftCardGrid(items, columns, cardWidth)
+					columns := int((leftWidth + craftCardGap) / (craftCardMin + craftCardGap))
+					if columns < 1 {
+						columns = 1
 					}
-				}
-				if stacked {
-					ui.Column().Style(s.Width(s.Fill), s.Gap(craftDetailGap)).Children(func() {
-						listBody()
-						if a.craft.detailOpen.Get() {
-							a.craftDetail(items, leftWidth, detailMaxHeight, true)
+					cardWidth := (leftWidth - float32(columns-1)*craftCardGap) / float32(columns)
+					listBody := func() {
+						switch {
+						case a.crafting == nil:
+							a.craftEmptyNotice(fallback(a.errorSuffix(a.craftingErr), "加工数据没有载入。"))
+						case len(items) == 0:
+							a.craftEmptyNotice("没有匹配的产物，换个设施或关键词。")
+						case a.craft.mode == 1:
+							a.craftTable(items, leftWidth)
+						default:
+							a.craftCardGrid(items, columns, cardWidth)
 						}
-					})
-				} else {
-					ui.Row().Style(s.Width(s.Fill), s.Gap(craftDetailGap), s.Align(s.Start)).Children(func() {
-						ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(listBody)
-						if a.craft.detailOpen.Get() {
-							a.craftDetail(items, detailWidth, detailMaxHeight, false)
-						}
-					})
-				}
+					}
+					if stacked {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(craftDetailGap)).Children(func() {
+							listBody()
+							if a.craft.detailOpen.Get() {
+								a.craftDetail(items, leftWidth, detailMaxHeight, true)
+							}
+						})
+					} else {
+						ui.Row().Style(s.Width(s.Fill), s.Gap(craftDetailGap), s.Align(s.Start)).Children(func() {
+							ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(listBody)
+							if a.craft.detailOpen.Get() {
+								a.craftDetail(items, detailWidth, detailMaxHeight, false)
+							}
+						})
+					}
+				})
 			})
 		})
 	})

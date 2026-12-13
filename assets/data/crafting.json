@@ -1,1 +1,2746 @@
-{"source":"https://promilia.wiki/content/v2/details/items/<id>.json.gz","dataVersion":"国服公测 1.0.0.30（资源 3217420）","fetchedAt":"2026-12-05","count":99,"missingMaterials":["木炭"],"failed":[],"items":[{"id":"product-180009","name":"寻识图腾（大）","outputId":"1800006","tier":"3星","category":"","facilities":["工作台","工作室"],"tech":["御灵巧匠V"],"duration":120.0,"outputQty":1.0,"materials":[{"name":"软木板","quantity":10.0},{"name":"青铜锭","quantity":10.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_explore_01.webp"},{"id":"product-180010","name":"寻识图腾（小）","outputId":"1800007","tier":"2星","category":"","facilities":["工作台","工作室"],"tech":["御灵巧匠IV·星契"],"duration":60.0,"outputQty":1.0,"materials":[{"name":"软木板","quantity":5.0},{"name":"风铜锭","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_explore_02.webp"},{"id":"product-180013","name":"感应行灯（大）","outputId":"1800008","tier":"3星","category":"","facilities":["工作室"],"tech":["御灵巧匠Ⅸ·星契"],"duration":120.0,"outputQty":1.0,"materials":[{"name":"硬木板","quantity":10.0},{"name":"空铁锭","quantity":10.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_explore_03.webp"},{"id":"product-180014","name":"感应行灯（小）","outputId":"1800009","tier":"2星","category":"","facilities":["工作室"],"tech":["御灵巧匠Ⅷ"],"duration":60.0,"outputQty":1.0,"materials":[{"name":"硬木板","quantity":5.0},{"name":"镜铁锭","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_explore_04.webp"},{"id":"product-180100","name":"恩赞星律罗盘","outputId":"1830001","tier":"4星","category":"","facilities":["工作台","工作室"],"tech":["御灵巧匠V"],"duration":120.0,"outputQty":1.0,"materials":[{"name":"软木板","quantity":20.0},{"name":"青铜锭","quantity":20.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_astraxiom_sub01.webp"},{"id":"product-180101","name":"丰壤星律罗盘","outputId":"1830002","tier":"4星","category":"","facilities":["工作室"],"tech":["御灵巧匠Ⅸ·星契"],"duration":120.0,"outputQty":1.0,"materials":[{"name":"硬木板","quantity":20.0},{"name":"空铁锭","quantity":20.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_astraxiom_sub01.webp"},{"id":"product-301001","name":"硬木","outputId":"300001","tier":"3星","category":"","facilities":["林果园","区域采集"],"tech":["中级工业I"],"duration":12.0,"outputQty":1.0,"materials":[{"name":"软木","quantity":6.0}],"materialsFrom":"homestead-summary","sellPrice":3,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_wood02.webp"},{"id":"product-301002","name":"木炭","outputId":"350006","tier":"1星","category":"工业半成品","facilities":["熔炉","熔炼铺"],"tech":["基础工业II"],"duration":3.0,"outputQty":1.0,"materials":[],"materialsFrom":"wiki-detail","sellPrice":1,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_woodmaterial99.webp"},{"id":"product-302001","name":"软木板","outputId":"350000","tier":"1星","category":"工业半成品","facilities":["工作台","工作室"],"tech":["基础工业I"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"软木","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":5,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_woodmaterial01.webp"},{"id":"product-302002","name":"硬木板","outputId":"350001","tier":"3星","category":"工业半成品","facilities":["工作室"],"tech":["中级工业I"],"duration":12.0,"outputQty":1.0,"materials":[{"name":"硬木","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":11,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_woodmaterial02.webp"},{"id":"product-303001","name":"闪锡矿","outputId":"303001","tier":"2星","category":"","facilities":["闪锡矿场","区域采集"],"tech":["初级工业I"],"duration":6.0,"outputQty":1.0,"materials":[{"name":"风铜矿","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":3,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_ore07.webp"},{"id":"product-303002","name":"镜铁矿","outputId":"303004","tier":"3星","category":"矿石","facilities":["镜铁矿场","区域采集"],"tech":["中级工业I"],"duration":12.0,"outputQty":1.0,"materials":[{"name":"闪锡矿","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":4,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_ore03.webp"},{"id":"product-303003","name":"空铁矿","outputId":"303007","tier":"4星","category":"矿石","facilities":["空铁矿场","区域采集"],"tech":["高级工业I"],"duration":24.0,"outputQty":1.0,"materials":[{"name":"镜铁矿","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":5,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_ore17.webp"},{"id":"product-303004","name":"细碎的星结之辉","outputId":"312001","tier":"1星","category":"星结卡材料","facilities":["区域采集","星辉矿场"],"tech":["基础工业III"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"尘石","quantity":15.0}],"materialsFrom":"wiki-detail","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_capturematerial01.webp"},{"id":"product-304001","name":"风铜锭","outputId":"353000","tier":"1星","category":"工业半成品","facilities":["熔炉","熔炼铺"],"tech":["基础工业II"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"风铜矿","quantity":3.0},{"name":"木炭","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":11,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_metal03.webp"},{"id":"product-304003","name":"镜铁锭","outputId":"353002","tier":"3星","category":"工业半成品","facilities":["熔炼铺"],"tech":["中级工业I"],"duration":12.0,"outputQty":1.0,"materials":[{"name":"镜铁矿","quantity":3.0},{"name":"木炭","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":16,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_metal02.webp"},{"id":"product-304005","name":"空铁锭","outputId":"353005","tier":"4星","category":"工业半成品","facilities":["熔炼铺"],"tech":["高级工业I"],"duration":24.0,"outputQty":1.0,"materials":[{"name":"空铁矿","quantity":3.0},{"name":"木炭","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":18,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_metal_kongtieding.webp"},{"id":"product-304006","name":"青铜锭","outputId":"353016","tier":"2星","category":"工业半成品","facilities":["熔炉","熔炼铺"],"tech":["初级工业I"],"duration":6.0,"outputQty":1.0,"materials":[{"name":"闪锡矿","quantity":2.0},{"name":"木炭","quantity":1.0},{"name":"风铜矿","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":13,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_metal07.webp"},{"id":"product-305001","name":"坚岩","outputId":"301001","tier":"3星","category":"","facilities":["镜铁矿场","空铁矿场","区域采集"],"tech":["中级工业I"],"duration":12.0,"outputQty":1.0,"materials":[{"name":"尘石","quantity":6.0}],"materialsFrom":"homestead-summary","sellPrice":3,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_stone02.webp"},{"id":"product-306001","name":"尘石砖","outputId":"351000","tier":"1星","category":"工业半成品","facilities":["熔炉","熔炼铺"],"tech":["基础工业II"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"尘石","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":5,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_stonematerial01.webp"},{"id":"product-306002","name":"坚岩砖","outputId":"351001","tier":"3星","category":"工业半成品","facilities":["熔炼铺"],"tech":["中级工业I"],"duration":12.0,"outputQty":1.0,"materials":[{"name":"坚岩","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":11,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_stonematerial02.webp"},{"id":"product-307001","name":"完整的兽皮","outputId":"302002","tier":"3星","category":"","facilities":["投食点","奇波掉落"],"tech":["中级工业I"],"duration":12.0,"outputQty":1.0,"materials":[{"name":"破损的兽皮","quantity":5.0},{"name":"星质原液","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":3,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_skin02.webp"},{"id":"product-308001","name":"粗糙皮革","outputId":"313001","tier":"1星","category":"皮革和布","facilities":["制革台","制革铺"],"tech":["初级工业I"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"破损的兽皮","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":5,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_leather01.webp"},{"id":"product-308002","name":"精鞣皮革","outputId":"313002","tier":"3星","category":"皮革和布","facilities":["制革铺"],"tech":["中级工业I"],"duration":12.0,"outputQty":1.0,"materials":[{"name":"完整的兽皮","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":11,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_leather02.webp"},{"id":"product-309001","name":"云棉布","outputId":"313011","tier":"3星","category":"皮革和布","facilities":["纺织铺"],"tech":["御灵巧匠VI·星契"],"duration":12.0,"outputQty":1.0,"materials":[{"name":"云棉","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":29,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_textile01.webp"},{"id":"product-309002","name":"月麻布","outputId":"313013","tier":"1星","category":"皮革和布","facilities":["纺车","纺织铺"],"tech":["御灵巧匠IV·星契"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"月麻","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":27,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_textile03.webp"},{"id":"product-400101","name":"普通金麦面粉","outputId":"1400101","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":["初级料理II"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"普通金麦","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":9,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct01.webp"},{"id":"product-400102","name":"优质金麦面粉","outputId":"1400102","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"优质金麦","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":14,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct01.webp"},{"id":"product-400103","name":"卓越金麦面粉","outputId":"1400103","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"卓越金麦","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":18,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct01.webp"},{"id":"product-400104","name":"完美金麦面粉","outputId":"1400104","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"完美金麦","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":23,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct01.webp"},{"id":"product-400105","name":"臻品金麦面粉","outputId":"1400105","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"臻品金麦","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":27,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct01.webp"},{"id":"product-400201","name":"普通新月薯泥","outputId":"1400201","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":["初级料理II"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"普通新月薯","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":36,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct03.webp"},{"id":"product-400202","name":"优质新月薯泥","outputId":"1400202","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"优质新月薯","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":45,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct03.webp"},{"id":"product-400203","name":"卓越新月薯泥","outputId":"1400203","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"卓越新月薯","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":54,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct03.webp"},{"id":"product-400204","name":"完美新月薯泥","outputId":"1400204","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"完美新月薯","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":72,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct03.webp"},{"id":"product-400205","name":"臻品新月薯泥","outputId":"1400205","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"臻品新月薯","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":90,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct03.webp"},{"id":"product-400301","name":"普通狼椒粉","outputId":"1400301","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":["初级料理II"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"普通狼椒","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":54,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct02.webp"},{"id":"product-400302","name":"优质狼椒粉","outputId":"1400302","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"优质狼椒","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":63,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct02.webp"},{"id":"product-400303","name":"卓越狼椒粉","outputId":"1400303","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"卓越狼椒","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":81,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct02.webp"},{"id":"product-400304","name":"完美狼椒粉","outputId":"1400304","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"完美狼椒","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":108,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct02.webp"},{"id":"product-400305","name":"臻品狼椒粉","outputId":"1400305","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"臻品狼椒","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":135,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct02.webp"},{"id":"product-400401","name":"普通红茄酱","outputId":"1400401","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":["初级料理II"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"普通红茄","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":72,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct05.webp"},{"id":"product-400402","name":"优质红茄酱","outputId":"1400402","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"优质红茄","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":86,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct05.webp"},{"id":"product-400403","name":"卓越红茄酱","outputId":"1400403","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"卓越红茄","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":108,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct05.webp"},{"id":"product-400404","name":"完美红茄酱","outputId":"1400404","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"完美红茄","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":144,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct05.webp"},{"id":"product-400405","name":"臻品红茄酱","outputId":"1400405","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"臻品红茄","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":180,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct05.webp"},{"id":"product-400501","name":"普通玉米粉","outputId":"1400501","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":["初级料理II"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"普通丰盈玉米","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":18,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct04.webp"},{"id":"product-400502","name":"优质玉米粉","outputId":"1400502","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"优质丰盈玉米","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":23,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct04.webp"},{"id":"product-400503","name":"卓越玉米粉","outputId":"1400503","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"卓越丰盈玉米","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":27,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct04.webp"},{"id":"product-400504","name":"完美玉米粉","outputId":"1400504","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"完美丰盈玉米","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":36,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct04.webp"},{"id":"product-400505","name":"臻品玉米粉","outputId":"1400505","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"臻品丰盈玉米","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":45,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct04.webp"},{"id":"product-400601","name":"普通派派粉","outputId":"1400601","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":["初级料理III"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"普通派派","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":54,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct06.webp"},{"id":"product-400602","name":"优质派派粉","outputId":"1400602","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"优质派派","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":63,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct06.webp"},{"id":"product-400603","name":"卓越派派粉","outputId":"1400603","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"卓越派派","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":81,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct06.webp"},{"id":"product-400604","name":"完美派派粉","outputId":"1400604","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"完美派派","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":108,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct06.webp"},{"id":"product-400605","name":"臻品派派粉","outputId":"1400605","tier":"1星","category":"料理半成品","facilities":["磨坊"],"tech":[],"duration":3.0,"outputQty":1.0,"materials":[{"name":"臻品派派","quantity":3.0}],"materialsFrom":"wiki-detail","sellPrice":135,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_millproduct06.webp"},{"id":"product-400701","name":"盐","outputId":"353006","tier":"1星","category":"料理材料","facilities":["呱呱小铺"],"tech":["初级料理II"],"duration":3.0,"outputQty":1.0,"materials":[{"name":"尘石","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":1,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_metal08.webp"},{"id":"product-501001","name":"普通的星结卡","outputId":"1000001","tier":"1星","category":"","facilities":["共鸣石台"],"tech":[],"duration":1.0,"outputQty":1.0,"materials":[{"name":"细碎的星结之辉","quantity":2.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_kibocard01.webp"},{"id":"product-501002","name":"奇特的星结卡","outputId":"1000002","tier":"2星","category":"","facilities":["共鸣石台","闪亮奇珍"],"tech":[],"duration":2.0,"outputQty":1.0,"materials":[{"name":"细碎的星结之辉","quantity":2.0},{"name":"纤维","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_kibocard02.webp"},{"id":"product-501003","name":"精美的星结卡","outputId":"1000007","tier":"2星","category":"","facilities":["共鸣石台","闪亮奇珍"],"tech":["御灵巧匠III·星契"],"duration":4.0,"outputQty":1.0,"materials":[{"name":"细碎的星结之辉","quantity":3.0},{"name":"纤维","quantity":2.0},{"name":"风铜矿","quantity":2.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_kibocard08.webp"},{"id":"product-501004","name":"珍贵的星结卡","outputId":"1000003","tier":"3星","category":"","facilities":["共鸣石台","闪亮奇珍"],"tech":["御灵巧匠IV·星契"],"duration":8.0,"outputQty":1.0,"materials":[{"name":"细碎的星结之辉","quantity":5.0},{"name":"月麻布","quantity":2.0},{"name":"青铜锭","quantity":2.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_kibocard03.webp"},{"id":"product-501005","name":"出众的星结卡","outputId":"1000008","tier":"3星","category":"","facilities":["共鸣石台","闪亮奇珍"],"tech":["御灵巧匠V"],"duration":12.0,"outputQty":1.0,"materials":[{"name":"细碎的星结之辉","quantity":10.0},{"name":"月麻布","quantity":3.0},{"name":"青铜锭","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_kibocard09.webp"},{"id":"product-501006","name":"闪耀的星结卡","outputId":"1000004","tier":"4星","category":"","facilities":["共鸣石台","闪亮奇珍"],"tech":["御灵巧匠VII·星契"],"duration":24.0,"outputQty":1.0,"materials":[{"name":"细碎的星结之辉","quantity":15.0},{"name":"云棉布","quantity":2.0},{"name":"镜铁锭","quantity":2.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_kibocard04.webp"},{"id":"product-501007","name":"卓然的星结卡","outputId":"1000006","tier":"4星","category":"","facilities":["共鸣石台","闪亮奇珍"],"tech":["御灵巧匠Ⅸ·星契"],"duration":40.0,"outputQty":1.0,"materials":[{"name":"细碎的星结之辉","quantity":25.0},{"name":"云棉布","quantity":2.0},{"name":"镜铁锭","quantity":2.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_kibocard07.webp"},{"id":"product-501008","name":"鎏光的星结卡","outputId":"1000005","tier":"5星","category":"","facilities":["共鸣石台","闪亮奇珍"],"tech":["御灵巧匠XI·星契"],"duration":80.0,"outputQty":1.0,"materials":[{"name":"细碎的星结之辉","quantity":30.0},{"name":"云棉布","quantity":3.0},{"name":"镜铁锭","quantity":2.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_kibocard05.webp"},{"id":"product-501009","name":"无瑕的星结卡","outputId":"1000009","tier":"5星","category":"","facilities":["共鸣石台","闪亮奇珍"],"tech":["御灵巧匠XII·星契"],"duration":80.0,"outputQty":1.0,"materials":[{"name":"细碎的星结之辉","quantity":40.0},{"name":"云棉布","quantity":3.0},{"name":"镜铁锭","quantity":2.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_kibocard10.webp"},{"id":"product-502001","name":"未开封的平凡记忆","outputId":"1810001","tier":"3星","category":"","facilities":["共鸣石台"],"tech":["御灵巧匠III·星契"],"duration":40.0,"outputQty":1.0,"materials":[{"name":"软木板","quantity":1.0},{"name":"风铜锭","quantity":1.0},{"name":"追忆的丝绪","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_soulessencecard01.webp"},{"id":"product-502002","name":"未开封的特别记忆","outputId":"1810002","tier":"4星","category":"","facilities":["共鸣石台"],"tech":["御灵巧匠VI·星契"],"duration":80.0,"outputQty":1.0,"materials":[{"name":"硬木板","quantity":1.0},{"name":"镜铁锭","quantity":1.0},{"name":"追忆的丝绪","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_soulessencecard02.webp"},{"id":"product-502003","name":"未开封的珍贵记忆","outputId":"1810003","tier":"5星","category":"","facilities":["共鸣石台"],"tech":["御灵巧匠Ⅸ·星契"],"duration":120.0,"outputQty":1.0,"materials":[{"name":"硬木板","quantity":1.0},{"name":"空铁锭","quantity":1.0},{"name":"追忆的丝绪","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_soulessencecard03.webp"},{"id":"product-800001","name":"苗鸡木雕","outputId":"1200001","tier":"2星","category":"","facilities":["工作台","工作室"],"tech":["基础工业I"],"duration":10.0,"outputQty":1.0,"materials":[{"name":"软木板","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":88,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir01.webp"},{"id":"product-800002","name":"迷你狼神石俑","outputId":"1200002","tier":"2星","category":"","facilities":["工作台","工作室"],"tech":["基础工业II"],"duration":10.0,"outputQty":1.0,"materials":[{"name":"尘石砖","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":88,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir_wolfidol.webp"},{"id":"product-800003","name":"皮制加多利摆件","outputId":"1200003","tier":"2星","category":"","facilities":["工作台","工作室"],"tech":["初级工业I"],"duration":10.0,"outputQty":1.0,"materials":[{"name":"粗糙皮革","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":53,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir03.webp"},{"id":"product-800005","name":"旋转小马音乐盒","outputId":"1200005","tier":"5星","category":"","facilities":["工作室"],"tech":["高级工业I"],"duration":80.0,"outputQty":1.0,"materials":[{"name":"硬木板","quantity":5.0},{"name":"空铁锭","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":1015,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir05.webp"},{"id":"product-800007","name":"拼色皮革风景画","outputId":"1200007","tier":"4星","category":"","facilities":["工作室"],"tech":["中级工业I"],"duration":40.0,"outputQty":1.0,"materials":[{"name":"精鞣皮革","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":165,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir07.webp"},{"id":"product-800008","name":"铁艺花园雕塑","outputId":"1200008","tier":"5星","category":"","facilities":["工作室"],"tech":["高级工业I"],"duration":80.0,"outputQty":1.0,"materials":[{"name":"空铁锭","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":630,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir08.webp"},{"id":"product-800011","name":"森镜木鼓","outputId":"1200015","tier":"3星","category":"","facilities":["工作台","工作室"],"tech":["初级工业II"],"duration":20.0,"outputQty":1.0,"materials":[{"name":"软木板","quantity":5.0},{"name":"粗糙皮革","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":200,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir15.webp"},{"id":"product-800012","name":"古力炉","outputId":"1200016","tier":"4星","category":"","facilities":["工作室"],"tech":["中级工业I"],"duration":40.0,"outputQty":1.0,"materials":[{"name":"坚岩砖","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":275,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir16.webp"},{"id":"product-800013","name":"浮音风铃","outputId":"1200017","tier":"2星","category":"","facilities":["工作台","工作室"],"tech":["基础工业II"],"duration":10.0,"outputQty":1.0,"materials":[{"name":"风铜锭","quantity":3.0}],"materialsFrom":"homestead-summary","sellPrice":116,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir17.webp"},{"id":"product-800015","name":"公正之仪摆件","outputId":"1200019","tier":"4星","category":"","facilities":["工作室"],"tech":["中级工业I"],"duration":40.0,"outputQty":1.0,"materials":[{"name":"镜铁锭","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":400,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir19.webp"},{"id":"product-800016","name":"木关节岩蹄玩具","outputId":"1200020","tier":"4星","category":"","facilities":["工作室"],"tech":["中级工业I"],"duration":40.0,"outputQty":1.0,"materials":[{"name":"硬木板","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":275,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir20.webp"},{"id":"product-800017","name":"彩窗装饰","outputId":"1200021","tier":"5星","category":"","facilities":["工作室"],"tech":["高级工业I"],"duration":80.0,"outputQty":1.0,"materials":[{"name":"坚岩砖","quantity":5.0},{"name":"空铁锭","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":1015,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir21.webp"},{"id":"product-800018","name":"雕花首饰盒","outputId":"1200022","tier":"3星","category":"","facilities":["工作台","工作室"],"tech":["初级工业II"],"duration":20.0,"outputQty":1.0,"materials":[{"name":"尘石砖","quantity":5.0},{"name":"软木板","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":200,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir22.webp"},{"id":"product-800021","name":"轻羽冠","outputId":"1200025","tier":"3星","category":"","facilities":["工作台","工作室"],"tech":["初级工业I"],"duration":20.0,"outputQty":1.0,"materials":[{"name":"青铜锭","quantity":4.0}],"materialsFrom":"homestead-summary","sellPrice":208,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir_feathercrown.webp"},{"id":"product-800022","name":"凝辉吊坠","outputId":"1200026","tier":"4星","category":"","facilities":["工作室"],"tech":[],"duration":40.0,"outputQty":1.0,"materials":[{"name":"凝形晶核","quantity":5.0},{"name":"风铜矿","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":210,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir_glowpendant.webp"},{"id":"product-800023","name":"密文环饰","outputId":"1200027","tier":"2星","category":"","facilities":["工作台","工作室"],"tech":[],"duration":10.0,"outputQty":1.0,"materials":[{"name":"密文轮盘","quantity":5.0},{"name":"软木","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":41,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir_runering.webp"},{"id":"product-800024","name":"新芽塔香","outputId":"1200028","tier":"4星","category":"","facilities":["工作室"],"tech":[],"duration":40.0,"outputQty":1.0,"materials":[{"name":"本质之砂","quantity":5.0},{"name":"软木","quantity":1.0},{"name":"坚岩砖","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":260,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir_sproutincense.webp"},{"id":"product-800025","name":"凝质晶球","outputId":"1200029","tier":"2星","category":"","facilities":["工作台","工作室"],"tech":[],"duration":10.0,"outputQty":1.0,"materials":[{"name":"元素凝质","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":38,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenirdemoncrystalball.webp"},{"id":"product-800026","name":"软绒围巾","outputId":"1200030","tier":"2星","category":"","facilities":["工作台","工作室"],"tech":[],"duration":10.0,"outputQty":1.0,"materials":[{"name":"细密软绒","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":38,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir_plushscarf.webp"},{"id":"product-800027","name":"灵角摆饰","outputId":"1200031","tier":"4星","category":"","facilities":["工作室"],"tech":[],"duration":40.0,"outputQty":1.0,"materials":[{"name":"兽灵之角","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":200,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir_spirithorn.webp"},{"id":"product-800028","name":"锋喙契印","outputId":"1200032","tier":"4星","category":"","facilities":["工作室"],"tech":[],"duration":40.0,"outputQty":1.0,"materials":[{"name":"锋锐利喙","quantity":5.0},{"name":"镜铁锭","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":280,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenir_beakseal.webp"},{"id":"product-800029","name":"斑斓羽冠","outputId":"1200033","tier":"2星","category":"","facilities":["工作台","工作室"],"tech":[],"duration":10.0,"outputQty":1.0,"materials":[{"name":"斑斓飞羽","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":38,"currency":"闪亮的硬币","image":"/data/icons/tex_icon_item_souvenirgarland.webp"},{"id":"product-1600022","name":"祖灵水滴","outputId":"2020001","tier":"2星","category":"","facilities":["炼金台"],"tech":["御灵巧匠II"],"duration":60.0,"outputQty":1.0,"materials":[{"name":"汁石","quantity":1.0}],"materialsFrom":"wiki-detail","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_metallurgy_19.webp"},{"id":"product-1600023","name":"祖灵之雨","outputId":"2020002","tier":"2星","category":"","facilities":["炼金台"],"tech":["御灵巧匠II"],"duration":60.0,"outputQty":1.0,"materials":[{"name":"汁石","quantity":4.0}],"materialsFrom":"wiki-detail","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_metallurgy_20.webp"},{"id":"product-1800001","name":"玻璃镜片","outputId":"3100001","tier":"2星","category":"任务道具","facilities":["熔炉"],"tech":[],"duration":5.0,"outputQty":1.0,"materials":[{"name":"尘石","quantity":10.0},{"name":"纤维","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_glasslenses.webp"},{"id":"product-1800003","name":"「孢子快跑解毒瓶」","outputId":"3100004","tier":"2星","category":"任务道具","facilities":["炼金台"],"tech":[],"duration":60.0,"outputQty":1.0,"materials":[{"name":"苦阳果","quantity":5.0},{"name":"桃荔子","quantity":5.0},{"name":"红果","quantity":5.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_antidotebottle.webp"},{"id":"product-1800004","name":"黏黏球弹","outputId":"3100005","tier":"2星","category":"任务道具","facilities":["工作台","工作室"],"tech":[],"duration":6.0,"outputQty":1.0,"materials":[{"name":"玛姆浆果","quantity":3.0},{"name":"纤维","quantity":1.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_stickybomb.webp"},{"id":"product-1800005","name":"夏露露村祭祀武器","outputId":"3100006","tier":"2星","category":"任务道具","facilities":["工作台","工作室"],"tech":[],"duration":5.0,"outputQty":1.0,"materials":[{"name":"星引树木材","quantity":1.0},{"name":"软木","quantity":3.0},{"name":"尘石","quantity":2.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_sacrificialsword.webp"},{"id":"product-1800006","name":"夏露露村仪式篝火","outputId":"3100007","tier":"2星","category":"任务道具","facilities":["工作台","工作室"],"tech":[],"duration":5.0,"outputQty":1.0,"materials":[{"name":"焰羽树树叶","quantity":2.0},{"name":"软木","quantity":1.0},{"name":"尘石","quantity":2.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_sacrificialbonfire.webp"},{"id":"product-1800008","name":"世界树圣楔","outputId":"3100009","tier":"2星","category":"任务道具","facilities":["工作台","工作室"],"tech":[],"duration":5.0,"outputQty":1.0,"materials":[{"name":"星引树木材","quantity":1.0},{"name":"纯净水晶","quantity":2.0}],"materialsFrom":"homestead-summary","sellPrice":null,"currency":"","image":"/data/icons/tex_icon_item_holywedge.webp"}]}
+{
+  "source": "https://promilia.wiki/content/v2/details/items/<id>.json.gz",
+  "dataVersion": "国服公测 1.0.0.30（资源 3217420）",
+  "fetchedAt": "2026-12-05",
+  "count": 99,
+  "missingMaterials": [
+    "木炭"
+  ],
+  "failed": [],
+  "items": [
+    {
+      "id": "product-180009",
+      "name": "寻识图腾（大）",
+      "outputId": "1800006",
+      "tier": "3星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [
+        "御灵巧匠V"
+      ],
+      "duration": 120.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "软木板",
+          "quantity": 10.0
+        },
+        {
+          "name": "青铜锭",
+          "quantity": 10.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_explore_01.webp",
+      "tab": "冒险"
+    },
+    {
+      "id": "product-180010",
+      "name": "寻识图腾（小）",
+      "outputId": "1800007",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [
+        "御灵巧匠IV·星契"
+      ],
+      "duration": 60.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "软木板",
+          "quantity": 5.0
+        },
+        {
+          "name": "风铜锭",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_explore_02.webp",
+      "tab": "冒险"
+    },
+    {
+      "id": "product-180013",
+      "name": "感应行灯（大）",
+      "outputId": "1800008",
+      "tier": "3星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [
+        "御灵巧匠Ⅸ·星契"
+      ],
+      "duration": 120.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "硬木板",
+          "quantity": 10.0
+        },
+        {
+          "name": "空铁锭",
+          "quantity": 10.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_explore_03.webp",
+      "tab": "冒险"
+    },
+    {
+      "id": "product-180014",
+      "name": "感应行灯（小）",
+      "outputId": "1800009",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [
+        "御灵巧匠Ⅷ"
+      ],
+      "duration": 60.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "硬木板",
+          "quantity": 5.0
+        },
+        {
+          "name": "镜铁锭",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_explore_04.webp",
+      "tab": "冒险"
+    },
+    {
+      "id": "product-180100",
+      "name": "恩赞星律罗盘",
+      "outputId": "1830001",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [
+        "御灵巧匠V"
+      ],
+      "duration": 120.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "软木板",
+          "quantity": 20.0
+        },
+        {
+          "name": "青铜锭",
+          "quantity": 20.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_astraxiom_sub01.webp",
+      "tab": "冒险"
+    },
+    {
+      "id": "product-180101",
+      "name": "丰壤星律罗盘",
+      "outputId": "1830002",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [
+        "御灵巧匠Ⅸ·星契"
+      ],
+      "duration": 120.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "硬木板",
+          "quantity": 20.0
+        },
+        {
+          "name": "空铁锭",
+          "quantity": 20.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_astraxiom_sub01.webp",
+      "tab": "冒险"
+    },
+    {
+      "id": "product-301001",
+      "name": "硬木",
+      "outputId": "300001",
+      "tier": "3星",
+      "category": "",
+      "facilities": [
+        "林果园",
+        "区域采集"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 12.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "软木",
+          "quantity": 6.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 3,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_wood02.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-301002",
+      "name": "木炭",
+      "outputId": "350006",
+      "tier": "1星",
+      "category": "工业半成品",
+      "facilities": [
+        "熔炉",
+        "熔炼铺"
+      ],
+      "tech": [
+        "基础工业II"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 1,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_woodmaterial99.webp",
+      "tab": "工业半成品"
+    },
+    {
+      "id": "product-302001",
+      "name": "软木板",
+      "outputId": "350000",
+      "tier": "1星",
+      "category": "工业半成品",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [
+        "基础工业I"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "软木",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 5,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_woodmaterial01.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-302002",
+      "name": "硬木板",
+      "outputId": "350001",
+      "tier": "3星",
+      "category": "工业半成品",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 12.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "硬木",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 11,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_woodmaterial02.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-303001",
+      "name": "闪锡矿",
+      "outputId": "303001",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "闪锡矿场",
+        "区域采集"
+      ],
+      "tech": [
+        "初级工业I"
+      ],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "风铜矿",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 3,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_ore07.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-303002",
+      "name": "镜铁矿",
+      "outputId": "303004",
+      "tier": "3星",
+      "category": "矿石",
+      "facilities": [
+        "镜铁矿场",
+        "区域采集"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 12.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "闪锡矿",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 4,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_ore03.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-303003",
+      "name": "空铁矿",
+      "outputId": "303007",
+      "tier": "4星",
+      "category": "矿石",
+      "facilities": [
+        "空铁矿场",
+        "区域采集"
+      ],
+      "tech": [
+        "高级工业I"
+      ],
+      "duration": 24.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "镜铁矿",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 5,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_ore17.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-303004",
+      "name": "细碎的星结之辉",
+      "outputId": "312001",
+      "tier": "1星",
+      "category": "星结卡材料",
+      "facilities": [
+        "区域采集",
+        "星辉矿场"
+      ],
+      "tech": [
+        "基础工业III"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "尘石",
+          "quantity": 15.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_capturematerial01.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-304001",
+      "name": "风铜锭",
+      "outputId": "353000",
+      "tier": "1星",
+      "category": "工业半成品",
+      "facilities": [
+        "熔炉",
+        "熔炼铺"
+      ],
+      "tech": [
+        "基础工业II"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "风铜矿",
+          "quantity": 3.0
+        },
+        {
+          "name": "木炭",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 11,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_metal03.webp",
+      "tab": "工业半成品"
+    },
+    {
+      "id": "product-304003",
+      "name": "镜铁锭",
+      "outputId": "353002",
+      "tier": "3星",
+      "category": "工业半成品",
+      "facilities": [
+        "熔炼铺"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 12.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "镜铁矿",
+          "quantity": 3.0
+        },
+        {
+          "name": "木炭",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 16,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_metal02.webp",
+      "tab": "工业半成品"
+    },
+    {
+      "id": "product-304005",
+      "name": "空铁锭",
+      "outputId": "353005",
+      "tier": "4星",
+      "category": "工业半成品",
+      "facilities": [
+        "熔炼铺"
+      ],
+      "tech": [
+        "高级工业I"
+      ],
+      "duration": 24.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "空铁矿",
+          "quantity": 3.0
+        },
+        {
+          "name": "木炭",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 18,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_metal_kongtieding.webp",
+      "tab": "工业半成品"
+    },
+    {
+      "id": "product-304006",
+      "name": "青铜锭",
+      "outputId": "353016",
+      "tier": "2星",
+      "category": "工业半成品",
+      "facilities": [
+        "熔炉",
+        "熔炼铺"
+      ],
+      "tech": [
+        "初级工业I"
+      ],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "闪锡矿",
+          "quantity": 2.0
+        },
+        {
+          "name": "木炭",
+          "quantity": 1.0
+        },
+        {
+          "name": "风铜矿",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 13,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_metal07.webp",
+      "tab": "工业半成品"
+    },
+    {
+      "id": "product-305001",
+      "name": "坚岩",
+      "outputId": "301001",
+      "tier": "3星",
+      "category": "",
+      "facilities": [
+        "镜铁矿场",
+        "空铁矿场",
+        "区域采集"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 12.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "尘石",
+          "quantity": 6.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 3,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_stone02.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-306001",
+      "name": "尘石砖",
+      "outputId": "351000",
+      "tier": "1星",
+      "category": "工业半成品",
+      "facilities": [
+        "熔炉",
+        "熔炼铺"
+      ],
+      "tech": [
+        "基础工业II"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "尘石",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 5,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_stonematerial01.webp",
+      "tab": "工业半成品"
+    },
+    {
+      "id": "product-306002",
+      "name": "坚岩砖",
+      "outputId": "351001",
+      "tier": "3星",
+      "category": "工业半成品",
+      "facilities": [
+        "熔炼铺"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 12.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "坚岩",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 11,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_stonematerial02.webp",
+      "tab": "工业半成品"
+    },
+    {
+      "id": "product-307001",
+      "name": "完整的兽皮",
+      "outputId": "302002",
+      "tier": "3星",
+      "category": "",
+      "facilities": [
+        "投食点",
+        "奇波掉落"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 12.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "破损的兽皮",
+          "quantity": 5.0
+        },
+        {
+          "name": "星质原液",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 3,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_skin02.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-308001",
+      "name": "粗糙皮革",
+      "outputId": "313001",
+      "tier": "1星",
+      "category": "皮革和布",
+      "facilities": [
+        "制革台",
+        "制革铺"
+      ],
+      "tech": [
+        "初级工业I"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "破损的兽皮",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 5,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_leather01.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-308002",
+      "name": "精鞣皮革",
+      "outputId": "313002",
+      "tier": "3星",
+      "category": "皮革和布",
+      "facilities": [
+        "制革铺"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 12.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "完整的兽皮",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 11,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_leather02.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-309001",
+      "name": "云棉布",
+      "outputId": "313011",
+      "tier": "3星",
+      "category": "皮革和布",
+      "facilities": [
+        "纺织铺"
+      ],
+      "tech": [
+        "御灵巧匠VI·星契"
+      ],
+      "duration": 12.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "云棉",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 29,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_textile01.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-309002",
+      "name": "月麻布",
+      "outputId": "313013",
+      "tier": "1星",
+      "category": "皮革和布",
+      "facilities": [
+        "纺车",
+        "纺织铺"
+      ],
+      "tech": [
+        "御灵巧匠IV·星契"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "月麻",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 27,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_textile03.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400101",
+      "name": "普通金麦面粉",
+      "outputId": "1400101",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [
+        "初级料理II"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "普通金麦",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 9,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct01.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400102",
+      "name": "优质金麦面粉",
+      "outputId": "1400102",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "优质金麦",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 14,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct01.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400103",
+      "name": "卓越金麦面粉",
+      "outputId": "1400103",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "卓越金麦",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 18,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct01.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400104",
+      "name": "完美金麦面粉",
+      "outputId": "1400104",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "完美金麦",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 23,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct01.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400105",
+      "name": "臻品金麦面粉",
+      "outputId": "1400105",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "臻品金麦",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 27,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct01.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400201",
+      "name": "普通新月薯泥",
+      "outputId": "1400201",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [
+        "初级料理II"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "普通新月薯",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 36,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct03.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400202",
+      "name": "优质新月薯泥",
+      "outputId": "1400202",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "优质新月薯",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 45,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct03.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400203",
+      "name": "卓越新月薯泥",
+      "outputId": "1400203",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "卓越新月薯",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 54,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct03.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400204",
+      "name": "完美新月薯泥",
+      "outputId": "1400204",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "完美新月薯",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 72,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct03.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400205",
+      "name": "臻品新月薯泥",
+      "outputId": "1400205",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "臻品新月薯",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 90,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct03.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400301",
+      "name": "普通狼椒粉",
+      "outputId": "1400301",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [
+        "初级料理II"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "普通狼椒",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 54,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct02.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400302",
+      "name": "优质狼椒粉",
+      "outputId": "1400302",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "优质狼椒",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 63,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct02.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400303",
+      "name": "卓越狼椒粉",
+      "outputId": "1400303",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "卓越狼椒",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 81,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct02.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400304",
+      "name": "完美狼椒粉",
+      "outputId": "1400304",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "完美狼椒",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 108,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct02.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400305",
+      "name": "臻品狼椒粉",
+      "outputId": "1400305",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "臻品狼椒",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 135,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct02.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400401",
+      "name": "普通红茄酱",
+      "outputId": "1400401",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [
+        "初级料理II"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "普通红茄",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 72,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct05.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400402",
+      "name": "优质红茄酱",
+      "outputId": "1400402",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "优质红茄",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 86,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct05.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400403",
+      "name": "卓越红茄酱",
+      "outputId": "1400403",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "卓越红茄",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 108,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct05.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400404",
+      "name": "完美红茄酱",
+      "outputId": "1400404",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "完美红茄",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 144,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct05.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400405",
+      "name": "臻品红茄酱",
+      "outputId": "1400405",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "臻品红茄",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 180,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct05.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400501",
+      "name": "普通玉米粉",
+      "outputId": "1400501",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [
+        "初级料理II"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "普通丰盈玉米",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 18,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct04.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400502",
+      "name": "优质玉米粉",
+      "outputId": "1400502",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "优质丰盈玉米",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 23,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct04.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400503",
+      "name": "卓越玉米粉",
+      "outputId": "1400503",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "卓越丰盈玉米",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 27,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct04.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400504",
+      "name": "完美玉米粉",
+      "outputId": "1400504",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "完美丰盈玉米",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 36,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct04.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400505",
+      "name": "臻品玉米粉",
+      "outputId": "1400505",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "臻品丰盈玉米",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 45,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct04.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400601",
+      "name": "普通派派粉",
+      "outputId": "1400601",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [
+        "初级料理III"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "普通派派",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 54,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct06.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400602",
+      "name": "优质派派粉",
+      "outputId": "1400602",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "优质派派",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 63,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct06.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400603",
+      "name": "卓越派派粉",
+      "outputId": "1400603",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "卓越派派",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 81,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct06.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400604",
+      "name": "完美派派粉",
+      "outputId": "1400604",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "完美派派",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 108,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct06.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400605",
+      "name": "臻品派派粉",
+      "outputId": "1400605",
+      "tier": "1星",
+      "category": "料理半成品",
+      "facilities": [
+        "磨坊"
+      ],
+      "tech": [],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "臻品派派",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": 135,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_millproduct06.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-400701",
+      "name": "盐",
+      "outputId": "353006",
+      "tier": "1星",
+      "category": "料理材料",
+      "facilities": [
+        "呱呱小铺"
+      ],
+      "tech": [
+        "初级料理II"
+      ],
+      "duration": 3.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "尘石",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 1,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_metal08.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-501001",
+      "name": "普通的星结卡",
+      "outputId": "1000001",
+      "tier": "1星",
+      "category": "",
+      "facilities": [
+        "共鸣石台"
+      ],
+      "tech": [],
+      "duration": 1.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "细碎的星结之辉",
+          "quantity": 2.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_kibocard01.webp",
+      "tab": "星结卡"
+    },
+    {
+      "id": "product-501002",
+      "name": "奇特的星结卡",
+      "outputId": "1000002",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "共鸣石台",
+        "闪亮奇珍"
+      ],
+      "tech": [],
+      "duration": 2.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "细碎的星结之辉",
+          "quantity": 2.0
+        },
+        {
+          "name": "纤维",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_kibocard02.webp",
+      "tab": "星结卡"
+    },
+    {
+      "id": "product-501003",
+      "name": "精美的星结卡",
+      "outputId": "1000007",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "共鸣石台",
+        "闪亮奇珍"
+      ],
+      "tech": [
+        "御灵巧匠III·星契"
+      ],
+      "duration": 4.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "细碎的星结之辉",
+          "quantity": 3.0
+        },
+        {
+          "name": "纤维",
+          "quantity": 2.0
+        },
+        {
+          "name": "风铜矿",
+          "quantity": 2.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_kibocard08.webp",
+      "tab": "星结卡"
+    },
+    {
+      "id": "product-501004",
+      "name": "珍贵的星结卡",
+      "outputId": "1000003",
+      "tier": "3星",
+      "category": "",
+      "facilities": [
+        "共鸣石台",
+        "闪亮奇珍"
+      ],
+      "tech": [
+        "御灵巧匠IV·星契"
+      ],
+      "duration": 8.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "细碎的星结之辉",
+          "quantity": 5.0
+        },
+        {
+          "name": "月麻布",
+          "quantity": 2.0
+        },
+        {
+          "name": "青铜锭",
+          "quantity": 2.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_kibocard03.webp",
+      "tab": "星结卡"
+    },
+    {
+      "id": "product-501005",
+      "name": "出众的星结卡",
+      "outputId": "1000008",
+      "tier": "3星",
+      "category": "",
+      "facilities": [
+        "共鸣石台",
+        "闪亮奇珍"
+      ],
+      "tech": [
+        "御灵巧匠V"
+      ],
+      "duration": 12.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "细碎的星结之辉",
+          "quantity": 10.0
+        },
+        {
+          "name": "月麻布",
+          "quantity": 3.0
+        },
+        {
+          "name": "青铜锭",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_kibocard09.webp",
+      "tab": "星结卡"
+    },
+    {
+      "id": "product-501006",
+      "name": "闪耀的星结卡",
+      "outputId": "1000004",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "共鸣石台",
+        "闪亮奇珍"
+      ],
+      "tech": [
+        "御灵巧匠VII·星契"
+      ],
+      "duration": 24.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "细碎的星结之辉",
+          "quantity": 15.0
+        },
+        {
+          "name": "云棉布",
+          "quantity": 2.0
+        },
+        {
+          "name": "镜铁锭",
+          "quantity": 2.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_kibocard04.webp",
+      "tab": "星结卡"
+    },
+    {
+      "id": "product-501007",
+      "name": "卓然的星结卡",
+      "outputId": "1000006",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "共鸣石台",
+        "闪亮奇珍"
+      ],
+      "tech": [
+        "御灵巧匠Ⅸ·星契"
+      ],
+      "duration": 40.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "细碎的星结之辉",
+          "quantity": 25.0
+        },
+        {
+          "name": "云棉布",
+          "quantity": 2.0
+        },
+        {
+          "name": "镜铁锭",
+          "quantity": 2.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_kibocard07.webp",
+      "tab": "星结卡"
+    },
+    {
+      "id": "product-501008",
+      "name": "鎏光的星结卡",
+      "outputId": "1000005",
+      "tier": "5星",
+      "category": "",
+      "facilities": [
+        "共鸣石台",
+        "闪亮奇珍"
+      ],
+      "tech": [
+        "御灵巧匠XI·星契"
+      ],
+      "duration": 80.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "细碎的星结之辉",
+          "quantity": 30.0
+        },
+        {
+          "name": "云棉布",
+          "quantity": 3.0
+        },
+        {
+          "name": "镜铁锭",
+          "quantity": 2.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_kibocard05.webp",
+      "tab": "星结卡"
+    },
+    {
+      "id": "product-501009",
+      "name": "无瑕的星结卡",
+      "outputId": "1000009",
+      "tier": "5星",
+      "category": "",
+      "facilities": [
+        "共鸣石台",
+        "闪亮奇珍"
+      ],
+      "tech": [
+        "御灵巧匠XII·星契"
+      ],
+      "duration": 80.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "细碎的星结之辉",
+          "quantity": 40.0
+        },
+        {
+          "name": "云棉布",
+          "quantity": 3.0
+        },
+        {
+          "name": "镜铁锭",
+          "quantity": 2.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_kibocard10.webp",
+      "tab": "星结卡"
+    },
+    {
+      "id": "product-502001",
+      "name": "未开封的平凡记忆",
+      "outputId": "1810001",
+      "tier": "3星",
+      "category": "",
+      "facilities": [
+        "共鸣石台"
+      ],
+      "tech": [
+        "御灵巧匠III·星契"
+      ],
+      "duration": 40.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "软木板",
+          "quantity": 1.0
+        },
+        {
+          "name": "风铜锭",
+          "quantity": 1.0
+        },
+        {
+          "name": "追忆的丝绪",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_soulessencecard01.webp",
+      "tab": "记忆"
+    },
+    {
+      "id": "product-502002",
+      "name": "未开封的特别记忆",
+      "outputId": "1810002",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "共鸣石台"
+      ],
+      "tech": [
+        "御灵巧匠VI·星契"
+      ],
+      "duration": 80.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "硬木板",
+          "quantity": 1.0
+        },
+        {
+          "name": "镜铁锭",
+          "quantity": 1.0
+        },
+        {
+          "name": "追忆的丝绪",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_soulessencecard02.webp",
+      "tab": "记忆"
+    },
+    {
+      "id": "product-502003",
+      "name": "未开封的珍贵记忆",
+      "outputId": "1810003",
+      "tier": "5星",
+      "category": "",
+      "facilities": [
+        "共鸣石台"
+      ],
+      "tech": [
+        "御灵巧匠Ⅸ·星契"
+      ],
+      "duration": 120.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "硬木板",
+          "quantity": 1.0
+        },
+        {
+          "name": "空铁锭",
+          "quantity": 1.0
+        },
+        {
+          "name": "追忆的丝绪",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_soulessencecard03.webp",
+      "tab": "记忆"
+    },
+    {
+      "id": "product-800001",
+      "name": "苗鸡木雕",
+      "outputId": "1200001",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [
+        "基础工业I"
+      ],
+      "duration": 10.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "软木板",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 88,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir01.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800002",
+      "name": "迷你狼神石俑",
+      "outputId": "1200002",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [
+        "基础工业II"
+      ],
+      "duration": 10.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "尘石砖",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 88,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir_wolfidol.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800003",
+      "name": "皮制加多利摆件",
+      "outputId": "1200003",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [
+        "初级工业I"
+      ],
+      "duration": 10.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "粗糙皮革",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 53,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir03.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800005",
+      "name": "旋转小马音乐盒",
+      "outputId": "1200005",
+      "tier": "5星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [
+        "高级工业I"
+      ],
+      "duration": 80.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "硬木板",
+          "quantity": 5.0
+        },
+        {
+          "name": "空铁锭",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 1015,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir05.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800007",
+      "name": "拼色皮革风景画",
+      "outputId": "1200007",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 40.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "精鞣皮革",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 165,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir07.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800008",
+      "name": "铁艺花园雕塑",
+      "outputId": "1200008",
+      "tier": "5星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [
+        "高级工业I"
+      ],
+      "duration": 80.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "空铁锭",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 630,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir08.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800011",
+      "name": "森镜木鼓",
+      "outputId": "1200015",
+      "tier": "3星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [
+        "初级工业II"
+      ],
+      "duration": 20.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "软木板",
+          "quantity": 5.0
+        },
+        {
+          "name": "粗糙皮革",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 200,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir15.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800012",
+      "name": "古力炉",
+      "outputId": "1200016",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 40.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "坚岩砖",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 275,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir16.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800013",
+      "name": "浮音风铃",
+      "outputId": "1200017",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [
+        "基础工业II"
+      ],
+      "duration": 10.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "风铜锭",
+          "quantity": 3.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 116,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir17.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800015",
+      "name": "公正之仪摆件",
+      "outputId": "1200019",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 40.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "镜铁锭",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 400,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir19.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800016",
+      "name": "木关节岩蹄玩具",
+      "outputId": "1200020",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [
+        "中级工业I"
+      ],
+      "duration": 40.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "硬木板",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 275,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir20.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800017",
+      "name": "彩窗装饰",
+      "outputId": "1200021",
+      "tier": "5星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [
+        "高级工业I"
+      ],
+      "duration": 80.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "坚岩砖",
+          "quantity": 5.0
+        },
+        {
+          "name": "空铁锭",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 1015,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir21.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800018",
+      "name": "雕花首饰盒",
+      "outputId": "1200022",
+      "tier": "3星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [
+        "初级工业II"
+      ],
+      "duration": 20.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "尘石砖",
+          "quantity": 5.0
+        },
+        {
+          "name": "软木板",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 200,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir22.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800021",
+      "name": "轻羽冠",
+      "outputId": "1200025",
+      "tier": "3星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [
+        "初级工业I"
+      ],
+      "duration": 20.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "青铜锭",
+          "quantity": 4.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 208,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir_feathercrown.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800022",
+      "name": "凝辉吊坠",
+      "outputId": "1200026",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 40.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "凝形晶核",
+          "quantity": 5.0
+        },
+        {
+          "name": "风铜矿",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 210,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir_glowpendant.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800023",
+      "name": "密文环饰",
+      "outputId": "1200027",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 10.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "密文轮盘",
+          "quantity": 5.0
+        },
+        {
+          "name": "软木",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 41,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir_runering.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800024",
+      "name": "新芽塔香",
+      "outputId": "1200028",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 40.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "本质之砂",
+          "quantity": 5.0
+        },
+        {
+          "name": "软木",
+          "quantity": 1.0
+        },
+        {
+          "name": "坚岩砖",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 260,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir_sproutincense.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800025",
+      "name": "凝质晶球",
+      "outputId": "1200029",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 10.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "元素凝质",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 38,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenirdemoncrystalball.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800026",
+      "name": "软绒围巾",
+      "outputId": "1200030",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 10.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "细密软绒",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 38,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir_plushscarf.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800027",
+      "name": "灵角摆饰",
+      "outputId": "1200031",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 40.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "兽灵之角",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 200,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir_spirithorn.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800028",
+      "name": "锋喙契印",
+      "outputId": "1200032",
+      "tier": "4星",
+      "category": "",
+      "facilities": [
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 40.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "锋锐利喙",
+          "quantity": 5.0
+        },
+        {
+          "name": "镜铁锭",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 280,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenir_beakseal.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-800029",
+      "name": "斑斓羽冠",
+      "outputId": "1200033",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 10.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "斑斓飞羽",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": 38,
+      "currency": "闪亮的硬币",
+      "image": "/data/icons/tex_icon_item_souvenirgarland.webp",
+      "tab": "商品"
+    },
+    {
+      "id": "product-1600022",
+      "name": "祖灵水滴",
+      "outputId": "2020001",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "炼金台"
+      ],
+      "tech": [
+        "御灵巧匠II"
+      ],
+      "duration": 60.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "汁石",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_metallurgy_19.webp",
+      "tab": "恢复药剂"
+    },
+    {
+      "id": "product-1600023",
+      "name": "祖灵之雨",
+      "outputId": "2020002",
+      "tier": "2星",
+      "category": "",
+      "facilities": [
+        "炼金台"
+      ],
+      "tech": [
+        "御灵巧匠II"
+      ],
+      "duration": 60.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "汁石",
+          "quantity": 4.0
+        }
+      ],
+      "materialsFrom": "wiki-detail",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_metallurgy_20.webp",
+      "tab": "恢复药剂"
+    },
+    {
+      "id": "product-1800001",
+      "name": "玻璃镜片",
+      "outputId": "3100001",
+      "tier": "2星",
+      "category": "任务道具",
+      "facilities": [
+        "熔炉"
+      ],
+      "tech": [],
+      "duration": 5.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "尘石",
+          "quantity": 10.0
+        },
+        {
+          "name": "纤维",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_glasslenses.webp",
+      "tab": "任务道具"
+    },
+    {
+      "id": "product-1800003",
+      "name": "「孢子快跑解毒瓶」",
+      "outputId": "3100004",
+      "tier": "2星",
+      "category": "任务道具",
+      "facilities": [
+        "炼金台"
+      ],
+      "tech": [],
+      "duration": 60.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "苦阳果",
+          "quantity": 5.0
+        },
+        {
+          "name": "桃荔子",
+          "quantity": 5.0
+        },
+        {
+          "name": "红果",
+          "quantity": 5.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_antidotebottle.webp",
+      "tab": "任务道具"
+    },
+    {
+      "id": "product-1800004",
+      "name": "黏黏球弹",
+      "outputId": "3100005",
+      "tier": "2星",
+      "category": "任务道具",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "玛姆浆果",
+          "quantity": 3.0
+        },
+        {
+          "name": "纤维",
+          "quantity": 1.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_stickybomb.webp",
+      "tab": "冒险"
+    },
+    {
+      "id": "product-1800005",
+      "name": "夏露露村祭祀武器",
+      "outputId": "3100006",
+      "tier": "2星",
+      "category": "任务道具",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 5.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "星引树木材",
+          "quantity": 1.0
+        },
+        {
+          "name": "软木",
+          "quantity": 3.0
+        },
+        {
+          "name": "尘石",
+          "quantity": 2.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_sacrificialsword.webp",
+      "tab": "冒险"
+    },
+    {
+      "id": "product-1800006",
+      "name": "夏露露村仪式篝火",
+      "outputId": "3100007",
+      "tier": "2星",
+      "category": "任务道具",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 5.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "焰羽树树叶",
+          "quantity": 2.0
+        },
+        {
+          "name": "软木",
+          "quantity": 1.0
+        },
+        {
+          "name": "尘石",
+          "quantity": 2.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_sacrificialbonfire.webp",
+      "tab": "冒险"
+    },
+    {
+      "id": "product-1800008",
+      "name": "世界树圣楔",
+      "outputId": "3100009",
+      "tier": "2星",
+      "category": "任务道具",
+      "facilities": [
+        "工作台",
+        "工作室"
+      ],
+      "tech": [],
+      "duration": 5.0,
+      "outputQty": 1.0,
+      "materials": [
+        {
+          "name": "星引树木材",
+          "quantity": 1.0
+        },
+        {
+          "name": "纯净水晶",
+          "quantity": 2.0
+        }
+      ],
+      "materialsFrom": "homestead-summary",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/icons/tex_icon_item_holywedge.webp",
+      "tab": "冒险"
+    }
+  ]
+}

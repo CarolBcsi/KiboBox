@@ -40,14 +40,18 @@ func TestCraftDownstreamJumpAcrossFacility(t *testing.T) {
 	app.loadLocalData()
 	app.setPage(nativePageCraft)
 	app.craft.facility = "熔炼铺"
-	// 选一个熔炼铺产物（尘石砖或其它有下游配方的材料）
+	// 选一个熔炼铺产物及其不在熔炼铺内的下游配方，验证跨设施跳转会自动清空设施筛选。
 	var sourceItem *nativeCraftItem
 	var targetRecipe *nativeCraftItem
 	for _, it := range app.filteredCraftItems() {
-		uses := app.craftUses(it.Name)
-		if len(uses) > 0 {
-			sourceItem = it
-			targetRecipe = uses[0]
+		for _, u := range app.craftUses(it.Name) {
+			if !craftHasFacility(u.Facilities, "熔炼铺") {
+				sourceItem = it
+				targetRecipe = u
+				break
+			}
+		}
+		if sourceItem != nil {
 			break
 		}
 	}

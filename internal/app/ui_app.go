@@ -122,6 +122,8 @@ type nativeCraftState struct {
 	facility     string
 	facilitySig  *ui.Signal[string]
 	facilityDrag *ui.Signal[ui.Point]
+	tab          string
+	tabSig       *ui.Signal[string]
 	tier         string
 	tierOpen     bool
 	mode         int
