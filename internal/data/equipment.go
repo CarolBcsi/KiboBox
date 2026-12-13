@@ -79,6 +79,7 @@ type OwnedHero struct {
 	Level int    `json:"level"`
 	Star  int    `json:"star"`
 	Rank  int    `json:"rank"`
+	Grade int    `json:"grade"`
 }
 
 type ownedHeroFile struct {

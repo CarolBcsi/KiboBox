@@ -179,6 +179,7 @@ type heroRow struct {
 	hero        data.HeroEquip
 	owned       bool
 	lv          int
+	grade       int
 	ownedPieces int
 	pieceTotal  int
 }
@@ -225,7 +226,7 @@ func (a *nativeApp) heroRows(d *data.EquipmentData) []heroRow {
 			continue
 		}
 		o, ok := byID[id]
-		row := heroRow{hero: h, owned: ok, lv: o.Level}
+		row := heroRow{hero: h, owned: ok, lv: o.Level, grade: o.Grade}
 		if build, has := h.BuildForLevel(a.heroActiveBuildLevel(row)); has {
 			row.pieceTotal = len(build.Pieces)
 			row.ownedPieces = build.OwnedPieceCount(index)
@@ -493,11 +494,14 @@ func (a *nativeApp) heroCard(r heroRow) {
 				a.heroAvatar(r.hero.ID, r.hero.Element, r.hero.Name, 38, 13)
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 					ui.Text(r.hero.Name).Style(s.FontSize(13.5), s.FontWeight(s.Bold))
-					level := "未拥有"
 					if r.owned {
-						level = fmt.Sprintf("Lv %d", r.lv)
+						ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+							ui.Text(fmt.Sprintf("Lv %d", r.lv)).Style(s.FontSize(11), s.TextColor(a.pal.muted))
+							a.heroGradeTag(r.grade)
+						})
+					} else {
+						ui.Text("未拥有").Style(s.FontSize(11), s.TextColor(a.pal.muted))
 					}
-					ui.Text(level).Style(s.FontSize(11), s.TextColor(a.pal.muted))
 				})
 				a.rarityTag(r.hero.Rarity)
 			})
@@ -529,6 +533,33 @@ func (a *nativeApp) rarityTag(rarity int) {
 	}
 	ui.Row().Style(s.Padding(1, 5), s.Radius(5), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 		ui.Text(fmt.Sprintf("%d★", stars)).Style(s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(fg))
+	})
+}
+
+// heroGradeTag 显示角色命座（heroGrade：0~6 命）。满命用主题红柔底高亮，1~5 命用暖色徽章，0 命低对比灰底。
+func (a *nativeApp) heroGradeTag(grade int) {
+	if grade < 0 {
+		grade = 0
+	}
+	bg, fg := s.RGBA(128, 128, 128, 0.12), a.pal.muted
+	bold := false
+	if grade >= 6 {
+		bg, fg = a.pal.accentSoft, a.pal.accent
+		bold = true
+	} else if grade > 0 {
+		if a.dark {
+			bg, fg = s.RGBA(245, 158, 11, 0.18), s.Hex("#fbbf24")
+		} else {
+			bg, fg = s.Hex("#fef3c7"), s.Hex("#b45309")
+		}
+		bold = true
+	}
+	attrs := []s.Attr{s.FontSize(10), s.TextColor(fg), s.NoWrap(true)}
+	if bold {
+		attrs = append(attrs, s.FontWeight(s.Bold))
+	}
+	ui.Row().Style(s.Padding(1, 5), s.Radius(5), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Text(fmt.Sprintf("%d命", grade)).Style(attrs...)
 	})
 }
 
@@ -588,6 +619,9 @@ func (a *nativeApp) heroDetailHead(r heroRow) {
 				}
 				ui.Text(heroSubtitleName(r.hero)).Style(s.FontSize(11), s.TextColor(a.pal.muted))
 				a.rarityTag(r.hero.Rarity)
+				if r.owned {
+					a.heroGradeTag(r.grade)
+				}
 			})
 			line := fmt.Sprintf("%s · %s", r.hero.ElementLabel(), r.hero.Profession)
 			if r.owned {
