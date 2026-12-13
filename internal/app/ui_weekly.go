@@ -484,22 +484,35 @@ func (a *nativeApp) weeklyPopoverBody(innerW float32) {
 					} {
 						id, name := target.id, target.name
 						remain, known := a.rareKiboRemain(id, target.obtain, now)
+						pillBG := s.RGBA(128, 128, 128, 0.08)
+						pillBorder := cardBorder
+						nameColor := a.pal.ink
+						if known && remain > 0 {
+							pillBG = a.pal.accentSoft
+							pillBorder = a.pal.accent
+							nameColor = a.pal.accent
+						} else if known {
+							nameColor = a.pal.muted
+						}
 						btn := motionButton().Label("rare-kibo-" + id).Style(
 							s.Padding(3, 9),
 							s.Radius(999),
-							s.Background(s.RGBA(128, 128, 128, 0.10)),
+							s.Background(pillBG),
 							s.BorderWidth(1),
-							s.BorderColor(cardBorder),
+							s.BorderColor(pillBorder),
 							s.Gap(5),
 							s.Align(s.Center),
 							s.Hover(s.Background(a.pal.hover)),
 						).Children(func() {
-							ui.Text(name).Style(s.FontSize(11), s.TextColor(a.pal.accent), s.NoWrap(true))
+							if known && remain > 0 {
+								ui.Box().Style(s.Width(5), s.Height(5), s.Radius(3), s.Background(a.pal.accent), s.NoShrink(true))
+							}
+							ui.Text(name).Style(s.FontSize(11), s.TextColor(nameColor), s.NoWrap(true))
 							if known {
 								if remain > 0 {
-									ui.Text("1/1").Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(warnColor), s.NoWrap(true))
+									ui.Text("可抓").Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.NoWrap(true))
 								} else {
-									ui.Text("0/1").Style(s.FontSize(10.5), s.TextColor(a.pal.muted), s.NoWrap(true))
+									ui.Text("已捕获").Style(s.FontSize(10.5), s.TextColor(a.pal.muted), s.NoWrap(true))
 								}
 							}
 						})
