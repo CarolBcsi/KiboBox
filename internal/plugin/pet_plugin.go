@@ -1028,9 +1028,10 @@ func checkPluginBinary(payload []byte) error {
 
 // PetPluginSnapshot 是插件一次刷新带回的全部数据：奇波与家园/道具。
 type PetPluginSnapshot struct {
-	Pets      *data.NativePetExport
-	Inventory *data.NativeInventory
-	Unchanged bool
+	Pets             *data.NativePetExport
+	Inventory        *data.NativeInventory
+	PartialInventory bool
+	Unchanged        bool
 	// 原始载荷保留下来，写缓存时原样落盘，重启后按同一套解析读回。
 	PetsRaw      json.RawMessage
 	InventoryRaw json.RawMessage
@@ -1086,19 +1087,32 @@ func ReadPetPluginSnapshotWithScope(entry, scope string) (*PetPluginSnapshot, er
 	if response.Unchanged {
 		return &PetPluginSnapshot{Unchanged: true}, nil
 	}
-	if len(response.Pets) == 0 || response.Pets[0] != '{' {
+	hasPets := len(response.Pets) > 0 && response.Pets[0] == '{'
+	hasInv := len(response.Inventory) > 0 && response.Inventory[0] == '{'
+	if !hasPets && !hasInv {
 		return nil, fmt.Errorf("插件没有返回奇波快照")
 	}
-	pets, err := data.ParseNativePetsRaw(response.Pets)
-	if err != nil {
-		return nil, err
+	snapshot := &PetPluginSnapshot{}
+	if hasPets {
+		pets, err := data.ParseNativePetsRaw(response.Pets)
+		if err != nil {
+			return nil, err
+		}
+		snapshot.Pets = pets
+		snapshot.PetsRaw = response.Pets
 	}
-	snapshot := &PetPluginSnapshot{Pets: pets, PetsRaw: response.Pets}
-	// 家园/道具是附带载荷：解析失败不影响奇波刷新。
-	if len(response.Inventory) > 0 && response.Inventory[0] == '{' {
+	// 家园/道具（或轻量体力/周常状态包）是附带载荷：解析失败不影响奇波刷新。
+	if hasInv {
+		var meta struct {
+			PartialStatus bool `json:"partial_status"`
+		}
+		_ = json.Unmarshal(response.Inventory, &meta)
 		if inventory, invErr := data.ParseNativeInventoryRaw(response.Inventory); invErr == nil {
 			snapshot.Inventory = inventory
 			snapshot.InventoryRaw = response.Inventory
+			snapshot.PartialInventory = meta.PartialStatus
+		} else if !hasPets {
+			return nil, invErr
 		}
 	}
 	return snapshot, nil
@@ -1119,23 +1133,67 @@ type petPluginCacheFile struct {
 	Inventory json.RawMessage `json:"inventory,omitempty"`
 }
 
+func mergePartialInventoryRaw(prevRaw, partialRaw json.RawMessage) json.RawMessage {
+	if len(prevRaw) == 0 || prevRaw[0] != '{' {
+		return partialRaw
+	}
+	var base map[string]json.RawMessage
+	var patch map[string]json.RawMessage
+	if json.Unmarshal(prevRaw, &base) != nil || json.Unmarshal(partialRaw, &patch) != nil {
+		return prevRaw
+	}
+	if newStamRaw, ok := patch["stamina"]; ok && len(newStamRaw) > 0 {
+		// 轻量状态包不扫背包，droplet_expire_at 为 0 时保留上次全量采到的水滴过期时间。
+		var oldStam, newStam map[string]any
+		if json.Unmarshal(base["stamina"], &oldStam) == nil && json.Unmarshal(newStamRaw, &newStam) == nil {
+			if exp, ok := newStam["droplet_expire_at"].(float64); !ok || exp == 0 {
+				if prevExp, ok := oldStam["droplet_expire_at"].(float64); ok && prevExp > 0 {
+					newStam["droplet_expire_at"] = int64(prevExp)
+					if merged, err := json.Marshal(newStam); err == nil {
+						newStamRaw = merged
+					}
+				}
+			}
+		}
+		base["stamina"] = newStamRaw
+	}
+	if newWeeklyRaw, ok := patch["weekly"]; ok && len(newWeeklyRaw) > 0 {
+		base["weekly"] = newWeeklyRaw
+	}
+	merged, err := json.Marshal(base)
+	if err != nil {
+		return prevRaw
+	}
+	return merged
+}
+
 func WritePetPluginCache(snapshot *PetPluginSnapshot, savedAt time.Time) error {
 	path, err := petPluginCachePath()
 	if err != nil {
 		return err
 	}
-	if len(snapshot.PetsRaw) == 0 {
+	var prev *PetPluginSnapshot
+	if len(snapshot.PetsRaw) == 0 || len(snapshot.InventoryRaw) == 0 || snapshot.PartialInventory {
+		if p, _, ok := ReadPetPluginCache(); ok && p != nil {
+			prev = p
+		}
+	}
+	petsRaw := snapshot.PetsRaw
+	if len(petsRaw) == 0 && prev != nil {
+		petsRaw = prev.PetsRaw
+	}
+	if len(petsRaw) == 0 {
 		return errors.New("快照为空")
 	}
 	invRaw := snapshot.InventoryRaw
-	if len(invRaw) == 0 {
-		if prev, _, ok := ReadPetPluginCache(); ok && prev != nil {
-			invRaw = prev.InventoryRaw
-		}
+	if snapshot.PartialInventory && prev != nil && len(prev.InventoryRaw) > 0 {
+		invRaw = mergePartialInventoryRaw(prev.InventoryRaw, snapshot.InventoryRaw)
+	} else if len(invRaw) == 0 && prev != nil {
+		invRaw = prev.InventoryRaw
 	}
 	payload, err := json.Marshal(petPluginCacheFile{
 		SavedAt:   savedAt.Format(time.RFC3339),
-		Pets:      snapshot.PetsRaw,
+		Pets:      petsRaw,
 		Inventory: invRaw,
 	})
 	if err != nil {

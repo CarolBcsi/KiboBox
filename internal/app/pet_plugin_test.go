@@ -767,6 +767,44 @@ func TestWritePetPluginCachePreservesInventoryOnPetsOnlySync(t *testing.T) {
 	}
 }
 
+func TestWritePetPluginCacheMergesPartialStatus(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+
+	fullSnap := &petPluginSnapshot{
+		PetsRaw:      json.RawMessage(`{"total_pets":1,"pets":[]}`),
+		InventoryRaw: json.RawMessage(`{"items":[{"id":101,"count":5}],"stamina":{"current":100,"max":300,"droplet_expire_at":1799000000},"weekly":{"home_sell_income":9932111,"home_sell_limit":10000000}}`),
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := writePetPluginCache(fullSnap, now); err != nil {
+		t.Fatalf("writePetPluginCache(full) failed: %v", err)
+	}
+
+	statusOnly := &petPluginSnapshot{
+		PartialInventory: true,
+		InventoryRaw:     json.RawMessage(`{"partial_status":true,"stamina":{"current":120,"max":300,"droplet_expire_at":0},"weekly":{"home_sell_income":10000000,"home_sell_limit":10000000}}`),
+	}
+	if err := writePetPluginCache(statusOnly, now.Add(time.Minute)); err != nil {
+		t.Fatalf("writePetPluginCache(statusOnly) failed: %v", err)
+	}
+
+	cached, _, ok := readPetPluginCache()
+	if !ok || cached == nil || cached.Inventory == nil || cached.Inventory.Weekly == nil || cached.Inventory.Stamina == nil {
+		t.Fatalf("readPetPluginCache() invalid: ok=%v cached=%#v", ok, cached)
+	}
+	if string(cached.PetsRaw) != `{"total_pets":1,"pets":[]}` {
+		t.Fatalf("PetsRaw lost: %s", cached.PetsRaw)
+	}
+	if len(cached.Inventory.Items) != 1 || cached.Inventory.Items[0].ID != 101 {
+		t.Fatalf("Items lost after partial merge: %#v", cached.Inventory.Items)
+	}
+	if cached.Inventory.Weekly.HomeSellIncome != 10000000 {
+		t.Fatalf("HomeSellIncome = %d, want 10000000", cached.Inventory.Weekly.HomeSellIncome)
+	}
+	if cached.Inventory.Stamina.Current != 120 || cached.Inventory.Stamina.DropletExpireAt != 1799000000 {
+		t.Fatalf("Stamina = %#v, want current=120 & preserved droplet_expire_at", cached.Inventory.Stamina)
+	}
+}
+
 func TestPopoverLayoutPreservesReadyBoundsOnRebuild(t *testing.T) {
 	app := newNativeApp(buildInfo{Version: "0.5.3", Display: "0.5.3"}, false)
 	layout := app.popoverLayout("toolbar:pet-release")

@@ -1077,7 +1077,7 @@ func (a *nativeApp) triggerPetAutoSync() {
 		return
 	}
 	scope := "pets"
-	if a.pets == nil {
+	if a.pets == nil || a.inventory == nil || a.petAutoSyncLastFull.IsZero() || time.Since(a.petAutoSyncLastFull) >= 10*time.Minute {
 		scope = "full"
 	}
 	a.refreshStarted = time.Now()
@@ -1120,21 +1120,43 @@ func (a *nativeApp) triggerPetAutoSync() {
 
 func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 	a.petPluginMessage = ""
-	a.pets, a.petsErr = snapshot.Pets, nil
-	if snapshot.Inventory != nil {
-		a.inventory, a.inventoryErr = snapshot.Inventory, nil
-		a.syncCookPlotsFromInventory()
-		a.syncRareKiboBaselines(time.Now())
-		a.buildCookIndexes()
-		a.buildStorageRows()
-		a.buildStorageGroups()
-	}
 	now := time.Now()
+	if snapshot.Pets != nil {
+		a.pets, a.petsErr = snapshot.Pets, nil
+	}
+	if snapshot.Inventory != nil {
+		if snapshot.PartialInventory && a.inventory != nil {
+			if snapshot.Inventory.Stamina != nil {
+				st := *snapshot.Inventory.Stamina
+				if st.DropletExpireAt == 0 && a.inventory.Stamina != nil {
+					st.DropletExpireAt = a.inventory.Stamina.DropletExpireAt
+				}
+				a.inventory.Stamina = &st
+			}
+			if snapshot.Inventory.Weekly != nil {
+				wk := *snapshot.Inventory.Weekly
+				a.inventory.Weekly = &wk
+			}
+			a.syncRareKiboBaselines(now)
+		} else {
+			a.inventory, a.inventoryErr = snapshot.Inventory, nil
+			a.petAutoSyncLastFull = now
+			a.syncCookPlotsFromInventory()
+			a.syncRareKiboBaselines(now)
+			a.buildCookIndexes()
+			a.buildStorageRows()
+			a.buildStorageGroups()
+		}
+	}
 	a.petPluginSnapshot = true
 	a.petPluginCachedAt = now.Format("01-02 15:04")
 	a.petPluginSavedAt = now
 	_ = writePetPluginCache(snapshot, now)
 	a.recordPetPluginRead()
 	a.stopLiveWatcher()
-	a.refreshPetSnapshot()
+	if snapshot.Pets != nil {
+		a.refreshPetSnapshot()
+	} else {
+		a.invalidate()
+	}
 }

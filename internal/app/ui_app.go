@@ -318,6 +318,7 @@ type nativeApp struct {
 	petAutoSyncStop       chan struct{}
 	petAutoSyncBusy       bool
 	petAutoSyncInterval   time.Duration
+	petAutoSyncLastFull   time.Time
 	pluginModsReady       bool
 	builtinModsCollapsed  bool
 	externalModsCollapsed bool
