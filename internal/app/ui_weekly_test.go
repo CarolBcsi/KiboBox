@@ -123,6 +123,17 @@ func TestTopPlayerNameBadgeAndWeeklyPopover(t *testing.T) {
 			VelvetObtainCount: &velvetCnt,
 			CollectedAt:       now.Unix(),
 		},
+		Currencies: &nativeCurrencies{
+			HomeCoin:       10873702,
+			Yuni:           586092,
+			RainbowCrystal: 14035,
+			StarRainbow:    540,
+			CollectedAt:    now.Unix(),
+		},
+		Items: []nativeInventoryItem{
+			{ID: 501001, Count: 14},
+			{ID: 501002, Count: 40},
+		},
 	}
 
 	tt := ui.NewTester(app.view, 1280, 720)
@@ -195,11 +206,53 @@ func TestTopPlayerNameBadgeAndWeeklyPopover(t *testing.T) {
 		t.Fatal("clicking outside should close weekly popover")
 	}
 
-	// 再次打开并点击“星云伊欧”，应关闭周常浮层并跳转到图鉴对应详情卡片。
+	// 再次打开并切换到“持有资产”标签，应展示货币与忆痕数量，切回“周常进度”后点击“星云伊欧”跳转图鉴。
 	tt.Click("player-name-badge")
 	tt.Frame()
 	tt.Advance(900 * time.Millisecond)
 	tt.Frame()
+	tt.Click("weekly-tab-assets")
+	tt.Frame()
+	for _, want := range []string{
+		"星石与忆痕",
+		"限定角色约 105 抽",
+		"秘虹晶（约 87 抽）",
+		"14,035",
+		"星虹",
+		"540",
+		"璀璨忆痕",
+		"限定角色",
+		"14",
+		"析光忆痕",
+		"限定武器",
+		"40",
+		"纯粹忆痕",
+		"常驻",
+		"货币储备",
+		"尤尼",
+		"586,092",
+		"家园币（闪亮的硬币）",
+		"10,873,702",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("assets tab missing text %q", want)
+		}
+	}
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	if r, ok := tt.Find("weekly-tab-weekly"); !ok || r.W == 0 {
+		t.Fatalf("weekly-tab-weekly find ok=%v rect=%+v", ok, r)
+	}
+	tt.Click("weekly-tab-weekly")
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+	if got := app.weeklyTab.Peek(); got != "weekly" {
+		t.Fatalf("weeklyTab after switch back = %q, want weekly", got)
+	}
+	if r, ok := tt.Find("rare-kibo-500220"); !ok || r.W == 0 || r.H == 0 {
+		t.Fatalf("rare-kibo-500220 find ok=%v rect=%+v", ok, r)
+	}
 	tt.Click("rare-kibo-500220")
 	tt.Frame()
 	if app.weeklyOpen.Peek() {

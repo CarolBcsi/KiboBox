@@ -3,6 +3,7 @@ package data
 type NativeInventory = nativeInventory
 type NativeStamina = nativeStamina
 type NativeWeekly = nativeWeekly
+type NativeCurrencies = nativeCurrencies
 type NativeAccessory = nativeAccessory
 type NativeFruitTree = nativeFruitTree
 type NativeFruitItem = nativeFruitItem

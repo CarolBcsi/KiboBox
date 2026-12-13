@@ -1373,6 +1373,10 @@ func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 					wk := *snapshot.Inventory.Weekly
 					a.inventory.Weekly = &wk
 				}
+				if snapshot.Inventory.Currencies != nil {
+					cur := *snapshot.Inventory.Currencies
+					a.inventory.Currencies = &cur
+				}
 				a.syncRareKiboBaselines(now)
 			}
 		} else {

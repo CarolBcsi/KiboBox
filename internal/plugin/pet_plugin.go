@@ -1160,6 +1160,9 @@ func mergePartialInventoryRaw(prevRaw, partialRaw json.RawMessage) json.RawMessa
 	if newWeeklyRaw, ok := patch["weekly"]; ok && len(newWeeklyRaw) > 0 {
 		base["weekly"] = newWeeklyRaw
 	}
+	if newCurRaw, ok := patch["currencies"]; ok && len(newCurRaw) > 0 {
+		base["currencies"] = newCurRaw
+	}
 	merged, err := json.Marshal(base)
 	if err != nil {
 		return prevRaw

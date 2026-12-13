@@ -5,6 +5,7 @@ import "kogyokubox/internal/data"
 type nativeInventory = data.NativeInventory
 type nativeStamina = data.NativeStamina
 type nativeWeekly = data.NativeWeekly
+type nativeCurrencies = data.NativeCurrencies
 type nativeFruitTree = data.NativeFruitTree
 type nativeFruitItem = data.NativeFruitItem
 type nativeFarmlands = data.NativeFarmlands

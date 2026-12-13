@@ -321,6 +321,7 @@ type topPopoverDomain struct {
 	staminaShiftY       float32
 	staminaScale        float32
 	weeklyOpen          *ui.Signal[bool]
+	weeklyTab           *ui.Signal[string]
 	weeklyPanelX        float32
 	weeklyPanelY        float32
 	weeklyShiftX        float32
@@ -520,6 +521,7 @@ func newNativeApp(build buildInfo, pinned bool) *nativeApp {
 		staminaOpen:        ui.NewSignal(false),
 		staminaTick:        ui.NewSignal(int64(0)),
 		weeklyOpen:         ui.NewSignal(false),
+		weeklyTab:          ui.NewSignal("weekly"),
 		toastRev:           ui.NewSignal(0),
 		toastHovered:       map[int]bool{},
 		refreshTick:        ui.NewSignal(0),

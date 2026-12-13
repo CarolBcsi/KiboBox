@@ -312,15 +312,50 @@ func (a *nativeApp) weeklyPopoverBody(innerW float32) {
 		// 1. 标题栏
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Text(playerName).Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
-			ui.Row().Style(s.Padding(2, 7), s.Radius(999), s.Background(s.RGBA(128, 128, 128, 0.12))).Children(func() {
-				ui.Text("周常进度").Style(s.FontSize(10.5), s.TextColor(a.pal.muted))
-			})
 			ui.Box().Style(s.Grow(1))
 			if a.inventory != nil && a.inventory.PlayerLV > 0 {
 				ui.Text(fmt.Sprintf("星识 Lv.%d · 家园 Lv.%d", a.inventory.PlayerLV, a.inventory.HomeLV)).
 					Style(s.FontSize(11), s.TextColor(a.pal.muted))
 			}
 		})
+
+		// 1.5 标签切换：周常进度 | 持有资产
+		if a.weeklyTab == nil {
+			a.weeklyTab = ui.NewSignal("weekly")
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Dynamic(func() {
+				cur := a.weeklyTab.Get()
+				if cur == "" {
+					cur = "weekly"
+				}
+				a.craftChip("weekly-tab-pill", "weekly", "周常进度", cur == "weekly", func() {
+					a.weeklyTab.Set("weekly")
+				}).Label("weekly-tab-weekly")
+			})
+			ui.Dynamic(func() {
+				cur := a.weeklyTab.Get()
+				if cur == "" {
+					cur = "weekly"
+				}
+				a.craftChip("weekly-tab-pill", "assets", "持有资产", cur == "assets", func() {
+					a.weeklyTab.Set("assets")
+				}).Label("weekly-tab-assets")
+			})
+		})
+
+		ui.Dynamic(func() {
+			curTab := a.weeklyTab.Get()
+			if curTab == "assets" {
+				a.weeklyAssetsBody(cardBG, cardBorder)
+				return
+			}
+			a.weeklyProgressBody(innerW, cardBG, cardBorder, trackBG, warnColor)
+		})
+	})
+}
+
+func (a *nativeApp) weeklyProgressBody(innerW float32, cardBG, cardBorder, trackBG, warnColor s.Color) {
 
 		var wk *nativeWeekly
 		if a.inventory != nil {
@@ -524,5 +559,131 @@ func (a *nativeApp) weeklyPopoverBody(innerW float32) {
 				})
 			})
 		})
+}
+
+func (a *nativeApp) weeklyAssetsBody(cardBG, cardBorder s.Color) {
+	var cur *nativeCurrencies
+	if a.inventory != nil {
+		cur = a.inventory.Currencies
+	}
+	itemCount := func(id int64) int64 {
+		if a.inventory == nil {
+			return 0
+		}
+		for _, it := range a.inventory.Items {
+			if it.ID == id {
+				return int64(it.Count)
+			}
+		}
+		return 0
+	}
+	brightTrace := itemCount(501001)
+	prismTrace := itemCount(501002)
+	pureTrace := itemCount(501000)
+
+	formatCur := func(v int64, ok bool) string {
+		if !ok {
+			return "待同步"
+		}
+		return formatIntWithCommas(v)
+	}
+
+	ui.Column().Style(s.Width(s.Fill), s.Gap(9)).Children(func() {
+		// 1. 星石与忆痕
+		ui.Column().Style(
+			s.Width(s.Fill), s.Padding(9, 10), s.Radius(12),
+			s.Background(cardBG), s.BorderWidth(1), s.BorderColor(cardBorder), s.Gap(6),
+		).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Text("星石与忆痕").Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+				ui.Box().Style(s.Grow(1))
+				if cur != nil {
+					totalCharPulls := (cur.RainbowCrystal+cur.StarRainbow)/160 + brightTrace
+					ui.Row().Style(s.Padding(2, 7), s.Radius(999), s.Background(a.pal.accentSoft)).Children(func() {
+						ui.Text(fmt.Sprintf("限定角色约 %d 抽", totalCharPulls)).
+							Style(s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(a.pal.accent))
+					})
+				}
+			})
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
+				label := "秘虹晶"
+				if cur != nil {
+					label = fmt.Sprintf("秘虹晶（约 %d 抽）", cur.RainbowCrystal/160)
+				}
+				ui.Text(label).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+				ui.Box().Style(s.Grow(1))
+				val := int64(0)
+				if cur != nil {
+					val = cur.RainbowCrystal
+				}
+				ui.Text(formatCur(val, cur != nil)).
+					Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+			})
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				ui.Text("星虹").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+				ui.Box().Style(s.Grow(1))
+				val := int64(0)
+				if cur != nil {
+					val = cur.StarRainbow
+				}
+				ui.Text(formatCur(val, cur != nil)).
+					Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+			})
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(cardBorder))
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				for _, tr := range []struct {
+					label string
+					sub   string
+					count int64
+				}{
+					{label: "璀璨忆痕", sub: "限定角色", count: brightTrace},
+					{label: "析光忆痕", sub: "限定武器", count: prismTrace},
+					{label: "纯粹忆痕", sub: "常驻", count: pureTrace},
+				} {
+					ui.Column().Style(
+						s.Grow(1), s.Basis(0), s.Padding(6, 8), s.Radius(8),
+						s.Background(s.RGBA(128, 128, 128, 0.08)), s.Gap(2),
+					).Children(func() {
+						ui.Text(tr.label).Style(s.FontSize(10.5), s.TextColor(mixColor(a.pal.ink, a.pal.muted, 0.35)))
+						ui.Text(tr.sub).Style(s.FontSize(9), s.TextColor(mixColor(a.pal.muted, a.pal.canvas, 0.35)))
+						ui.Text(formatIntWithCommas(tr.count)).
+							Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+					})
+				}
+			})
+		})
+
+		// 2. 货币储备
+		ui.Column().Style(
+			s.Width(s.Fill), s.Padding(9, 10), s.Radius(12),
+			s.Background(cardBG), s.BorderWidth(1), s.BorderColor(cardBorder), s.Gap(6),
+		).Children(func() {
+			ui.Text("货币储备").Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				ui.Text("尤尼").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+				ui.Box().Style(s.Grow(1))
+				val := int64(0)
+				if cur != nil {
+					val = cur.Yuni
+				}
+				ui.Text(formatCur(val, cur != nil)).
+					Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+			})
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				ui.Text("家园币（闪亮的硬币）").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+				ui.Box().Style(s.Grow(1))
+				val := int64(0)
+				if cur != nil {
+					val = cur.HomeCoin
+				}
+				ui.Text(formatCur(val, cur != nil)).
+					Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+			})
+		})
+
+		if cur == nil {
+			ui.Text("货币数据需在游戏大世界同步一次后显示").
+				Style(s.FontSize(10.5), s.TextColor(a.pal.muted))
+		}
 	})
 }

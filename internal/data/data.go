@@ -14,6 +14,7 @@ type nativeInventory struct {
 	HomeLV             int                         `json:"home_lv"`
 	Stamina            *nativeStamina              `json:"stamina"`
 	Weekly             *nativeWeekly               `json:"weekly"`
+	Currencies         *nativeCurrencies           `json:"currencies"`
 	ItemCount          int                         `json:"item_count"`
 	SeedWarehouseCount int                         `json:"seed_warehouse_count"`
 	Items              []nativeInventoryItem       `json:"items"`
@@ -55,6 +56,15 @@ type nativeWeekly struct {
 	NebulaObtainCount *int  `json:"nebula_obtain_count,omitempty"`
 	VelvetObtainCount *int  `json:"velvet_obtain_count,omitempty"`
 	CollectedAt       int64 `json:"collected_at"`
+}
+
+// nativeCurrencies 是玩家长期持有的货币资产快照（家园币、尤尼、秘虹晶、星虹）。
+type nativeCurrencies struct {
+	HomeCoin       int64 `json:"home_coin"`
+	Yuni           int64 `json:"yuni"`
+	RainbowCrystal int64 `json:"rainbow_crystal"`
+	StarRainbow    int64 `json:"star_rainbow"`
+	CollectedAt    int64 `json:"collected_at"`
 }
 
 // nativeAccessory 是装备仓库里的一件实例：同 id 可以有多件，品质随机。
