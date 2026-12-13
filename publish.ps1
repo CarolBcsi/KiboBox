@@ -16,16 +16,16 @@ function Invoke-ReleaseCommand {
     }
 }
 
-# build.ps1 -Release 会在同一天递增 b1、b2（本地普通 build 不占号）；-WhatIf 不构建，这里只预测下一个编号。
+# build.ps1 -Release 会按「版本 + 日期」递增 b1、b2（本地普通 build 不占号）；-WhatIf 不构建，这里只预测下一个编号。
 function Get-NextBuildLabel {
-    param([string]$BuildPath)
+    param([string]$BuildPath, [string]$Version)
     $date = Get-Date -Format 'yyyyMMdd'
     $count = 1
     $path = Join-Path $BuildPath 'build-counter.json'
     if (Test-Path -LiteralPath $path) {
         try {
             $counter = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($counter.date -eq $date -and [int]$counter.count -ge 0) {
+            if ($counter.date -eq $date -and $counter.version -eq $Version -and [int]$counter.count -ge 0) {
                 $count = [int]$counter.count + 1
             }
         } catch {
@@ -55,7 +55,7 @@ try {
         throw "本地版本 $version 低于当前已发布版本 $($Matches[1])。"
     }
 
-    $previewBuild = Get-NextBuildLabel (Join-Path $PSScriptRoot 'build')
+    $previewBuild = Get-NextBuildLabel (Join-Path $PSScriptRoot 'build') $version
     $tagName = "v$version-$previewBuild"
     $tagRef = "refs/tags/$tagName"
     if ($releases | Where-Object { $_.tagName -eq $tagName -and ($_.isDraft -or $_.isPrerelease) }) {

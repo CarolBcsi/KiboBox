@@ -44,13 +44,14 @@ try {
     $buildDate = Get-Date -Format 'yyyyMMdd'
     # 构建序号只在实际发版（-Release）时递增；本地 ./build.ps1 验证编译沿用当前编号，
     # 避免「本地 build 一次 + 发版 build 一次」让同一版本占两个号（b 号翻倍）。
-    # 计数写回推迟到编译成功之后，连 -Release 中途失败都不会白占一个号。换日期从 b1 重新计数。
+    # 计数按「版本 + 日期」分组：换新版本或换日期都从 b1 重新计数。
+    # 计数写回推迟到编译成功之后，连 -Release 中途失败都不会白占一个号。
     $counterPath = Join-Path $buildPath 'build-counter.json'
     $currentCount = 0
     if (Test-Path -LiteralPath $counterPath) {
         try {
             $candidate = Get-Content -LiteralPath $counterPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($candidate.date -eq $buildDate -and [int]$candidate.count -ge 0) {
+            if ($candidate.date -eq $buildDate -and $candidate.version -eq $meta.version -and [int]$candidate.count -ge 0) {
                 $currentCount = [int]$candidate.count
             }
         } catch {
@@ -99,7 +100,7 @@ try {
 
     # 编译成功后才写回计数（仅发版）：任何提前 exit 都不会白占 b 号，下次重发仍用同一编号。
     if ($Release) {
-        $counterPayload = [ordered]@{ date = $buildDate; count = $buildNumber } | ConvertTo-Json
+        $counterPayload = [ordered]@{ date = $buildDate; version = $meta.version; count = $buildNumber } | ConvertTo-Json
         [System.IO.File]::WriteAllText($counterPath, $counterPayload, (New-Object System.Text.UTF8Encoding($false)))
     }
 
