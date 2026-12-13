@@ -511,9 +511,9 @@ func (a *nativeApp) weeklyPopoverBody(innerW float32) {
 							ui.Text(name).Style(s.FontSize(11), s.TextColor(nameColor), s.NoWrap(true))
 							if known {
 								if remain > 0 {
-									ui.Text("可抓").Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.NoWrap(true))
+									ui.Text("可星结").Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.NoWrap(true))
 								} else {
-									ui.Text("已捕获").Style(s.FontSize(10.5), s.TextColor(a.pal.muted), s.NoWrap(true))
+									ui.Text("已星结").Style(s.FontSize(10.5), s.TextColor(a.pal.muted), s.NoWrap(true))
 								}
 							}
 						})

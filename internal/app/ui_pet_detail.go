@@ -213,7 +213,7 @@ func (a *nativeApp) petIndividualInfo(pet *nativePet, item *nativeCatalogItem) {
 		rows = append(rows, detailRow{Label: "出战角色", Value: a.petHeroName(pet)})
 	}
 	if pet.CatchItem > 0 {
-		rows = append(rows, detailRow{Label: "捕获星结卡", Value: a.petCatchName(pet.CatchItem)})
+		rows = append(rows, detailRow{Label: "星结卡", Value: a.petCatchName(pet.CatchItem)})
 	}
 	mountText := "不可骑乘"
 	if pet.MountSpeed > 0 {
