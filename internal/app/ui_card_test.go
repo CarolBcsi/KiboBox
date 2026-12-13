@@ -54,10 +54,10 @@ func TestCatalogCardArtUsesPreference(t *testing.T) {
 		id, style, path string
 		pixel           bool
 	}{
-		{"500399", "", "data/art-pixel/500399.png", true},
-		{"500399", "pixel", "data/art-pixel/500399.png", true},
-		{"500399", "hd", "data/art/500399.png", false},
-		{"500747", "pixel", "data/art/500747.png", false},
+		{"500399", "", "data/art-pixel/500399.webp", true},
+		{"500399", "pixel", "data/art-pixel/500399.webp", true},
+		{"500399", "hd", "data/art/500399.webp", false},
+		{"500747", "pixel", "data/art/500747.webp", false},
 	}
 	app := newNativeApp(buildInfo{}, false)
 	for _, test := range tests {

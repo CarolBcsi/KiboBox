@@ -8,7 +8,10 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"runtime"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"kogyokubox/assets"
 
@@ -41,6 +44,12 @@ type thumbCache struct {
 	lru      *list.List
 	failed   map[thumbKey]bool
 
+	inflight      map[thumbKey]bool
+	queue         chan thumbKey
+	asyncReady    func()
+	workersOnce   sync.Once
+	notifyPending atomic.Bool
+
 	fullMu      sync.Mutex
 	fullMax     int
 	fullEntries []fullBitmapEntry
@@ -58,9 +67,84 @@ func newThumbCache(maxBytes int64) *thumbCache {
 		entries:    map[thumbKey]*thumbEntry{},
 		lru:        list.New(),
 		failed:     map[thumbKey]bool{},
+		inflight:   map[thumbKey]bool{},
 		fullMax:    2,
 		fullFailed: map[string]bool{},
 	}
+}
+
+// enableAsync 开启后台异步解码：UI 线程缓存未命中时立即返回 nil 占位，
+// 由固定工作池解码入缓存后，按 16ms 合并节流回调 onReady 触发局部重绘。
+// 无窗口测试不调用此方法，保持同步解码以确保截图测试首帧稳定。
+func (t *thumbCache) enableAsync(onReady func()) {
+	if onReady == nil {
+		return
+	}
+	t.mu.Lock()
+	t.asyncReady = onReady
+	if t.queue == nil {
+		t.queue = make(chan thumbKey, 256)
+	}
+	t.mu.Unlock()
+	t.workersOnce.Do(func() {
+		workers := runtime.NumCPU() / 2
+		if workers < 2 {
+			workers = 2
+		}
+		if workers > 4 {
+			workers = 4
+		}
+		for i := 0; i < workers; i++ {
+			go t.decodeWorker()
+		}
+	})
+}
+
+func (t *thumbCache) decodeWorker() {
+	for key := range t.queue {
+		var bmp *ui.Bitmap
+		switch {
+		case key.Shadow:
+			bmp = t.warmCardArtBitmap(key.Path, key.Size, key.Pixel)
+		case key.Pixel:
+			bmp = t.warmPixelBitmap(key.Path, key.Size)
+		default:
+			bmp = t.warmBitmap(key.Path, key.Size)
+		}
+		t.mu.Lock()
+		delete(t.inflight, key)
+		ready := t.asyncReady
+		t.mu.Unlock()
+		if bmp != nil && ready != nil && t.notifyPending.CompareAndSwap(false, true) {
+			time.AfterFunc(16*time.Millisecond, func() {
+				t.notifyPending.Store(false)
+				ready()
+			})
+		}
+	}
+}
+
+func (t *thumbCache) enqueueAsync(key thumbKey) bool {
+	t.mu.Lock()
+	if t.asyncReady == nil || t.queue == nil {
+		t.mu.Unlock()
+		return false
+	}
+	if t.inflight[key] {
+		t.mu.Unlock()
+		return true
+	}
+	t.inflight[key] = true
+	q := t.queue
+	t.mu.Unlock()
+	select {
+	case q <- key:
+	default:
+		t.mu.Lock()
+		delete(t.inflight, key)
+		t.mu.Unlock()
+	}
+	return true
 }
 
 func (t *thumbCache) lookup(key thumbKey) (*ui.Bitmap, bool) {
@@ -83,6 +167,26 @@ func (t *thumbCache) markFailed(key thumbKey) {
 }
 
 func (t *thumbCache) bitmap(path string, size int) *ui.Bitmap {
+	if path == "" {
+		return nil
+	}
+	if size < 32 {
+		size = 32
+	}
+	if size > 768 {
+		size = 768
+	}
+	key := thumbKey{Path: path, Size: size}
+	if bmp, hit := t.lookup(key); hit {
+		return bmp
+	}
+	if t.enqueueAsync(key) {
+		return nil
+	}
+	return t.warmBitmap(path, size)
+}
+
+func (t *thumbCache) warmBitmap(path string, size int) *ui.Bitmap {
 	if path == "" {
 		return nil
 	}
@@ -186,6 +290,26 @@ func (t *thumbCache) pixelBitmap(path string, size int) *ui.Bitmap {
 	if bmp, hit := t.lookup(key); hit {
 		return bmp
 	}
+	if t.enqueueAsync(key) {
+		return nil
+	}
+	return t.warmPixelBitmap(path, size)
+}
+
+func (t *thumbCache) warmPixelBitmap(path string, size int) *ui.Bitmap {
+	if path == "" {
+		return nil
+	}
+	if size < 32 {
+		size = 32
+	}
+	if size > 768 {
+		size = 768
+	}
+	key := thumbKey{Path: path, Size: size, Pixel: true}
+	if bmp, hit := t.lookup(key); hit {
+		return bmp
+	}
 	raw, err := assets.ReadFile(path)
 	if err != nil {
 		t.markFailed(key)
@@ -225,6 +349,26 @@ func (t *thumbCache) pixelBitmap(path string, size int) *ui.Bitmap {
 // filter: drop-shadow(0 8px 6px #2840353a)。画布比立绘多留 12px，
 // 让 8px 偏移和模糊不被裁边；立绘本体的显示尺寸仍是 artSize。
 func (t *thumbCache) cardArtBitmap(path string, artSize int, pixel bool) *ui.Bitmap {
+	if path == "" {
+		return nil
+	}
+	if artSize < 32 {
+		artSize = 32
+	}
+	if artSize > 768 {
+		artSize = 768
+	}
+	key := thumbKey{Path: path, Size: artSize, Pixel: pixel, Shadow: true}
+	if bmp, hit := t.lookup(key); hit {
+		return bmp
+	}
+	if t.enqueueAsync(key) {
+		return nil
+	}
+	return t.warmCardArtBitmap(path, artSize, pixel)
+}
+
+func (t *thumbCache) warmCardArtBitmap(path string, artSize int, pixel bool) *ui.Bitmap {
 	if path == "" {
 		return nil
 	}

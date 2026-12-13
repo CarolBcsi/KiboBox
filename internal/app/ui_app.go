@@ -3,6 +3,7 @@ package app
 import (
 	"io"
 	"os/exec"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -276,6 +277,59 @@ type nativeHomeState struct {
 	booted         bool
 }
 
+// pluginSyncDomain 收拢插件采集桥、后台定时同步与快照元数据状态。
+type pluginSyncDomain struct {
+	petAutoSyncStop         chan struct{}
+	petAutoSyncBusy         bool
+	petAutoSyncInterval     time.Duration
+	petAutoSyncLastFull     time.Time
+	petAutoSyncLastAt       time.Time
+	petAutoSyncLastMode     string
+	petPluginBusy           bool
+	petPluginCheckingUpdate bool
+	petPluginUpdateAvail    bool
+	petPluginRefreshing     bool
+	petPluginSnapshot       bool
+	petPluginCachedAt       string
+	petPluginSavedAt        time.Time
+	petPluginMessage        string
+	petBridge               *exec.Cmd
+	petBridgeInput          io.WriteCloser
+	petBridgeDone           chan struct{}
+	petBridgeReady          bool
+	petBridgeExternal       bool
+}
+
+// topPopoverDomain 收拢顶栏体力与周常浮层的信号、锚点与自适应定时器状态。
+type topPopoverDomain struct {
+	staminaOpen         *ui.Signal[bool]
+	staminaTick         *ui.Signal[int64]
+	staminaTickerActive bool
+	staminaWake         chan struct{}
+	playerNameAnchor    ui.Element
+	staminaAnchor       ui.Element
+	staminaPanelX       float32
+	staminaPanelY       float32
+	staminaShiftX       float32
+	staminaShiftY       float32
+	staminaScale        float32
+	weeklyOpen          *ui.Signal[bool]
+	weeklyPanelX        float32
+	weeklyPanelY        float32
+	weeklyShiftX        float32
+	weeklyShiftY        float32
+	weeklyScale         float32
+}
+
+// updateUIDomain 收拢应用版本检查与下载进度弹窗状态。
+type updateUIDomain struct {
+	updateOpen     *ui.Signal[bool]
+	updateChecking bool
+	updatePolling  atomic.Bool
+	updateHint     string
+	updateStatus   UpdateStatus
+}
+
 type nativeApp struct {
 	build          buildInfo
 	win            *mygo.Window
@@ -315,10 +369,9 @@ type nativeApp struct {
 	refreshLoop           bool
 	refreshBusy           bool
 	refreshTick           *ui.Signal[int]
-	petAutoSyncStop       chan struct{}
-	petAutoSyncBusy       bool
-	petAutoSyncInterval   time.Duration
-	petAutoSyncLastFull   time.Time
+	pluginSyncDomain
+	topPopoverDomain
+	updateUIDomain
 	pluginModsReady       bool
 	builtinModsCollapsed  bool
 	externalModsCollapsed bool
@@ -333,6 +386,9 @@ type nativeApp struct {
 	pluginSwitchTargets map[string]float32
 	pluginModPending    map[string]pluginModIntent
 	pluginHotkeySigs    map[string]*ui.Signal[ui.KeyShortcut]
+	shortcutSearchSig   *ui.Signal[ui.KeyShortcut]
+	shortcutRefreshSig  *ui.Signal[ui.KeyShortcut]
+	shortcutRecording   bool
 	mirrorCustomSig     *ui.Signal[string]
 	pluginPollScheduled bool
 	pluginStatusSig     string
@@ -344,36 +400,9 @@ type nativeApp struct {
 	searchRefocus       string
 	settingsOpen        *ui.Signal[bool]
 	settingsTab         string
+	settingsOpenSeq     int
+	settingsTabSeq      int
 	settingsQuery       string
-	petPluginBusy           bool
-	petPluginCheckingUpdate bool
-	petPluginUpdateAvail    bool
-	petPluginRefreshing     bool
-	petPluginSnapshot   bool
-	petPluginCachedAt   string
-	petPluginSavedAt    time.Time
-	staminaOpen         *ui.Signal[bool]
-	staminaTick         *ui.Signal[int64]
-	staminaTickerActive bool
-	playerNameAnchor    ui.Element
-	staminaAnchor       ui.Element
-	staminaPanelX       float32
-	staminaPanelY       float32
-	staminaShiftX       float32
-	staminaShiftY       float32
-	staminaScale        float32
-	weeklyOpen          *ui.Signal[bool]
-	weeklyPanelX        float32
-	weeklyPanelY        float32
-	weeklyShiftX        float32
-	weeklyShiftY        float32
-	weeklyScale         float32
-	petPluginMessage    string
-	petBridge           *exec.Cmd
-	petBridgeInput      io.WriteCloser
-	petBridgeDone       chan struct{}
-	petBridgeReady      bool
-	petBridgeExternal   bool
 	settingsSpotlight   string
 	settingsReleaseTab  string
 	currentSwitchKey    string
@@ -383,11 +412,6 @@ type nativeApp struct {
 	settingsShiftY      float32
 	settingsScale       float32
 	dataSyncNoticeOpen  *ui.Signal[bool]
-	updateOpen          *ui.Signal[bool]
-	updateChecking      bool
-	updatePolling       bool
-	updateHint          string
-	updateStatus        UpdateStatus
 	pal                 nativePalette
 	assets              *thumbCache
 
@@ -652,6 +676,32 @@ func (a *nativeApp) view() {
 		}, ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.18})
 	}
 
+	// 全局快捷键：随设置动态绑定（默认 Ctrl+R 刷新、Ctrl+K 聚焦搜索、Esc 关闭浮层/详情）。
+	ui.Dynamic(func() {
+		_ = a.rev.Get()
+		refKey := a.refreshShortcut()
+		if refKey.Key != 0 {
+			ui.Shortcut(refKey.Mods, refKey.Key, func() {
+				if !a.shortcutRecording {
+					a.refreshData()
+				}
+			})
+		}
+		searchKey := a.searchShortcut()
+		if searchKey.Key != 0 {
+			ui.Shortcut(searchKey.Mods, searchKey.Key, func() {
+				if !a.shortcutRecording {
+					a.focusActiveSearch()
+				}
+			})
+		}
+	})
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if !a.shortcutRecording {
+			a.handleGlobalEscape()
+		}
+	})
+
 	// 外壳固定，页面层只按 page 重建；页内数据仍由 rev 重建。
 	// 这样切页时旧页能按 s.Exit 退场、新页按 s.Enter 入场，筛选和搜索不会重播转场。
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -789,6 +839,126 @@ func (a *nativeApp) invalidate() {
 func (a *nativeApp) invalidateSearch(key string) {
 	a.searchRefocus = key
 	a.rev.Update(func(v int) int { return v + 1 })
+}
+
+// activeSearchPlaceholder 返回当前上下文（设置弹窗或当前页）主搜索框的占位文案，供 Ctrl+K 聚焦。
+func (a *nativeApp) activeSearchPlaceholder() string {
+	if a.settingsOpen != nil && a.settingsOpen.Peek() {
+		return "搜索设置"
+	}
+	switch a.page.Peek() {
+	case nativePagePets:
+		return petQueryPlaceholder(petQueryFieldValue(a.petsState.queryField))
+	case nativePageCatalog:
+		return catalogQueryPlaceholder(a.catalogState.queryField)
+	case nativePageHome:
+		if a.homeState.tab == 2 {
+			return "搜索作物或种子"
+		}
+		return "搜索料理名、原料或行情标签"
+	case nativePageCraft:
+		return "搜索产物或材料"
+	case nativePageStorage:
+		return "搜索库存物品"
+	}
+	return ""
+}
+
+func defaultSearchShortcut() ui.KeyShortcut {
+	return ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyK}
+}
+
+func defaultRefreshShortcut() ui.KeyShortcut {
+	return ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyR}
+}
+
+func (a *nativeApp) searchShortcut() ui.KeyShortcut {
+	if raw := a.settings.ShortcutSearch; raw != "" {
+		if parsed, err := ui.ParseKeyShortcut(raw); err == nil && parsed.Key != 0 {
+			return parsed
+		}
+	}
+	return defaultSearchShortcut()
+}
+
+func (a *nativeApp) refreshShortcut() ui.KeyShortcut {
+	if raw := a.settings.ShortcutRefresh; raw != "" {
+		if parsed, err := ui.ParseKeyShortcut(raw); err == nil && parsed.Key != 0 {
+			return parsed
+		}
+	}
+	return defaultRefreshShortcut()
+}
+
+func (a *nativeApp) setSearchShortcut(ks ui.KeyShortcut) bool {
+	acc := ks.Accelerator()
+	if acc == "" || ks.Key == 0 {
+		return false
+	}
+	a.settings.ShortcutSearch = acc
+	_ = (SettingsService{}).Save(a.settings)
+	if a.shortcutSearchSig != nil {
+		a.shortcutSearchSig.Set(ks)
+	}
+	a.invalidate()
+	return true
+}
+
+func (a *nativeApp) setRefreshShortcut(ks ui.KeyShortcut) bool {
+	acc := ks.Accelerator()
+	if acc == "" || ks.Key == 0 {
+		return false
+	}
+	a.settings.ShortcutRefresh = acc
+	_ = (SettingsService{}).Save(a.settings)
+	if a.shortcutRefreshSig != nil {
+		a.shortcutRefreshSig.Set(ks)
+	}
+	a.invalidate()
+	return true
+}
+
+func (a *nativeApp) resetAppShortcuts() {
+	defSearch := defaultSearchShortcut()
+	defRefresh := defaultRefreshShortcut()
+	a.settings.ShortcutSearch = ""
+	a.settings.ShortcutRefresh = ""
+	a.settings.HUDHotkey = "F8"
+	_ = (SettingsService{}).Save(a.settings)
+	if a.shortcutSearchSig != nil {
+		a.shortcutSearchSig.Set(defSearch)
+	}
+	if a.shortcutRefreshSig != nil {
+		a.shortcutRefreshSig.Set(defRefresh)
+	}
+	if a.hud != nil {
+		_ = a.setHUDHotkey("F8")
+		if a.hud.hotkeySig != nil {
+			a.hud.hotkeySig.Set(ui.KeyShortcut{Key: ui.KeyF8})
+		}
+	}
+	a.invalidate()
+}
+
+func (a *nativeApp) focusActiveSearch() {
+	if key := a.activeSearchPlaceholder(); key != "" {
+		a.invalidateSearch(key)
+	}
+}
+
+func (a *nativeApp) handleGlobalEscape() {
+	if a.staminaOpen != nil && a.staminaOpen.Peek() {
+		a.staminaOpen.Set(false)
+		return
+	}
+	if a.weeklyOpen != nil && a.weeklyOpen.Peek() {
+		a.weeklyOpen.Set(false)
+		return
+	}
+	if a.page.Peek() == nativePagePets && a.petsState.detailOpen {
+		a.petsState.detailOpen = false
+		a.invalidate()
+	}
 }
 
 func (a *nativeApp) setPage(page nativePage) {

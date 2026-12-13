@@ -3,7 +3,7 @@
   "slug": "kogyoku-box",
   "identifier": "com.mygo.kogyokubox",
   "version": "0.5.3",
-  "icon": "assets/data/art/500609.png",
+  "icon": "assets/icon.png",
   "out": "build",
   "windows": {
     "displayName": "小玉工具箱"

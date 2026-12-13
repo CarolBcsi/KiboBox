@@ -2,7 +2,10 @@
 package assets
 
 import (
+	"bytes"
+	"compress/gzip"
 	"embed"
+	"io"
 	"io/fs"
 )
 
@@ -10,11 +13,26 @@ import (
 var files embed.FS
 
 func ReadFile(name string) ([]byte, error) {
-	return files.ReadFile(name)
+	if raw, err := files.ReadFile(name); err == nil {
+		return raw, nil
+	}
+	gz, err := files.ReadFile(name + ".gz")
+	if err != nil {
+		return nil, err
+	}
+	r, err := gzip.NewReader(bytes.NewReader(gz))
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return io.ReadAll(r)
 }
 
 func Exists(name string) bool {
-	_, err := fs.Stat(files, name)
+	if _, err := fs.Stat(files, name); err == nil {
+		return true
+	}
+	_, err := fs.Stat(files, name+".gz")
 	return err == nil
 }
 

@@ -430,6 +430,7 @@ func TestPreview(t *testing.T) {
 		tt.Advance(120 * time.Millisecond)
 		tt.Frame()
 	case "catalog-detail-capture-big":
+		app.ensureCaptureData()
 		app.setPage(nativePageCatalog)
 		app.catalogState.selected = "500399"
 		app.catalogState.detailOpen.Set(true)
@@ -455,6 +456,7 @@ func TestPreview(t *testing.T) {
 		}
 		tt.Frame()
 	case "catalog-map":
+		app.ensureCaptureData()
 		app.setPage(nativePageCatalog)
 		app.catalogState.selected = "500132"
 		app.catalogState.detailOpen.Set(true)

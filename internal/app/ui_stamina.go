@@ -147,21 +147,68 @@ func (a *nativeApp) currentStaminaState(now time.Time) (staminaViewState, bool) 
 	return computeStaminaState(a.inventory.Stamina, a.inventory, a.petPluginSavedAt, now)
 }
 
+func (a *nativeApp) wakeStaminaTicker() {
+	if a.staminaWake == nil {
+		return
+	}
+	select {
+	case a.staminaWake <- struct{}{}:
+	default:
+	}
+}
+
+// nextStaminaWakeDelay 根据浮层是否展开及距离下次体力 +1 的剩余时间决定下一次唤醒间隔：
+// 浮层打开时保持 1s 倒计时刷新；关闭时按需精准休眠，减少后台空转唤醒。
+func nextStaminaWakeDelay(open bool, st staminaViewState, ok bool) time.Duration {
+	if open {
+		return time.Second
+	}
+	if !ok || st.IsFull {
+		return 30 * time.Second
+	}
+	if st.NextRecoverIn > 0 {
+		d := st.NextRecoverIn + 150*time.Millisecond
+		if d < time.Second {
+			return time.Second
+		}
+		if d > 60*time.Second {
+			return 60 * time.Second
+		}
+		return d
+	}
+	return 30 * time.Second
+}
+
 func (a *nativeApp) ensureStaminaTicker() {
 	if a.staminaTickerActive || a.win == nil {
 		return
 	}
 	a.staminaTickerActive = true
+	if a.staminaWake == nil {
+		a.staminaWake = make(chan struct{}, 1)
+	}
+	wake := a.staminaWake
 	go func() {
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
+		timer := time.NewTimer(time.Second)
+		defer timer.Stop()
 		lastCur := -1
 		lastTier := -1
-		for range ticker.C {
+		for {
+			select {
+			case <-timer.C:
+			case <-wake:
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+			}
 			win := a.win
 			if win == nil {
 				return
 			}
+			nextDelay := make(chan time.Duration, 1)
 			win.Update(func() {
 				now := time.Now()
 				open := (a.staminaOpen != nil && a.staminaOpen.Peek()) || (a.weeklyOpen != nil && a.weeklyOpen.Peek())
@@ -170,6 +217,7 @@ func (a *nativeApp) ensureStaminaTicker() {
 					if open && a.staminaTick != nil {
 						a.staminaTick.Set(now.Unix())
 					}
+					nextDelay <- nextStaminaWakeDelay(open, st, false)
 					return
 				}
 				tier := 0
@@ -188,7 +236,10 @@ func (a *nativeApp) ensureStaminaTicker() {
 				}
 				lastCur = st.Current
 				lastTier = tier
+				nextDelay <- nextStaminaWakeDelay(open, st, true)
 			})
+			delay := <-nextDelay
+			timer.Reset(delay)
 		}
 	}()
 }
@@ -329,6 +380,7 @@ func (a *nativeApp) openStaminaModal() {
 	a.staminaPanelX, a.staminaPanelY, a.staminaShiftX, a.staminaShiftY, a.staminaScale =
 		a.computeTopGroupPopoverLayout(a.staminaAnchor, staminaPanelWidth, staminaPanelHeight)
 	a.staminaOpen.Set(true)
+	a.wakeStaminaTicker()
 }
 
 func (a *nativeApp) topStaminaBadge() {

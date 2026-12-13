@@ -1,7 +1,10 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/png"
 	"strings"
 	"time"
 
@@ -60,7 +63,7 @@ func (a *nativeApp) settingsAppearancePage(title, query string) bool {
 // ScrollView 或首次展开时药丸从窗口原点/外部飞入。
 func (a *nativeApp) settingsSegmented(labels, values []string, selected *string, onChange func(string)) {
 	group := "settings-seg:" + strings.Join(values, "|")
-	pillMatchKey := nextPillMountKey(group)
+	pillMatchKey := fmt.Sprintf("%s#%d", group, a.settingsTabSeq)
 	trackBG, thumbBG := settingsSegColors(a.dark, a.pal)
 	initial := ""
 	if selected != nil {
@@ -156,12 +159,19 @@ func (a *nativeApp) iconPath(variant string) string {
 	if a.settings.IconPixel {
 		dir = "data/art-pixel/"
 	}
+	name := "500609"
 	for _, item := range iconVariants {
 		if item.value == variant {
-			return dir + variant + ".png"
+			name = variant
+			break
 		}
 	}
-	return dir + "500609.png"
+	for _, ext := range []string{".webp", ".png"} {
+		if assets.Exists(dir + name + ext) {
+			return dir + name + ext
+		}
+	}
+	return dir + name + ".webp"
 }
 
 func (a *nativeApp) iconBitmap(variant string, size int) *ui.Bitmap {
@@ -177,12 +187,25 @@ func (a *nativeApp) currentIconPath() string {
 }
 
 func (a *nativeApp) applySavedIcon() error {
-	png, err := assets.ReadFile(a.currentIconPath())
+	path := a.currentIconPath()
+	raw, err := assets.ReadFile(path)
 	if err != nil {
 		return err
 	}
+	iconPNG := raw
+	if strings.HasSuffix(strings.ToLower(path), ".webp") {
+		img, _, err := image.Decode(bytes.NewReader(raw))
+		if err != nil {
+			return err
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			return err
+		}
+		iconPNG = buf.Bytes()
+	}
 	if a.win != nil {
-		return a.win.SetIcon(png)
+		return a.win.SetIcon(iconPNG)
 	}
 	return nil
 }
@@ -269,6 +292,182 @@ func (a *nativeApp) settingsIconPage(title, query string) bool {
 			ui.Text(a.settingsError).Style(mygostyle.FontSize(12), mygostyle.TextColor(a.pal.accent), mygostyle.Margin(8, 0, 0, 0))
 		}
 	})
+	return true
+}
+
+func (a *nativeApp) settingsKeycap(text string) {
+	ui.Box().Style(
+		mygostyle.Padding(3, 8),
+		mygostyle.Radius(7),
+		mygostyle.Background(a.pal.paper),
+		mygostyle.BorderWidth(1),
+		mygostyle.BorderColor(a.pal.line),
+		mygostyle.NoShrink(true),
+	).Children(func() {
+		ui.Text(text).Style(
+			mygostyle.FontSize(11.5),
+			mygostyle.FontWeight(mygostyle.Bold),
+			mygostyle.TextColor(a.pal.ink),
+			mygostyle.NoWrap(true),
+		)
+	})
+}
+
+func (a *nativeApp) settingsShortcutsPage(title, query string) bool {
+	ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.SpaceBetween)).Children(func() {
+		a.settingsPageTitle(title)
+		resetBtn := motionButton().Label("恢复默认快捷键").Style(
+			mygostyle.Height(28),
+			mygostyle.Padding(0, 10),
+			mygostyle.Radius(8),
+			mygostyle.Background(a.pal.surface),
+			mygostyle.BorderWidth(1),
+			mygostyle.BorderColor(a.pal.line),
+			mygostyle.Align(mygostyle.Center),
+			mygostyle.Hover(mygostyle.Background(a.pal.hover)),
+		).Children(func() {
+			ui.Text("恢复默认").Style(mygostyle.FontSize(12), mygostyle.TextColor(a.pal.muted), mygostyle.NoWrap(true))
+		})
+		resetBtn.OnClick(func() {
+			a.resetAppShortcuts()
+			a.showToast("已恢复默认快捷键")
+		})
+	})
+
+	if a.shortcutSearchSig == nil {
+		a.shortcutSearchSig = ui.NewSignal(a.searchShortcut())
+	} else if cur := a.searchShortcut(); a.shortcutSearchSig.Peek().Accelerator() != cur.Accelerator() {
+		a.shortcutSearchSig.Set(cur)
+	}
+	if a.shortcutRefreshSig == nil {
+		a.shortcutRefreshSig = ui.NewSignal(a.refreshShortcut())
+	} else if cur := a.refreshShortcut(); a.shortcutRefreshSig.Peek().Accelerator() != cur.Accelerator() {
+		a.shortcutRefreshSig.Set(cur)
+	}
+
+	showSearch := query == "" || settingsQueryHit(query, title, "窗口内快捷键", "聚焦搜索框", "搜索", a.searchShortcut().String(), "Ctrl+K")
+	showRefresh := query == "" || settingsQueryHit(query, title, "窗口内快捷键", "刷新数据", "同步", a.refreshShortcut().String(), "Ctrl+R")
+	showEsc := query == "" || settingsQueryHit(query, title, "窗口内快捷键", "关闭浮层", "详情", "Esc")
+	if showSearch || showRefresh || showEsc {
+		a.optH4("窗口内快捷键")
+		a.settingsCard(func() {
+			first := true
+			if showSearch {
+				a.settingsRow(first, func() {
+					ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(2)).Children(func() {
+						a.settingsLabel("聚焦搜索框")
+						ui.Text("快速定位当前页面或设置弹窗的搜索栏，点击右侧录入新按键").Style(mygostyle.FontSize(11.5), mygostyle.TextColor(a.pal.muted))
+					})
+					sig := a.shortcutSearchSig
+					rec := ui.ShortcutRecorder(sig)
+					rec.Label("聚焦搜索框快捷键")
+					rec.Placeholder("Ctrl+K")
+					rec.Style(mygostyle.Width(132), mygostyle.Height(28))
+					rec.OnRecording(func(recording bool) { a.shortcutRecording = recording })
+					ui.Effect(func() {
+						key := sig.Get()
+						acc := key.Accelerator()
+						if acc == "" {
+							sig.Set(a.searchShortcut())
+							return
+						}
+						if acc != a.searchShortcut().Accelerator() {
+							a.setSearchShortcut(key)
+						}
+					})
+				})
+				first = false
+			}
+			if showRefresh {
+				a.settingsRow(first, func() {
+					ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(2)).Children(func() {
+						a.settingsLabel("刷新数据")
+						ui.Text("立即触发一次全量数据采集或重载，点击右侧录入新按键").Style(mygostyle.FontSize(11.5), mygostyle.TextColor(a.pal.muted))
+					})
+					sig := a.shortcutRefreshSig
+					rec := ui.ShortcutRecorder(sig)
+					rec.Label("刷新数据快捷键")
+					rec.Placeholder("Ctrl+R")
+					rec.Style(mygostyle.Width(132), mygostyle.Height(28))
+					rec.OnRecording(func(recording bool) { a.shortcutRecording = recording })
+					ui.Effect(func() {
+						key := sig.Get()
+						acc := key.Accelerator()
+						if acc == "" {
+							sig.Set(a.refreshShortcut())
+							return
+						}
+						if acc != a.refreshShortcut().Accelerator() {
+							a.setRefreshShortcut(key)
+						}
+					})
+				})
+				first = false
+			}
+			if showEsc {
+				a.settingsRow(first, func() {
+					ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(2)).Children(func() {
+						a.settingsLabel("关闭浮层 / 详情")
+						ui.Text("系统通用关闭键：收起弹窗、顶栏体力/周常面板或侧栏详情").Style(mygostyle.FontSize(11.5), mygostyle.TextColor(a.pal.muted))
+					})
+					a.settingsKeycap("Esc")
+				})
+			}
+		})
+	}
+
+	hudKey := a.hudHotkey()
+	if query == "" || settingsQueryHit(query, title, "全局热键", "切换游戏内 HUD", "HUD", "雷达", hudKey, "F8") {
+		a.optH4("全局热键")
+		a.settingsCard(func() {
+			a.settingsRow(true, func() {
+				ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(2)).Children(func() {
+					a.settingsLabel("切换游戏内 HUD")
+					ui.Text("游戏前台可用，点击右侧直接修改全局显隐热键").Style(mygostyle.FontSize(11.5), mygostyle.TextColor(a.pal.muted))
+				})
+				var sig *ui.Signal[ui.KeyShortcut]
+				if a.hud != nil && a.hud.hotkeySig != nil {
+					sig = a.hud.hotkeySig
+				} else {
+					parsed, err := ui.ParseKeyShortcut(hudKey)
+					if err != nil {
+						parsed = ui.KeyShortcut{Key: ui.KeyF8}
+					}
+					sig = ui.NewSignal(parsed)
+				}
+				rec := ui.ShortcutRecorder(sig)
+				rec.Label("HUD 全局热键")
+				rec.Placeholder("F8")
+				rec.Style(mygostyle.Width(132), mygostyle.Height(28))
+				rec.OnRecording(func(recording bool) {
+					a.shortcutRecording = recording
+					a.pauseHUDHotkey(recording)
+				})
+				ui.Effect(func() {
+					key := sig.Get()
+					acc := key.Accelerator()
+					if acc == "" {
+						if old, err := ui.ParseKeyShortcut(a.hudHotkey()); err == nil {
+							sig.Set(old)
+						}
+						return
+					}
+					if a.hud != nil {
+						if acc != a.hud.hotkey {
+							if !a.setHUDHotkey(acc) {
+								if old, err := ui.ParseKeyShortcut(a.hud.hotkey); err == nil {
+									sig.Set(old)
+								}
+							}
+						}
+					} else if acc != a.hudHotkey() {
+						a.settings.HUDHotkey = acc
+						_ = (SettingsService{}).Save(a.settings)
+					}
+				})
+			})
+		})
+	}
 	return true
 }
 

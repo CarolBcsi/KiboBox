@@ -231,6 +231,7 @@ func (a *nativeApp) openWeeklyModal() {
 	a.weeklyPanelX, a.weeklyPanelY, a.weeklyShiftX, a.weeklyShiftY, a.weeklyScale =
 		a.computeTopGroupPopoverLayout(a.playerNameAnchor, weeklyPanelWidth, weeklyPanelHeight)
 	a.weeklyOpen.Set(true)
+	a.wakeStaminaTicker()
 }
 
 func (a *nativeApp) weeklyModal() {

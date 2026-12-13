@@ -102,7 +102,7 @@ func (a *nativeApp) optSegmentedAction(labels []string, selected int, apply func
 	// still=true 用于「展开后才第一次出现」的分段控件：没有旧位置可匹配，
 	// 共享元素过渡会让药丸从窗口原点飞进来，所以直接静态落位。
 	stillPill := len(still) > 0 && still[0]
-	group := "opt-seg:" + strings.Join(labels, "|")
+	group := fmt.Sprintf("opt-seg:%s#%d", strings.Join(labels, "|"), a.settingsTabSeq)
 	trackBG, thumbBG := settingsSegColors(a.dark, a.pal)
 	track := ui.Row().Style(s.Height(30), s.Padding(3), s.Radius(15), s.Gap(0), s.NoShrink(true), s.Background(trackBG))
 	track.Children(func() {
@@ -230,7 +230,7 @@ func (a *nativeApp) petOptionsDetailPage(query string, first bool) bool {
 					if a.savePetDisplaySettings(cfg) {
 						a.petsState.detailOpen = !cfg.DetailCollapsed
 					}
-				}, true)
+				})
 			})
 		},
 	}}

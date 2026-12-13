@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -32,6 +33,7 @@ const (
 	settingsPagePets       = "pets"
 	settingsPageRelease    = "release"
 	settingsPageAppearance = "appearance"
+	settingsPageShortcuts  = "shortcuts"
 	settingsPageAbout      = "about"
 	settingsPagePlugins    = "plugins"
 	settingsPanelWidth     = 920
@@ -45,6 +47,7 @@ var settingsTabs = []struct {
 	{settingsPagePets, "我的奇波"},
 	{settingsPageRelease, "放生助手"},
 	{settingsPageAppearance, "外观"},
+	{settingsPageShortcuts, "快捷键"},
 	{settingsPagePlugins, "插件（实验性）"},
 	{settingsPageAbout, "关于与更新"},
 }
@@ -62,6 +65,8 @@ func (a *nativeApp) openSettings() {
 	if a.settingsTab == "" {
 		a.settingsTab = settingsPagePets
 	}
+	a.settingsOpenSeq++
+	a.settingsTabSeq++
 	a.settingsQuery = ""
 	a.settingsSpotlight = ""
 	a.loadReleaseDraft(a.releaseConfig)
@@ -265,20 +270,31 @@ func (a *nativeApp) settingsSidebar() {
 		mygostyle.Padding(17, 12), mygostyle.Background(sideBG),
 		mygostyle.BorderColor(a.pal.line), mygostyle.BorderWidth(0, 1, 0, 0)).Children(func() {
 		ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(3), mygostyle.Padding(3)).Children(func() {
+			pillKey := fmt.Sprintf("settings-sidebar#%d", a.settingsOpenSeq)
 			for _, tab := range settingsTabs {
 				key := tab.key
 				selected := a.settingsQuery == "" && a.settingsTab == key
-				background := mygostyle.Transparent
-				btnAttrs := []mygostyle.Attr{mygostyle.Width(mygostyle.Fill), mygostyle.Height(36), mygostyle.Padding(4, 10), mygostyle.Radius(8), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Start)}
+				btnAttrs := []mygostyle.Attr{
+					mygostyle.Position(mygostyle.Relative),
+					mygostyle.Width(mygostyle.Fill),
+					mygostyle.Height(36),
+					mygostyle.Padding(4, 10),
+					mygostyle.Radius(8),
+					mygostyle.Align(mygostyle.Center),
+					mygostyle.Justify(mygostyle.Start),
+					mygostyle.Background(mygostyle.Transparent),
+				}
 				if selected {
-					background = a.pal.accentSoft
+					btnAttrs = append(btnAttrs, mygostyle.ZIndex(1))
 				} else {
 					btnAttrs = append(btnAttrs, mygostyle.Hover(mygostyle.Background(a.pal.surface), mygostyle.TextColor(a.pal.ink)))
 				}
-				btnAttrs = append(btnAttrs, mygostyle.Background(background))
 				b := motionButton().Style(btnAttrs...).Label("设置分类 " + tab.label)
 				b.Children(func() {
-					attrs := []mygostyle.Attr{mygostyle.FontSize(13)}
+					if selected {
+						a.selectionPill(pillKey, 8, a.pal.accentSoft, selectionPillMotion, mygostyle.ZIndex(0))
+					}
+					attrs := []mygostyle.Attr{mygostyle.Position(mygostyle.Relative), mygostyle.ZIndex(1), mygostyle.FontSize(13)}
 					if selected {
 						attrs = append(attrs, mygostyle.TextColor(a.pal.accent), mygostyle.FontWeight(mygostyle.Bold))
 					} else {
@@ -295,6 +311,9 @@ func (a *nativeApp) settingsSidebar() {
 }
 
 func (a *nativeApp) selectSettingsPage(page, group, spotlight string) {
+	if a.settingsTab != page {
+		a.settingsTabSeq++
+	}
 	a.settingsTab = page
 	a.settingsQuery = ""
 	a.settingsSpotlight = spotlight
@@ -335,6 +354,8 @@ func (a *nativeApp) settingsPages() {
 			a.settingsPageTitle("外观")
 		}
 		a.settingsIconPage("程序图标", spotlight)
+	case settingsPageShortcuts:
+		a.settingsShortcutsPage("快捷键", spotlight)
 	case settingsPageAbout:
 		a.settingsAboutPage("关于与更新", spotlight)
 	case settingsPagePlugins:
@@ -493,12 +514,11 @@ func (a *nativeApp) runUpdateCheck() {
 }
 
 func (a *nativeApp) pollUpdateProgress() {
-	if a.updatePolling {
+	if !a.updatePolling.CompareAndSwap(false, true) {
 		return
 	}
-	a.updatePolling = true
 	go func() {
-		defer func() { a.updatePolling = false }()
+		defer a.updatePolling.Store(false)
 		ticker := time.NewTicker(400 * time.Millisecond)
 		defer ticker.Stop()
 		for range ticker.C {

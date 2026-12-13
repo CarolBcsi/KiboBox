@@ -73,52 +73,16 @@ func (a *nativeApp) loadLocalData() {
 	}
 	a.syncCookPlotsFromInventory()
 	a.syncRareKiboBaselines(time.Now())
-	a.crafting, a.craftingErr = loadNativeCrafting()
-	a.catalog, a.catalogErr = loadNativeCatalog()
-	a.homestead, a.homesteadErr = loadNativeHomestead()
+	core := loadStaticCoreData()
+	a.crafting, a.craftingErr = core.crafting, core.craftingErr
+	a.catalog, a.catalogErr = core.catalog, core.catalogErr
+	a.homestead, a.homesteadErr = core.homestead, core.homesteadErr
 	a.buildCookIndexes()
-	if rec, err := loadNativeRecommendations(); err == nil {
-		a.ratings = rec.Ratings
-		a.teams = rec.Teams
-	}
-	if evo, err := loadNativeEvolutions(); err == nil {
-		a.evolutions = map[string][]nativeEvolutionStep{}
-		for _, chain := range evo.Chains {
-			for _, step := range chain {
-				a.evolutions[step.ID] = chain
-			}
-		}
-		setReleaseStarterFamilies(a.evolutions)
-	}
-	if points, err := loadNativeCapturePoints(); err == nil {
-		a.capturePoints = points
-	}
-	if landmarks, err := loadNativeMapLandmarks(); err == nil {
-		a.mapLandmarks = landmarks
-	}
-	if flis, err := loadNativeFlisData(); err == nil {
-		if a.mapLandmarks == nil {
-			a.mapLandmarks = map[string]nativeMapLandmarkSet{}
-		}
-		existing := a.mapLandmarks[flisCaptureMapID]
-		existing.Points = mergeFlisLandmarks(flis.Landmarks, existing.Points)
-		a.mapLandmarks[flisCaptureMapID] = existing
-		if a.capturePoints == nil {
-			a.capturePoints = map[string]nativeCaptureGroups{}
-		}
-		seen := map[string]bool{}
-		for id := range a.capturePoints {
-			seen[id] = true
-		}
-		for id := range flis.Captures {
-			seen[id] = true
-		}
-		for id := range seen {
-			a.capturePoints[id] = mergeFlisCaptureGroups(a.capturePoints[id], flis.Captures[id], flisCaptureMapID)
-		}
-	}
-	a.guides, _ = loadNativeHomesteadGuides()
-	a.outputRates, _ = loadNativeOutputRates()
+	a.ratings = core.ratings
+	a.teams = core.teams
+	a.evolutions = core.evolutions
+	a.guides = core.guides
+	a.outputRates = core.outputRates
 	a.petSourcePath = ""
 	a.petSourceUpdated = ""
 	if keepPlugin && keepPets != nil {
@@ -424,7 +388,7 @@ func nativeItemIconPath(icon string) string {
 
 func nativeCatalogArtPath(item nativeCatalogItem) string {
 	if item.ID != "" {
-		for _, ext := range []string{".png", ".webp"} {
+		for _, ext := range []string{".webp", ".png"} {
 			candidate := "data/art/" + item.ID + ext
 			if assets.Exists(candidate) {
 				return candidate
@@ -436,7 +400,7 @@ func nativeCatalogArtPath(item nativeCatalogItem) string {
 
 func nativeCatalogPixelArtPath(item nativeCatalogItem) string {
 	if item.ID != "" {
-		for _, ext := range []string{".png", ".webp"} {
+		for _, ext := range []string{".webp", ".png"} {
 			candidate := "data/art-pixel/" + item.ID + ext
 			if assets.Exists(candidate) {
 				return candidate
@@ -462,9 +426,12 @@ func nativePetPixelFrames(id, color int) []string {
 			if i > 1 {
 				name = fmt.Sprintf("%s_v%d", stem, i)
 			}
-			path := "data/art-pixel/" + name + ".png"
-			if assets.Exists(path) {
-				frames = append(frames, path)
+			for _, ext := range []string{".webp", ".png"} {
+				path := "data/art-pixel/" + name + ext
+				if assets.Exists(path) {
+					frames = append(frames, path)
+					break
+				}
 			}
 		}
 		if len(frames) > 0 {

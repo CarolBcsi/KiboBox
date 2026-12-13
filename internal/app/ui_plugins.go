@@ -1104,6 +1104,8 @@ func (a *nativeApp) triggerPetAutoSync() {
 				if !a.settings.PetPluginEnabled || !a.settings.PetPluginAutoSync {
 					return
 				}
+				a.petAutoSyncLastAt = time.Now()
+				a.petAutoSyncLastMode = "轻量无变化"
 				a.recordPetPluginRead()
 			})
 			return
@@ -1151,6 +1153,15 @@ func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 	a.petPluginSnapshot = true
 	a.petPluginCachedAt = now.Format("01-02 15:04")
 	a.petPluginSavedAt = now
+	a.petAutoSyncLastAt = now
+	switch {
+	case snapshot.Inventory != nil && !snapshot.PartialInventory:
+		a.petAutoSyncLastMode = "全量同步"
+	case snapshot.Pets != nil:
+		a.petAutoSyncLastMode = "奇波增量"
+	case snapshot.Inventory != nil && snapshot.PartialInventory:
+		a.petAutoSyncLastMode = "状态更新"
+	}
 	_ = writePetPluginCache(snapshot, now)
 	a.recordPetPluginRead()
 	a.stopLiveWatcher()

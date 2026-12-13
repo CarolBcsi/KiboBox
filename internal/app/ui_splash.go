@@ -238,7 +238,8 @@ func (a *nativeApp) startSplashWarmup() <-chan struct{} {
 		close(done)
 		return done
 	}
-	// 先把烹饪收益与种子分析算好写进缓存（纯内存计算，耗时数毫秒）。
+	// 先把烹饪收益与种子分析算好写进缓存（纯内存计算，耗时数毫秒），同时后台预热捕捉点位与地标表。
+	preloadStaticCaptureData()
 	if a.homestead != nil {
 		_ = a.analyzeCook()
 	}
@@ -270,11 +271,11 @@ func (a *nativeApp) startSplashWarmup() <-chan struct{} {
 				for job := range ch {
 					switch {
 					case job.shadow:
-						cache.cardArtBitmap(job.path, job.size, job.pixel)
+						cache.warmCardArtBitmap(job.path, job.size, job.pixel)
 					case job.pixel:
-						cache.pixelBitmap(job.path, job.size)
+						cache.warmPixelBitmap(job.path, job.size)
 					default:
-						cache.bitmap(job.path, job.size)
+						cache.warmBitmap(job.path, job.size)
 					}
 				}
 			}()

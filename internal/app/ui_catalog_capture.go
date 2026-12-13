@@ -192,6 +192,7 @@ func (a *nativeApp) captureCropFor(mapID string, refs []capturePointRef) *captur
 
 // captureLandmarkFor 找取景框内离中心最近的中文地名，旧版用它标蓝点。
 func (a *nativeApp) captureLandmarkFor(crop *captureCrop) *captureLandmark {
+	a.ensureCaptureData()
 	set, ok := a.mapLandmarks[crop.mapID]
 	if !ok {
 		return nil
@@ -333,6 +334,7 @@ func (a *nativeApp) captureDraw(p *ui.Painter, rect ui.Rect, crop *captureCrop, 
 
 // catalogDetailCapture 是「捕捉点位」分区：每个地区一张卡，卡里是局部地图和点位列。
 func (a *nativeApp) catalogDetailCapture(item *nativeCatalogItem) bool {
+	a.ensureCaptureData()
 	groups := a.capturePoints[item.ID]
 	if len(groups) == 0 {
 		return false

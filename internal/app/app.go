@@ -67,6 +67,11 @@ func Run() {
 			Content:           ui.View(application.view),
 		})
 		application.win = window
+		application.assets.enableAsync(func() {
+			if w := application.win; w != nil {
+				w.Update(func() { application.invalidate() })
+			}
+		})
 		window.OnClose(func(_ *mygo.CloseEvent) {
 			application.shutdownHUDAndPlugins()
 		})

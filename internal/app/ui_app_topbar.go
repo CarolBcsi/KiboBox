@@ -1,7 +1,9 @@
 package app
 
 import (
+	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -188,7 +190,35 @@ func (a *nativeApp) refreshButton() {
 		})
 	})
 	b.Label("刷新数据")
+	b.Tooltip(a.refreshButtonTooltip())
 	b.OnClick(a.refreshData)
+}
+
+func (a *nativeApp) refreshButtonTooltip() string {
+	refLabel := a.refreshShortcut().String()
+	if refLabel == "" {
+		refLabel = "Ctrl+R"
+	}
+	parts := []string{"刷新数据 (" + refLabel + ")"}
+	if !a.petAutoSyncLastAt.IsZero() {
+		ts := a.petAutoSyncLastAt.Format("15:04:05")
+		if a.petAutoSyncLastMode != "" {
+			parts = append(parts, fmt.Sprintf("上次同步 %s（%s）", ts, a.petAutoSyncLastMode))
+		} else {
+			parts = append(parts, "上次同步 "+ts)
+		}
+	} else if a.petPluginCachedAt != "" {
+		parts = append(parts, "上次采集 "+a.petPluginCachedAt)
+	}
+	if a.settings.PetPluginEnabled && a.settings.PetPluginAutoSync {
+		sec := a.petPluginSyncIntervalSec()
+		if sec >= 60 && sec%60 == 0 {
+			parts = append(parts, fmt.Sprintf("后台同步 每 %d 分钟", sec/60))
+		} else {
+			parts = append(parts, fmt.Sprintf("后台同步 每 %d 秒", sec))
+		}
+	}
+	return strings.Join(parts, " · ")
 }
 
 // refreshIndicator 按状态画涟漪、定格圆环与对勾/叉。

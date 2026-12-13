@@ -211,8 +211,8 @@ func TestSettingsIconPixelToggle(t *testing.T) {
 	if app.toastText != "您已启用像素小狐狸" {
 		t.Fatalf("toast = %q, want 您已启用像素小狐狸", app.toastText)
 	}
-	if got := app.currentIconPath(); got != "data/art-pixel/500609.png" {
-		t.Fatalf("pixel icon path = %q, want data/art-pixel/500609.png", got)
+	if got := app.currentIconPath(); got != "data/art-pixel/500609.webp" {
+		t.Fatalf("pixel icon path = %q, want data/art-pixel/500609.webp", got)
 	}
 
 	// 再次连续点击 5 次：切回高清小狐狸
@@ -229,8 +229,8 @@ func TestSettingsIconPixelToggle(t *testing.T) {
 	if app.toastText != "您已启用高清小狐狸" {
 		t.Fatalf("toast = %q, want 您已启用高清小狐狸", app.toastText)
 	}
-	if got := app.currentIconPath(); got != "data/art/500609.png" {
-		t.Fatalf("hd icon path = %q, want data/art/500609.png", got)
+	if got := app.currentIconPath(); got != "data/art/500609.webp" {
+		t.Fatalf("hd icon path = %q, want data/art/500609.webp", got)
 	}
 }
 

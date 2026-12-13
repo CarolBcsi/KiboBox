@@ -86,6 +86,10 @@ type UserSettings struct {
 	HUDX       *int   `json:"hudX,omitempty"`
 	HUDY       *int   `json:"hudY,omitempty"`
 
+	// 窗口内快捷键（为空时回落默认：聚焦搜索 Ctrl+K、刷新数据 Ctrl+R）。
+	ShortcutSearch  string `json:"shortcutSearch,omitempty"`
+	ShortcutRefresh string `json:"shortcutRefresh,omitempty"`
+
 	// GitHub 下载加速：auto（自动内置镜像+回退）/ direct（仅直连）/ custom（自定义镜像）。
 	GitHubMirrorMode   string `json:"githubMirrorMode,omitempty"`
 	GitHubMirrorCustom string `json:"githubMirrorCustom,omitempty"`
