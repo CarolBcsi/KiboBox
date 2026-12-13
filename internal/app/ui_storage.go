@@ -273,6 +273,7 @@ func (a *nativeApp) storageToolbar() {
 			})
 		})
 		a.searchBox("搜索库存物品", &a.storage.query)
+		a.storageSortSegmented()
 		a.storageSegmented()
 	})
 }
@@ -310,6 +311,22 @@ func (a *nativeApp) storageChip(pillMatchKey, key, label string, selected bool, 
 		action()
 	})
 	return b
+}
+
+func (a *nativeApp) storageSortSegmented() {
+	a.homeSegmentedPick(&a.storage.sortMode, []string{"游戏顺序", "按数量"}, func(index, _ int) {
+		a.storage.sortMode = index
+		sortName := "game"
+		if index == 1 {
+			sortName = "count"
+		}
+		if a.settings.StorageSort != sortName {
+			a.settings.StorageSort = sortName
+			_ = (SettingsService{}).Save(a.settings)
+		}
+		a.sortStorageRows()
+		a.invalidate()
+	})
 }
 
 func (a *nativeApp) storageSegmented() {

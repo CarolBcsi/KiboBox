@@ -64,6 +64,7 @@ type UserSettings struct {
 	LastPage         string          `json:"lastPage,omitempty"`
 	CraftView        string          `json:"craftView,omitempty"`
 	StorageView      string          `json:"storageView,omitempty"`
+	StorageSort      string          `json:"storageSort,omitempty"`
 	HeroPortraitAlt  map[string]bool `json:"heroPortraitAlt,omitempty"`
 	PetPluginPackage string `json:"petPluginPackage,omitempty"`
 	PetPluginEnabled bool   `json:"petPluginEnabled,omitempty"`

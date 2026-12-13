@@ -111,6 +111,7 @@ type nativeStorageState struct {
 	group      string
 	groupSig   *ui.Signal[string]
 	mode       int
+	sortMode   int
 	selected   string
 	revealName string
 	detailOpen *ui.Signal[bool]

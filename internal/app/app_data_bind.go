@@ -64,6 +64,9 @@ func (a *nativeApp) loadLocalData() {
 	if a.settings.StorageView == "list" {
 		a.storage.mode = 1
 	}
+	if a.settings.StorageSort == "count" {
+		a.storage.sortMode = 1
+	}
 	if len(a.settings.HeroPortraitAlt) > 0 {
 		alt := make(map[string]bool, len(a.settings.HeroPortraitAlt))
 		for k, v := range a.settings.HeroPortraitAlt {
@@ -164,11 +167,31 @@ func (a *nativeApp) buildStorageRows() {
 			a.addStorageRow(item, true)
 		}
 	}
+	a.sortStorageRows()
+}
+
+func (a *nativeApp) sortStorageRows() {
+	if a.storage.sortMode == 1 {
+		sort.SliceStable(a.storageRows, func(i, j int) bool {
+			if a.storageRows[i].Count != a.storageRows[j].Count {
+				return a.storageRows[i].Count > a.storageRows[j].Count
+			}
+			return a.storageRows[i].Item.Name < a.storageRows[j].Item.Name
+		})
+		return
+	}
 	sort.SliceStable(a.storageRows, func(i, j int) bool {
-		if a.storageRows[i].Count != a.storageRows[j].Count {
-			return a.storageRows[i].Count > a.storageRows[j].Count
+		li, lj := a.storageRows[i].Item, a.storageRows[j].Item
+		if li.ItemType != lj.ItemType {
+			return li.ItemType < lj.ItemType
 		}
-		return a.storageRows[i].Item.Name < a.storageRows[j].Item.Name
+		if li.Rarity != lj.Rarity {
+			return li.Rarity > lj.Rarity
+		}
+		if li.ID != lj.ID {
+			return li.ID < lj.ID
+		}
+		return li.Name < lj.Name
 	})
 }
 
