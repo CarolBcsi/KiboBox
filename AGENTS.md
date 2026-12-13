@@ -27,13 +27,18 @@
 - **UI 与持久化**：
   - 胶囊切换动效优先复用 `craftChip` / `selectionPill`（`selectionPillMotion`）。
   - 需跨重启保留的界面偏好/选择（如 `HeroPortraitAlt`、`RareKiboBaselines`）写入 `config.UserSettings` 并在 `loadLocalData()` 恢复。
+- **静态资源与脚本同步**：
+  - `assets/data/crafting.json` 由 `tools/fetch-crafting.ps1` 生成（已过滤 `闪亮奇珍` 标签）；调整配方或分类过滤规则时需同步改脚本，避免重抓带回。
+  - `zh-cn-dict.json.gz`、`homestead_data.json.gz` 等为 gzip 压缩 JSON，检索词条时需解压读取。
 
 ## 4. 构建与测试校验
 - **单元测试**：
   - 改动后至少运行相关包的 `go test`（例如 `go test ./internal/data ./internal/plugin ./internal/app` 或定向 `-run` 覆盖改动用例）。
   - 涉及 `settings.json` 读写的测试务必设置 `t.Setenv("LOCALAPPDATA", t.TempDir())`，避免污染本机配置。
-- **本地打包与重启验证**：
-  - 本地验证编译运行 `.\build.ps1`（不加 `-Release` 时沿用当前构建号，不消耗 `build-counter.json` 序号），产物输出到 `build\KogyokuBox.exe`。
+  - **`ui.NewTester` 常见坑**：`tt.Click(...)` 查找的是 `.Label(...)` 或可见文本，**不是 `.Key(...)`**；切换带物理动画的胶囊/弹窗（`selectionPillMotion` / `DialogBase`）后需调用 `tt.Advance(...)` + `tt.Frame()` 待动画收敛，再做后续点击或位置断言。
+- **本地打包与发版红线**：
+  - 本地验证编译运行 `.\build.ps1`（**不要加 `-Release`**，也**不要在日常开发误跑 `publish.ps1`**，后者会推送标签并清理旧 GitHub Release），产物输出到 `build\KogyokuBox.exe`。
   - 编译前先结束运行中的 `KogyokuBox`、`KogyokuPetPlugin` 进程；编译成功后拉起 `build\KogyokuBox.exe` 并确认进程正常启动。
+  - 仅在明确准备发版时才按 `RELEASING.md` 同步更新 `mygo.json`、`internal/app/app.go` 版本号与 `CHANGELOG.md`。
 - **插件热重载（无需重启游戏）**：
   - 在 `../KogyokuBox-Plugin` 跑通 `go test ./...` 后，将更新后的 Lua 文件同步至 `%LOCALAPPDATA%\KogyokuBox\plugins\pets\live\runtime\mods\kogyoku.petbridge\`，再将 `live\runtime\enabled.ini` 中 `kogyoku.petbridge=1` 暂改为 `0` 等待 >0.5s 后改回 `1`，即可触发 `bootstrap.lua` 热重载。
