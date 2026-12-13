@@ -14,7 +14,7 @@ func TestAssetsGzipFallback(t *testing.T) {
 	for _, name := range []string{
 		"data/catalog.json",
 		"data/bwiki-flis.json",
-		"data/ocr_templates.json",
+		"data/homestead_data.json",
 	} {
 		if !assets.Exists(name) {
 			t.Fatalf("assets.Exists(%q) = false, want true", name)
