@@ -86,7 +86,14 @@ func (a *nativeApp) image(path string, w, h float32, fallback string) {
 // imageFiltered 在普通图片基础上支持灰度。筛选不匹配的奇波只留黑白图标，
 // 比整张卡片降透明度更容易一眼分辨。
 func (a *nativeApp) imageFiltered(path string, w, h float32, fallback string, gray bool) {
-	if bmp := a.assets.pixelBitmap(path, int(max32(w, h))); bmp != nil {
+	size := int(max32(w, h) * 2)
+	var bmp *ui.Bitmap
+	if strings.Contains(path, "art-pixel") {
+		bmp = a.assets.pixelBitmap(path, size)
+	} else {
+		bmp = a.assets.bitmap(path, size)
+	}
+	if bmp != nil {
 		img := ui.Image(bmp).Fit(ui.Contain)
 		if gray {
 			img.Grayscale(true)
