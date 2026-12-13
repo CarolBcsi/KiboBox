@@ -283,7 +283,7 @@ func (a *nativeApp) ensurePetGameSide() {
 	case petGameSideTaken:
 		if petGameSideIsLegacyOurs(gameDir, digest) {
 			a.applyPetGameSide(true, digest, digest)
-			a.petPluginMessage = "游戏侧已改指固定插件目录，重启游戏一次后生效；之后更新采集脚本不用再重启。"
+			a.petPluginMessage = "游戏侧已改指固定插件目录，重启游戏一次后生效；之后更新同步脚本不用再重启。"
 			a.invalidate()
 		}
 	}
@@ -346,7 +346,7 @@ func (a *nativeApp) applyPetGameSide(enabled bool, digest, oldDigest string) {
 		}
 		_, entry, err := installedPetPlugin(configRoot(), oldDigest)
 		if err != nil {
-			a.petPluginMessage = "插件文件已缺失，游戏目录里的采集组件没有移除"
+			a.petPluginMessage = "插件文件已缺失，游戏目录里的同步组件没有移除"
 			return
 		}
 		if err := removePetGameSide(entry, oldDigest, gameExe); err != nil {
@@ -452,6 +452,7 @@ func (a *nativeApp) restorePetPluginModsOnLaunch() {
 // 立刻关闭 HUD 浮窗与热键、停止采集桥，并将游戏内所有插件模组置为停用。
 func (a *nativeApp) shutdownHUDAndPlugins() {
 	a.stopPetAutoSyncTimer()
+	a.stopPetGameConnectWatcher()
 	a.closeHUDWindow()
 	a.stopPetBridge()
 	a.disableAllPetPluginMods()

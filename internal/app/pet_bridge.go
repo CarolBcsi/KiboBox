@@ -91,6 +91,7 @@ func (a *nativeApp) startPetBridge(entry string) {
 	// 已有一个桥在跑（例如手动启动的），直接复用，不接管它的生命周期。
 	if endpoint, ok := readPetRuntimeEndpoint(config); ok && localPortListening(endpoint.Port) {
 		a.petBridgeExternal = true
+		a.schedulePetStartupSync()
 		return
 	}
 	clearStalePetRuntime()
@@ -100,7 +101,7 @@ func (a *nativeApp) startPetBridge(entry string) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	input, err := cmd.StdinPipe()
 	if err != nil {
-		a.petPluginMessage = "无法建立采集桥管道：" + err.Error()
+		a.petPluginMessage = "无法建立同步桥管道：" + err.Error()
 		return
 	}
 	var output bytes.Buffer
@@ -109,7 +110,7 @@ func (a *nativeApp) startPetBridge(entry string) {
 	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Start(); err != nil {
 		input.Close()
-		a.petPluginMessage = "无法启动采集桥：" + err.Error()
+		a.petPluginMessage = "无法启动同步桥：" + err.Error()
 		return
 	}
 	done := make(chan struct{})
@@ -129,7 +130,10 @@ func (a *nativeApp) awaitPetBridgeReady(config string, done <-chan struct{}) {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		if endpoint, ok := readPetRuntimeEndpoint(config); ok && localPortListening(endpoint.Port) {
-			a.applyPetBridgeState(func() { a.petBridgeReady = true })
+			a.applyPetBridgeState(func() {
+				a.petBridgeReady = true
+				a.schedulePetStartupSync()
+			})
 			return
 		}
 		select {
@@ -148,7 +152,7 @@ func (a *nativeApp) onPetBridgeExit(cmd *exec.Cmd, waitErr error, output string)
 		a.petBridge, a.petBridgeInput, a.petBridgeDone = nil, nil, nil
 		a.petBridgeReady = false
 		if waitErr != nil && output != "" {
-			a.petPluginMessage = "采集桥已退出：" + output
+			a.petPluginMessage = "同步桥已退出：" + output
 		}
 	})
 }
@@ -209,11 +213,11 @@ func (a *nativeApp) petBridgeHint() string {
 	}
 	switch {
 	case a.petBridgeReady:
-		return "采集桥已启动，进入大世界后点顶栏刷新即可采集。"
+		return "同步桥已启动，进入大世界后点顶栏刷新即可同步。"
 	case a.petBridgeExternal:
-		return "检测到已在运行的采集桥，将直接复用它。"
+		return "检测到已在运行的同步桥，将直接复用它。"
 	case a.petBridge != nil:
-		return "采集桥启动中…"
+		return "同步桥启动中…"
 	}
 	return ""
 }

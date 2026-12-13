@@ -85,6 +85,34 @@ func readPetPluginRuntime(digest string) petPluginRuntime {
 	return info
 }
 
+// readActivePetBridgeGamePID 轻量检查游戏宿主是否在跑且同步模组处于 active。
+// 游戏未运行时仅做一次 os.Stat，不读文件内容，也不扫 logs 目录。
+func readActivePetBridgeGamePID(digest string) (int, bool) {
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		return 0, false
+	}
+	statusPath := filepath.Join(dir, "runtime", "status.json")
+	stat, err := os.Stat(statusPath)
+	if err != nil || time.Since(stat.ModTime()) >= 10*time.Second {
+		return 0, false
+	}
+	raw, err := os.ReadFile(statusPath)
+	if err != nil || len(raw) >= 64<<10 {
+		return 0, false
+	}
+	var file petRuntimeFile
+	if json.Unmarshal(raw, &file) != nil || file.PID <= 0 {
+		return 0, false
+	}
+	for _, mod := range file.Mods {
+		if mod.ID == "kogyoku.petbridge" && mod.State == "active" && strings.Contains(mod.Message, "大世界已就绪") {
+			return file.PID, true
+		}
+	}
+	return 0, false
+}
+
 // modStateLabel 把宿主上报的状态翻成中文；没有上报过时按开关状态兜底。
 func modStateLabel(state string, enabled bool) string {
 	switch state {

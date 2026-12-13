@@ -54,7 +54,7 @@ func TestToastQueueDedupEvictionAndHoverPause(t *testing.T) {
 	app.pushToast(ToastItem{
 		Key:      "pet-refresh",
 		Level:    ToastError,
-		Title:    "数据采集失败",
+		Title:    "数据同步失败",
 		Subtitle: "等待游戏连接",
 	})
 	if len(app.toasts) != 2 {

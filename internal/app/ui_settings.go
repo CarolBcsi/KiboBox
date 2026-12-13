@@ -141,13 +141,13 @@ func (a *nativeApp) dataSyncNoticeModal() {
 			shell := ui.Column().Style(mygostyle.Width(460), mygostyle.Padding(20))
 			a.applyGlassDialogSurface(shell, 20).Label("data-sync-notice-panel").Children(func() {
 				ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(32), mygostyle.Align(mygostyle.Center), mygostyle.Margin(0, 0, 12, 0)).Children(func() {
-					ui.Text("数据采集方式已迁移").Style(mygostyle.FontSize(18), mygostyle.FontWeight(mygostyle.Bold))
+					ui.Text("数据同步方式已迁移").Style(mygostyle.FontSize(18), mygostyle.FontWeight(mygostyle.Bold))
 					ui.Box().Style(mygostyle.Grow(1))
 					a.modalCloseButton(func() {
 						a.dataSyncNoticeOpen.Set(false)
 					})
 				})
-				ui.Text("数据与同步现在已经转移至自有插件方式实现，原「数据与同步」设置页已移除。\n\n如需安装、启用或管理数据采集插件，可前往「设置 → 插件（实验性）」。").
+				ui.Text("数据与同步现在已经转移至自有插件方式实现，原「数据与同步」设置页已移除。\n\n如需安装、启用或管理数据同步插件，可前往「设置 → 插件（实验性）」。").
 					Style(mygostyle.FontSize(13.5), mygostyle.TextColor(a.pal.muted), mygostyle.Width(mygostyle.Fill), mygostyle.LineHeight(1.65))
 				ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Margin(18, 0, 0, 0), mygostyle.Padding(13, 0, 0, 0), mygostyle.BorderWidth(1, 0, 0, 0), mygostyle.BorderColor(a.pal.line), mygostyle.Align(mygostyle.Center), mygostyle.Gap(8)).Children(func() {
 					ui.Box().Style(mygostyle.Grow(1))

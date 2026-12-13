@@ -10,7 +10,7 @@ type settingsSearchItem struct {
 }
 
 var settingsSearchItems = []settingsSearchItem{
-	{settingsPagePlugins, "", "数据采集插件", "插件 实验性 安装 启用 更新 卸载 自动同步 实时同步 同步间隔"},
+	{settingsPagePlugins, "", "数据同步插件", "插件 实验性 安装 启用 更新 卸载 自动同步 实时同步 同步间隔 采集"},
 	{settingsPagePets, "", "紧凑视图", "6×5 6*5 放生 卡片显示 布局 缩小"},
 	{settingsPagePets, "", "跳过空白位", "空白格子 空格 空位 槽位 卡片显示 仓库选项"},
 	{settingsPagePets, "", "卡片默认状态", "详情卡片 默认展开 收起"},

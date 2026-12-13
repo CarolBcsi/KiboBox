@@ -31,7 +31,7 @@ import (
 // release.json 走 releases/latest/download，302 到 CDN，不占 api.github.com 的配额。
 const PetPluginReleaseURL = "https://github.com/kato-megumi-0923/KogyokuBox-Plugin/releases/latest/download/release.json"
 
-var ErrPetPluginWaitingRuntime = errors.New("等待游戏采集组件连接")
+var ErrPetPluginWaitingRuntime = errors.New("等待游戏同步组件连接")
 
 const (
 	petPluginProtocol       = 1

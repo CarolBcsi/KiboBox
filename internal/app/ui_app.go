@@ -277,7 +277,7 @@ type nativeHomeState struct {
 	booted         bool
 }
 
-// pluginSyncDomain 收拢插件采集桥、后台定时同步与快照元数据状态。
+// pluginSyncDomain 收拢插件同步桥、后台定时同步与快照元数据状态。
 type pluginSyncDomain struct {
 	petAutoSyncStop         chan struct{}
 	petAutoSyncBusy         bool
@@ -285,6 +285,9 @@ type pluginSyncDomain struct {
 	petAutoSyncLastFull     time.Time
 	petAutoSyncLastAt       time.Time
 	petAutoSyncLastMode     string
+	petStartupSyncFired     bool
+	petGameConnectStop      chan struct{}
+	petSyncedGamePID        int
 	petPluginBusy           bool
 	petPluginCheckingUpdate bool
 	petPluginUpdateAvail    bool
@@ -292,6 +295,7 @@ type pluginSyncDomain struct {
 	petPluginSnapshot       bool
 	petPluginCachedAt       string
 	petPluginSavedAt        time.Time
+	petPluginLastReadSig    *ui.Signal[string]
 	petPluginMessage        string
 	petBridge               *exec.Cmd
 	petBridgeInput          io.WriteCloser

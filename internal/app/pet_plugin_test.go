@@ -114,7 +114,7 @@ func main() {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if !tester.HasExactText("已启用 · 待刷新采集") {
+	if !tester.HasExactText("已启用 · 待刷新同步") {
 		t.Fatal("enabled plugin should show enabled status")
 	}
 	saved, err := (SettingsService{}).Load()

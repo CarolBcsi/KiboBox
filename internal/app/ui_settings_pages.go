@@ -382,7 +382,7 @@ func (a *nativeApp) settingsShortcutsPage(title, query string) bool {
 				a.settingsRow(first, func() {
 					ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(2)).Children(func() {
 						a.settingsLabel("刷新数据")
-						ui.Text("立即触发一次全量数据采集或重载，点击右侧录入新按键").Style(mygostyle.FontSize(11.5), mygostyle.TextColor(a.pal.muted))
+						ui.Text("立即触发一次全量数据同步或重载，点击右侧录入新按键").Style(mygostyle.FontSize(11.5), mygostyle.TextColor(a.pal.muted))
 					})
 					sig := a.shortcutRefreshSig
 					rec := ui.ShortcutRecorder(sig)

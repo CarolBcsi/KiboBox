@@ -27,7 +27,7 @@ func (a *nativeApp) petGameHint() string {
 	if !a.settings.PetPluginGameInstalled {
 		return "游戏侧尚未写入，可点「启用」重新安装，或检查插件是否完整。"
 	}
-	return "游戏侧已写入游戏目录，启动游戏并进入大世界后点「刷新」即可采集；若点过 AzurLua 的「修复注入」，回来点「停用」再「启用」就能把注入拿回来。"
+	return "游戏侧已写入游戏目录，启动游戏并进入大世界后点「刷新」即可同步；若点过 AzurLua 的「修复注入」，回来点「停用」再「启用」就能把注入拿回来。"
 }
 
 // petGameTakenHint 在检测到游戏目录的注入被别的加载器接管时给出恢复说明。

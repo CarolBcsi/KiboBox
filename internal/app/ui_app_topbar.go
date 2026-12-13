@@ -208,7 +208,7 @@ func (a *nativeApp) refreshButtonTooltip() string {
 			parts = append(parts, "上次同步 "+ts)
 		}
 	} else if a.petPluginCachedAt != "" {
-		parts = append(parts, "上次采集 "+a.petPluginCachedAt)
+		parts = append(parts, "上次同步 "+a.petPluginCachedAt)
 	}
 	if a.settings.PetPluginEnabled && a.settings.PetPluginAutoSync {
 		sec := a.petPluginSyncIntervalSec()

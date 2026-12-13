@@ -114,7 +114,7 @@ func TestDisabledOrUninstalledPluginKeepsSnapshot(t *testing.T) {
 		app.petSourceLine()
 	}, 900, 60)
 	tt.Frame()
-	wantText := "数据来源：数据采集插件 · 采集时间：" + app.petPluginCachedAt
+	wantText := "数据来源：数据同步插件 · 同步时间：" + app.petPluginCachedAt
 	if !tt.HasExactText(wantText) {
 		t.Fatalf("petSourceLine text mismatch, want %q", wantText)
 	}

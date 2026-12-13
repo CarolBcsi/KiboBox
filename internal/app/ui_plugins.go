@@ -28,6 +28,7 @@ func (a *nativeApp) settingsPluginsPage() {
 
 	status := "未安装"
 	statusColor := a.pal.muted
+	liveReadStatus := false
 	if digest != "" {
 		status = "安装不完整"
 		statusColor = s.Hex("#c0492f")
@@ -35,16 +36,13 @@ func (a *nativeApp) settingsPluginsPage() {
 	if err == nil {
 		status = "未启用"
 		if a.settings.PetPluginEnabled {
-			// 插件是一次一进程，没有长连接可探活：这里展示"上次采集成功"，
+			// 插件是一次一进程，没有长连接可探活：这里展示"上次同步成功"，
 			// 而不是假装知道当前是否连上游戏。
-			switch {
-			case taken:
+			if taken {
 				status = "注入被接管"
 				statusColor = s.Hex("#c0492f")
-			case a.settings.PetPluginLastRead != "":
-				status = "已启用 · 上次采集 " + a.settings.PetPluginLastRead
-			default:
-				status = "已启用 · 待刷新采集"
+			} else {
+				liveReadStatus = true
 			}
 		}
 	}
@@ -64,7 +62,18 @@ func (a *nativeApp) settingsPluginsPage() {
 			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text("内置插件与运行时").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
-					ui.Text(status).Style(s.FontSize(11.5), s.TextColor(statusColor))
+					if liveReadStatus {
+						lastSig := a.petPluginLastReadSignal()
+						ui.Dynamic(func() {
+							label := "已启用 · 待刷新同步"
+							if ts := lastSig.Get(); ts != "" {
+								label = "已启用 · 上次同步 " + ts
+							}
+							ui.Text(label).Style(s.FontSize(11.5), s.TextColor(statusColor))
+						})
+					} else {
+						ui.Text(status).Style(s.FontSize(11.5), s.TextColor(statusColor))
+					}
 				})
 				ui.Text(versionSub).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 			})
@@ -280,19 +289,35 @@ func (a *nativeApp) savePetPlugin(digest string, enabled bool) bool {
 	}
 	a.syncPetBridge()
 	a.syncPetAutoSyncTimer()
+	a.syncPetGameConnectWatcher()
 	a.applyPetGameSide(enabled, digest, previousDigest)
 	a.invalidate()
 	return true
 }
 
-// recordPetPluginRead 记下本次插件采集成功的时间，供设置页展示。
-func (a *nativeApp) recordPetPluginRead() {
-	next := a.settings
-	next.PetPluginLastRead = time.Now().Format("01-02 15:04")
-	if err := (SettingsService{}).Save(next); err != nil {
-		return
+func (a *nativeApp) petPluginLastReadSignal() *ui.Signal[string] {
+	if a.petPluginLastReadSig == nil {
+		a.petPluginLastReadSig = ui.NewSignal(a.settings.PetPluginLastRead)
+	} else if a.petPluginLastReadSig.Peek() != a.settings.PetPluginLastRead {
+		a.petPluginLastReadSig.Set(a.settings.PetPluginLastRead)
 	}
-	a.settings = next
+	return a.petPluginLastReadSig
+}
+
+// recordPetPluginRead 记下本次插件同步成功的时间，供设置页与顶栏实时展示。
+func (a *nativeApp) recordPetPluginRead() {
+	now := time.Now()
+	stamp := now.Format("01-02 15:04")
+	a.petPluginCachedAt = stamp
+	a.petPluginSavedAt = now
+	next := a.settings
+	next.PetPluginLastRead = stamp
+	if err := (SettingsService{}).Save(next); err == nil {
+		a.settings = next
+	} else {
+		a.settings.PetPluginLastRead = stamp
+	}
+	a.petPluginLastReadSignal().Set(stamp)
 }
 
 // petModInfo 是包内可单独启停的模组。
@@ -742,7 +767,7 @@ func (a *nativeApp) runPetPluginInstall(install func(root string) (isMod bool, r
 			}
 			a.petPluginUpdateAvail = false
 			if legacySide {
-				a.petPluginMessage = "已更新；游戏侧已改指固定插件目录，重启游戏一次后生效，之后更新采集脚本不用再重启。"
+				a.petPluginMessage = "已更新；游戏侧已改指固定插件目录，重启游戏一次后生效，之后更新同步脚本不用再重启。"
 				a.invalidate()
 				return
 			}
@@ -909,7 +934,7 @@ func (a *nativeApp) refreshMyPets() {
 				a.pushToast(ToastItem{
 					Key:      "pet-refresh",
 					Level:    ToastError,
-					Title:    "数据采集失败",
+					Title:    "数据同步失败",
 					Subtitle: err.Error(),
 				})
 			})
@@ -921,7 +946,7 @@ func (a *nativeApp) refreshMyPets() {
 				a.pushToast(ToastItem{
 					Key:      "pet-refresh",
 					Level:    ToastError,
-					Title:    "数据采集失败",
+					Title:    "数据同步失败",
 					Subtitle: err.Error(),
 				})
 			})
@@ -958,7 +983,7 @@ func (a *nativeApp) petAutoSyncRows(digest string, taken bool) {
 	a.settingsRow(false, func() {
 		ui.Column().Style(s.Grow(1), s.Gap(2), s.Padding(0, 0, 0, 14)).Children(func() {
 			ui.Text("后台实时同步").Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
-			ui.Text("按固定间隔静默采集游戏数据，未进大世界或手动刷新时自动跳过").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+			ui.Text("按固定间隔静默同步游戏数据，未进大世界或手动刷新时自动跳过").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 		})
 		a.pluginSwitch("pet-plugin-auto-sync", a.settings.PetPluginAutoSync, canEnable, func(on bool) {
 			a.savePetAutoSync(on)
@@ -968,7 +993,7 @@ func (a *nativeApp) petAutoSyncRows(digest string, taken bool) {
 		a.settingsRow(false, func() {
 			ui.Column().Style(s.Grow(1), s.Gap(2), s.Padding(0, 0, 0, 14)).Children(func() {
 				ui.Text("同步间隔").Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
-				ui.Text("默认 3 分钟，间隔过短会增加游戏主线程采集卡顿").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+				ui.Text("默认 3 分钟，间隔过短会增加游戏主线程同步卡顿").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 			})
 			labels := make([]string, len(petSyncIntervalOptions))
 			values := make([]string, len(petSyncIntervalOptions))
@@ -1062,6 +1087,208 @@ func (a *nativeApp) syncPetAutoSyncTimer() {
 	}()
 }
 
+const (
+	petStartupSyncDelay      = 2500 * time.Millisecond
+	petStartupSyncRetryDelay = 3 * time.Second
+	petGameConnectPollEvery  = 4 * time.Second
+)
+
+func (a *nativeApp) stopPetGameConnectWatcher() {
+	if a.petGameConnectStop != nil {
+		close(a.petGameConnectStop)
+		a.petGameConnectStop = nil
+	}
+}
+
+// syncPetGameConnectWatcher 在插件启用期间以极低开销监听游戏首次上线（或重启后新进程上线），
+// 首次连上同步模组并进入大世界时主动静默全量同步一次（不做开关、不给关）。
+func (a *nativeApp) syncPetGameConnectWatcher() {
+	if !a.settings.PetPluginEnabled || a.win == nil {
+		a.stopPetGameConnectWatcher()
+		return
+	}
+	if a.petGameConnectStop != nil {
+		return
+	}
+	stop := make(chan struct{})
+	a.petGameConnectStop = stop
+	go func() {
+		ticker := time.NewTicker(petGameConnectPollEvery)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				if a.win == nil {
+					return
+				}
+				digest := a.settings.PetPluginPackage
+				pid, active := readActivePetBridgeGamePID(digest)
+				if !active || pid <= 0 {
+					continue
+				}
+				a.win.Update(func() {
+					select {
+					case <-stop:
+						return
+					default:
+					}
+					a.triggerPetGameConnectSync(pid)
+				})
+			}
+		}
+	}()
+}
+
+func (a *nativeApp) triggerPetGameConnectSync(pid int) {
+	if a.win == nil || !a.settings.PetPluginEnabled || pid <= 0 || pid == a.petSyncedGamePID {
+		return
+	}
+	if a.refreshBusy || a.petPluginRefreshing || a.petAutoSyncBusy || a.petPluginBusy {
+		return
+	}
+	if !a.petBridgeReady && !a.petBridgeExternal {
+		return
+	}
+	_, entry, err := installedPetPlugin(configRoot(), a.settings.PetPluginPackage)
+	if err != nil {
+		return
+	}
+	a.refreshStarted = time.Now()
+	a.petAutoSyncBusy = true
+	a.beginRefreshPhase("loading")
+	go func() {
+		snapshot, err := readPetPluginSnapshotWithScope(entry, "full")
+		if a.win == nil {
+			return
+		}
+		if err != nil {
+			// 游戏可能还在标题/登录页尚未进大世界，静默结束并等待下个轮询周期重试。
+			a.win.Update(func() {
+				a.petAutoSyncBusy = false
+				a.refreshPhase = ""
+				a.refreshT = 0
+				a.refreshFade = 0
+				a.invalidateRefresh()
+			})
+			return
+		}
+		if snapshot.Unchanged {
+			a.finishRefreshQuiet(false, func() {
+				a.petAutoSyncBusy = false
+				if !a.settings.PetPluginEnabled {
+					return
+				}
+				a.petSyncedGamePID = pid
+				a.petAutoSyncLastAt = time.Now()
+				a.petAutoSyncLastMode = "连线同步"
+				a.recordPetPluginRead()
+			})
+			return
+		}
+		a.finishRefresh(false, func() {
+			a.petAutoSyncBusy = false
+			if !a.settings.PetPluginEnabled {
+				return
+			}
+			a.petSyncedGamePID = pid
+			a.applyPetPluginSnapshot(snapshot)
+		})
+	}()
+}
+
+// schedulePetStartupSync 在同步桥首次就绪后延迟触发一次静默全量同步：
+// 避开 2.2s 开屏动画与游戏侧 0.5s 重读 enabled.ini 的窗口，不做开关、单次启动只排程一次。
+func (a *nativeApp) schedulePetStartupSync() {
+	if a.petStartupSyncFired || !a.settings.PetPluginEnabled || a.win == nil {
+		return
+	}
+	a.petStartupSyncFired = true
+	time.AfterFunc(petStartupSyncDelay, func() {
+		if a.win == nil {
+			return
+		}
+		a.win.Update(func() {
+			a.runPetStartupSync(1)
+		})
+	})
+}
+
+func (a *nativeApp) runPetStartupSync(retryLeft int) {
+	if a.win == nil || !a.settings.PetPluginEnabled {
+		return
+	}
+	if a.refreshBusy || a.petPluginRefreshing || a.petAutoSyncBusy || a.petPluginBusy {
+		return
+	}
+	if !a.petAutoSyncLastFull.IsZero() {
+		// 启动等待期间用户已手动完成过全量刷新，直接跳过不重复同步。
+		return
+	}
+	if !a.petBridgeReady && !a.petBridgeExternal {
+		return
+	}
+	_, entry, err := installedPetPlugin(configRoot(), a.settings.PetPluginPackage)
+	if err != nil {
+		return
+	}
+	a.refreshStarted = time.Now()
+	a.petAutoSyncBusy = true
+	a.beginRefreshPhase("loading")
+	go func() {
+		snapshot, err := readPetPluginSnapshotWithScope(entry, "full")
+		if a.win == nil {
+			return
+		}
+		if err != nil {
+			a.win.Update(func() {
+				a.petAutoSyncBusy = false
+				a.refreshPhase = ""
+				a.refreshT = 0
+				a.refreshFade = 0
+				a.invalidateRefresh()
+			})
+			if retryLeft > 0 && errors.Is(err, errPetPluginWaitingRuntime) {
+				time.AfterFunc(petStartupSyncRetryDelay, func() {
+					if a.win == nil {
+						return
+					}
+					a.win.Update(func() {
+						a.runPetStartupSync(retryLeft - 1)
+					})
+				})
+			}
+			return
+		}
+		if snapshot.Unchanged {
+			a.finishRefreshQuiet(false, func() {
+				a.petAutoSyncBusy = false
+				if !a.settings.PetPluginEnabled {
+					return
+				}
+				if pid, ok := readActivePetBridgeGamePID(a.settings.PetPluginPackage); ok && pid > 0 {
+					a.petSyncedGamePID = pid
+				}
+				a.petAutoSyncLastAt = time.Now()
+				a.petAutoSyncLastMode = "启动同步"
+				a.recordPetPluginRead()
+			})
+			return
+		}
+		a.finishRefresh(false, func() {
+			a.petAutoSyncBusy = false
+			if !a.settings.PetPluginEnabled {
+				return
+			}
+			if pid, ok := readActivePetBridgeGamePID(a.settings.PetPluginPackage); ok && pid > 0 {
+				a.petSyncedGamePID = pid
+			}
+			a.applyPetPluginSnapshot(snapshot)
+		})
+	}()
+}
+
 func (a *nativeApp) triggerPetAutoSync() {
 	if !a.settings.PetPluginEnabled || !a.settings.PetPluginAutoSync {
 		return
@@ -1122,6 +1349,9 @@ func (a *nativeApp) triggerPetAutoSync() {
 
 func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 	a.petPluginMessage = ""
+	if pid, ok := readActivePetBridgeGamePID(a.settings.PetPluginPackage); ok && pid > 0 {
+		a.petSyncedGamePID = pid
+	}
 	now := time.Now()
 	if snapshot.Pets != nil {
 		a.pets, a.petsErr = snapshot.Pets, nil

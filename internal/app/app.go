@@ -87,8 +87,10 @@ func Run() {
 		application.restorePetPluginModsOnLaunch()
 		// 插件已启用时随窗口启动采集桥；停用或退出时再收掉。
 		application.syncPetBridge()
-		// 若开启了后台自动同步，随窗口启动定时静默采集。
+		// 若开启了后台自动同步，随窗口启动定时静默同步。
 		application.syncPetAutoSyncTimer()
+		// 监听游戏首次上线（或重启后新进程进入大世界），自动同步一次。
+		application.syncPetGameConnectWatcher()
 		// 游戏侧注入只补缺口：已被 AzurLua「修复注入」接管时不抢，设置页会提示恢复。
 		application.ensurePetGameSide()
 		// 游戏 HUD：游戏进程在就贴在屏幕右上角，F8 只做临时显隐。

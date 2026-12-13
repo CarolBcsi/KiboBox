@@ -67,7 +67,7 @@ func (a *nativeApp) petsPage() {
 			})
 			if a.pets == nil {
 				pluginReady := a.settings.PetPluginEnabled && a.settings.PetPluginPackage != ""
-				msg := "奇波数据尚未采集。请先在设置中安装并启用数据采集插件，进入游戏大世界后刷新读取。"
+				msg := "奇波数据尚未同步。请先在设置中安装并启用数据同步插件，进入游戏大世界后刷新读取。"
 				if pluginReady {
 					msg = "奇波数据尚未采集。请先启动游戏并进入大世界，再点击采集数据。"
 				}
@@ -138,15 +138,18 @@ func (a *nativeApp) petSourceLine() {
 	if !a.petPluginSnapshot {
 		return
 	}
-	label := "数据来源：数据采集插件"
-	collectedAt := a.petPluginCachedAt
-	if collectedAt == "" {
-		collectedAt = a.settings.PetPluginLastRead
-	}
-	if collectedAt != "" {
-		label += " · 采集时间：" + collectedAt
-	}
-	ui.Text(label).Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
+	lastSig := a.petPluginLastReadSignal()
+	ui.Dynamic(func() {
+		label := "数据来源：数据同步插件"
+		syncedAt := lastSig.Get()
+		if syncedAt == "" {
+			syncedAt = a.petPluginCachedAt
+		}
+		if syncedAt != "" {
+			label += " · 同步时间：" + syncedAt
+		}
+		ui.Text(label).Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
+	})
 }
 
 func (a *nativeApp) petElementLabels() []string {

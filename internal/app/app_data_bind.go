@@ -90,7 +90,7 @@ func (a *nativeApp) loadLocalData() {
 	} else if pluginCache != nil && pluginCache.Pets != nil {
 		a.pets, a.petsErr = pluginCache.Pets, nil
 		if pluginCacheAt.IsZero() {
-			a.petPluginCachedAt = "上次采集"
+			a.petPluginCachedAt = "上次同步"
 			a.petPluginSavedAt = time.Time{}
 		} else {
 			a.petPluginCachedAt = pluginCacheAt.Format("01-02 15:04")
