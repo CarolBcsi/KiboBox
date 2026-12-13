@@ -328,6 +328,7 @@ type topPopoverDomain struct {
 	weeklyShiftX        float32
 	weeklyShiftY        float32
 	weeklyScale         float32
+	copyTextFn          func(string)
 }
 
 // updateUIDomain 收拢应用版本检查与下载进度弹窗状态。

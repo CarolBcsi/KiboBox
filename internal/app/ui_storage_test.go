@@ -57,3 +57,32 @@ func TestStorageSortToggle(t *testing.T) {
 		t.Fatalf("reloaded sortMode = %d, want 1", app2.storage.sortMode)
 	}
 }
+
+func TestStorageDetailCopyName(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	app := newNativeApp(buildInfo{}, false)
+	app.loadLocalData()
+	var copied string
+	app.copyTextFn = func(text string) { copied = text }
+	app.inventory = &nativeInventory{
+		Items: []nativeInventoryItem{
+			{ID: 1400501, Name: "普通玉米粉", Count: 1847, ItemType: 317, Rarity: 0},
+		},
+	}
+	app.buildStorageRows()
+	app.buildStorageGroups()
+	app.storage.selected = "普通玉米粉"
+	app.storage.detailOpen.Set(true)
+	app.page.Set(nativePageStorage)
+
+	tt := ui.NewTester(app.view, 1280, 720)
+	tt.Frame()
+	tt.Click("storage-detail-name")
+	tt.Frame()
+	if copied != "普通玉米粉" {
+		t.Fatalf("copied = %q, want 普通玉米粉", copied)
+	}
+	if !tt.HasText("已复制：普通玉米粉") {
+		t.Fatal("missing copy toast")
+	}
+}
