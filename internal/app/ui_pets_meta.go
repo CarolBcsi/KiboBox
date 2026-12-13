@@ -187,7 +187,7 @@ func (a *nativeApp) petArtElementFiltered(pet *nativePet, size float32, animate,
 		a.petAnimStart = time.Now()
 	}
 	start := a.petAnimStart
-	pxSize := int(size)
+	pxSize := clampThumbSize(int(size))
 	// 首帧兜底同步就绪，其余动画帧后台静默预解码（不触发整页重建），
 	// 尚未解码完成的帧平滑沿用上一张可见帧，彻底避免首次点击闪烁空白。
 	fallback := a.assets.warmPixelBitmap(frames[0], pxSize)

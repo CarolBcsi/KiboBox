@@ -181,7 +181,7 @@ func (a *nativeApp) homeTrees() {
 				}
 			})
 		})
-		ui.Text("数据来自采集插件；没采到数据时按一星显示，成熟时间与收获数量显示 --。").
+		ui.Text("数据来自同步插件；没同步到数据时按一星显示，成熟时间与收获数量显示 --。").
 			Style(s.FontSize(12), s.TextColor(a.pal.muted))
 	})
 }

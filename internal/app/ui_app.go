@@ -287,6 +287,7 @@ type pluginSyncDomain struct {
 	petAutoSyncLastMode     string
 	petStartupSyncFired     bool
 	petGameConnectStop      chan struct{}
+	petGameConnectDigest    string
 	petSyncedGamePID        int
 	petPluginBusy           bool
 	petPluginCheckingUpdate bool

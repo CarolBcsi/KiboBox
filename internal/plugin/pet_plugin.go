@@ -1186,8 +1186,13 @@ func WritePetPluginCache(snapshot *PetPluginSnapshot, savedAt time.Time) error {
 		return errors.New("快照为空")
 	}
 	invRaw := snapshot.InventoryRaw
-	if snapshot.PartialInventory && prev != nil && len(prev.InventoryRaw) > 0 {
-		invRaw = mergePartialInventoryRaw(prev.InventoryRaw, snapshot.InventoryRaw)
+	if snapshot.PartialInventory {
+		if prev != nil && len(prev.InventoryRaw) > 0 {
+			invRaw = mergePartialInventoryRaw(prev.InventoryRaw, snapshot.InventoryRaw)
+		} else {
+			// 没有全量底包时绝不把半残的状态包落盘，避免重启后误当成空仓库。
+			invRaw = nil
+		}
 	} else if len(invRaw) == 0 && prev != nil {
 		invRaw = prev.InventoryRaw
 	}

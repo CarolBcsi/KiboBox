@@ -1098,6 +1098,7 @@ func (a *nativeApp) stopPetGameConnectWatcher() {
 		close(a.petGameConnectStop)
 		a.petGameConnectStop = nil
 	}
+	a.petGameConnectDigest = ""
 }
 
 // syncPetGameConnectWatcher 在插件启用期间以极低开销监听游戏首次上线（或重启后新进程上线），
@@ -1107,12 +1108,15 @@ func (a *nativeApp) syncPetGameConnectWatcher() {
 		a.stopPetGameConnectWatcher()
 		return
 	}
-	if a.petGameConnectStop != nil {
+	digest := a.settings.PetPluginPackage
+	if a.petGameConnectStop != nil && a.petGameConnectDigest == digest {
 		return
 	}
+	a.stopPetGameConnectWatcher()
 	stop := make(chan struct{})
 	a.petGameConnectStop = stop
-	go func() {
+	a.petGameConnectDigest = digest
+	go func(pkgDigest string) {
 		ticker := time.NewTicker(petGameConnectPollEvery)
 		defer ticker.Stop()
 		for {
@@ -1123,8 +1127,7 @@ func (a *nativeApp) syncPetGameConnectWatcher() {
 				if a.win == nil {
 					return
 				}
-				digest := a.settings.PetPluginPackage
-				pid, active := readActivePetBridgeGamePID(digest)
+				pid, active := readActivePetBridgeGamePID(pkgDigest)
 				if !active || pid <= 0 {
 					continue
 				}
@@ -1138,7 +1141,7 @@ func (a *nativeApp) syncPetGameConnectWatcher() {
 				})
 			}
 		}
-	}()
+	}(digest)
 }
 
 func (a *nativeApp) triggerPetGameConnectSync(pid int) {
@@ -1357,19 +1360,21 @@ func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 		a.pets, a.petsErr = snapshot.Pets, nil
 	}
 	if snapshot.Inventory != nil {
-		if snapshot.PartialInventory && a.inventory != nil {
-			if snapshot.Inventory.Stamina != nil {
-				st := *snapshot.Inventory.Stamina
-				if st.DropletExpireAt == 0 && a.inventory.Stamina != nil {
-					st.DropletExpireAt = a.inventory.Stamina.DropletExpireAt
+		if snapshot.PartialInventory {
+			if a.inventory != nil {
+				if snapshot.Inventory.Stamina != nil {
+					st := *snapshot.Inventory.Stamina
+					if st.DropletExpireAt == 0 && a.inventory.Stamina != nil {
+						st.DropletExpireAt = a.inventory.Stamina.DropletExpireAt
+					}
+					a.inventory.Stamina = &st
 				}
-				a.inventory.Stamina = &st
+				if snapshot.Inventory.Weekly != nil {
+					wk := *snapshot.Inventory.Weekly
+					a.inventory.Weekly = &wk
+				}
+				a.syncRareKiboBaselines(now)
 			}
-			if snapshot.Inventory.Weekly != nil {
-				wk := *snapshot.Inventory.Weekly
-				a.inventory.Weekly = &wk
-			}
-			a.syncRareKiboBaselines(now)
 		} else {
 			a.inventory, a.inventoryErr = snapshot.Inventory, nil
 			a.petAutoSyncLastFull = now
@@ -1378,6 +1383,9 @@ func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 			a.buildCookIndexes()
 			a.buildStorageRows()
 			a.buildStorageGroups()
+		}
+		if snapshot.Inventory.Stamina != nil {
+			a.wakeStaminaTicker()
 		}
 	}
 	a.petPluginSnapshot = true

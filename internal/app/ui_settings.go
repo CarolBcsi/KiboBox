@@ -167,7 +167,19 @@ func (a *nativeApp) dataSyncNoticeModal() {
 	})
 }
 
+func (a *nativeApp) clearShortcutRecording() {
+	if a.shortcutRecording {
+		a.shortcutRecording = false
+		a.pauseHUDHotkey(false)
+	}
+}
+
 func (a *nativeApp) settingsModal() {
+	ui.Effect(func() {
+		if !a.settingsOpen.Get() {
+			a.clearShortcutRecording()
+		}
+	})
 	winSize := ui.Current().Size()
 	panelW := func() float32 {
 		if w := winSize.Get().Width; w > 0 {
@@ -311,6 +323,7 @@ func (a *nativeApp) settingsSidebar() {
 }
 
 func (a *nativeApp) selectSettingsPage(page, group, spotlight string) {
+	a.clearShortcutRecording()
 	if a.settingsTab != page {
 		a.settingsTabSeq++
 	}

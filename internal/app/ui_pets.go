@@ -69,14 +69,14 @@ func (a *nativeApp) petsPage() {
 				pluginReady := a.settings.PetPluginEnabled && a.settings.PetPluginPackage != ""
 				msg := "奇波数据尚未同步。请先在设置中安装并启用数据同步插件，进入游戏大世界后刷新读取。"
 				if pluginReady {
-					msg = "奇波数据尚未采集。请先启动游戏并进入大世界，再点击采集数据。"
+					msg = "奇波数据尚未同步。请先启动游戏并进入大世界，再点击同步数据。"
 				}
 				ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(12), s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Radius(14), s.Align(s.Start)).Children(func() {
 					ui.Text(msg+a.errorSuffix(a.petsErr)).Style(s.FontSize(13), s.TextColor(a.pal.muted))
 					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 						if pluginReady {
 							collectBtn := motionButton().Style(s.Padding(7, 14), s.Radius(9), s.Background(a.pal.accentFill), s.Hover(s.Background(primaryButtonHover))).Children(func() {
-								ui.Text("立即采集数据").Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")))
+								ui.Text("立即同步数据").Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")))
 							})
 							collectBtn.OnClick(a.refreshData)
 

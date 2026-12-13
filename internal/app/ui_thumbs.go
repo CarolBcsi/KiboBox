@@ -296,32 +296,46 @@ func (t *thumbCache) pixelBitmap(path string, size int) *ui.Bitmap {
 	return t.warmPixelBitmap(path, size)
 }
 
+func clampThumbSize(size int) int {
+	if size < 32 {
+		return 32
+	}
+	if size > 768 {
+		return 768
+	}
+	return size
+}
+
 // prefetchPixel 后台预解码多帧像素图进缓存，不触发整页 invalidate（适合自带 RepaintAfter 的动画帧）。
+// 通过 inflight 与 failed 集合去重，避免 view() 连续重建时重复解码同一批帧。
 func (t *thumbCache) prefetchPixel(paths []string, size int) {
 	if len(paths) == 0 {
 		return
 	}
-	if size < 32 {
-		size = 32
-	}
-	if size > 768 {
-		size = 768
-	}
-	var missing []string
+	size = clampThumbSize(size)
+	var missing []thumbKey
+	t.mu.Lock()
 	for _, p := range paths {
 		if p == "" {
 			continue
 		}
-		if _, hit := t.lookup(thumbKey{Path: p, Size: size, Pixel: true}); !hit {
-			missing = append(missing, p)
+		key := thumbKey{Path: p, Size: size, Pixel: true}
+		if _, ok := t.entries[key]; ok || t.failed[key] || t.inflight[key] {
+			continue
 		}
+		t.inflight[key] = true
+		missing = append(missing, key)
 	}
+	t.mu.Unlock()
 	if len(missing) == 0 {
 		return
 	}
 	go func() {
-		for _, p := range missing {
-			t.warmPixelBitmap(p, size)
+		for _, key := range missing {
+			t.warmPixelBitmap(key.Path, key.Size)
+			t.mu.Lock()
+			delete(t.inflight, key)
+			t.mu.Unlock()
 		}
 	}()
 }

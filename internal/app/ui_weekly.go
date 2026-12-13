@@ -332,7 +332,7 @@ func (a *nativeApp) weeklyPopoverBody(innerW float32) {
 				s.Background(cardBG), s.BorderWidth(1), s.BorderColor(cardBorder), s.Gap(4),
 			).Children(func() {
 				ui.Text("暂无周常快照").Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
-				ui.Text("请进入游戏大世界后点击右上角刷新按钮重新采集。").
+				ui.Text("请进入游戏大世界后点击右上角刷新按钮重新同步。").
 					Style(s.FontSize(11), s.TextColor(a.pal.muted))
 			})
 			return

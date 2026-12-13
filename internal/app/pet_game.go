@@ -328,7 +328,7 @@ func (a *nativeApp) reinstallPetGameSide() {
 	}
 	a.applyPetGameSide(true, digest, digest)
 	if a.petPluginMessage == "" {
-		a.petPluginMessage = "已重新写入游戏侧，重启游戏后采集恢复。"
+		a.petPluginMessage = "已重新写入游戏侧，重启游戏后同步恢复。"
 	}
 	a.invalidate()
 }

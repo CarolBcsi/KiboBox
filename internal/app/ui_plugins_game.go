@@ -32,7 +32,7 @@ func (a *nativeApp) petGameHint() string {
 
 // petGameTakenHint 在检测到游戏目录的注入被别的加载器接管时给出恢复说明。
 func (a *nativeApp) petGameTakenHint() string {
-	return "游戏目录里的 xinput 代理和 azurlua-bootstrap.ini 已被其他加载器（多为 AzurLua 的「修复注入」）改写，小玉的采集模组不会再被加载。点上面「重新写入」覆盖回去（或把插件停用再启用一次），重启游戏后采集恢复。"
+	return "游戏目录里的 xinput 代理和 azurlua-bootstrap.ini 已被其他加载器（多为 AzurLua 的「修复注入」）改写，小玉的同步模组不会再被加载。点上面「重新写入」覆盖回去（或把插件停用再启用一次），重启游戏后同步恢复。"
 }
 
 func (a *nativeApp) petGameDirRows(taken bool) {
