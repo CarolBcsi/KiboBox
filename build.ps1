@@ -127,6 +127,19 @@ try {
     } else {
         $releaseNotes = $history
     }
+    # 历史版本收进可折叠区块，Release 正文默认只展开当前版本，避免越攒越长。
+    $versionHeads = [regex]::Matches($releaseNotes, '(?m)^## \d+\.\d+\.\d+ · \d{8}')
+    if ($versionHeads.Count -gt 1) {
+        $foldAt = $versionHeads[1].Index
+        $head = $releaseNotes.Substring(0, $foldAt).TrimEnd()
+        $tail = $releaseNotes.Substring($foldAt).TrimEnd()
+        $nl = [Environment]::NewLine
+        $releaseNotes = $head + $nl + $nl +
+            '<details>' + $nl +
+            '<summary>展开查看历史版本更新日志</summary>' + $nl + $nl +
+            $tail + $nl + $nl +
+            '</details>'
+    }
     [System.IO.File]::WriteAllText($releaseNotesPath, $releaseNotes.TrimEnd() + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
     Write-Host "Manifest: build/latest.json  $($exeInfo.Length) bytes  $($sha.Substring(0,12))..."
 }
