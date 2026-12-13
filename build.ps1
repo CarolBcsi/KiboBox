@@ -116,7 +116,18 @@ try {
     $manifestPath = Join-Path $buildPath 'latest.json'
     [System.IO.File]::WriteAllText($manifestPath, $manifest, (New-Object System.Text.UTF8Encoding($false)))
     $releaseNotesPath = Join-Path $buildPath 'release-notes.md'
-    [System.IO.File]::WriteAllText($releaseNotesPath, $history.TrimEnd() + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
+    # Release 正文顶部的版本日期跟随本次构建日，避免沿用 CHANGELOG 里首次撰写时的旧日期。
+    # 只替换顶部第一条，历史版本日期保留原样；用 Match + Substring 明确控制，避免
+    # Regex.Replace 的第 4 个参数被 PowerShell 当成 RegexOptions 而改掉全部标题。
+    $dateMatch = [regex]::Match($history, '(?m)^(## \d+\.\d+\.\d+ · )\d{8}')
+    if ($dateMatch.Success) {
+        $releaseNotes = $history.Substring(0, $dateMatch.Index) +
+            $dateMatch.Groups[1].Value + $buildDate +
+            $history.Substring($dateMatch.Index + $dateMatch.Length)
+    } else {
+        $releaseNotes = $history
+    }
+    [System.IO.File]::WriteAllText($releaseNotesPath, $releaseNotes.TrimEnd() + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
     Write-Host "Manifest: build/latest.json  $($exeInfo.Length) bytes  $($sha.Substring(0,12))..."
 }
 finally {
