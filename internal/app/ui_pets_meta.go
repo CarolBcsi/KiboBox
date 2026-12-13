@@ -187,9 +187,23 @@ func (a *nativeApp) petArtElementFiltered(pet *nativePet, size float32, animate,
 		a.petAnimStart = time.Now()
 	}
 	start := a.petAnimStart
+	pxSize := int(size)
+	// 首帧兜底同步就绪，其余动画帧后台静默预解码（不触发整页重建），
+	// 尚未解码完成的帧平滑沿用上一张可见帧，彻底避免首次点击闪烁空白。
+	fallback := a.assets.warmPixelBitmap(frames[0], pxSize)
+	if len(frames) > 1 {
+		a.assets.prefetchPixel(frames[1:], pxSize)
+	}
+	lastBmp := fallback
 	ui.Box().Style(s.Width(size), s.Height(size)).Draw(func(p *ui.Painter, r ui.Rect) {
 		frame := int(time.Since(start)/(100*time.Millisecond)) % len(frames)
-		if bmp := a.assets.pixelBitmap(frames[frame], int(size)); bmp != nil {
+		bmp, hit := a.assets.lookup(thumbKey{Path: frames[frame], Size: pxSize, Pixel: true})
+		if hit && bmp != nil {
+			lastBmp = bmp
+		} else {
+			bmp = lastBmp
+		}
+		if bmp != nil {
 			p.Image(bmp, r, ui.Contain)
 		}
 		p.RepaintAfter(100 * time.Millisecond)

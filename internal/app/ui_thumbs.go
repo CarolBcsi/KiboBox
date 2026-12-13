@@ -296,6 +296,36 @@ func (t *thumbCache) pixelBitmap(path string, size int) *ui.Bitmap {
 	return t.warmPixelBitmap(path, size)
 }
 
+// prefetchPixel 后台预解码多帧像素图进缓存，不触发整页 invalidate（适合自带 RepaintAfter 的动画帧）。
+func (t *thumbCache) prefetchPixel(paths []string, size int) {
+	if len(paths) == 0 {
+		return
+	}
+	if size < 32 {
+		size = 32
+	}
+	if size > 768 {
+		size = 768
+	}
+	var missing []string
+	for _, p := range paths {
+		if p == "" {
+			continue
+		}
+		if _, hit := t.lookup(thumbKey{Path: p, Size: size, Pixel: true}); !hit {
+			missing = append(missing, p)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	go func() {
+		for _, p := range missing {
+			t.warmPixelBitmap(p, size)
+		}
+	}()
+}
+
 func (t *thumbCache) warmPixelBitmap(path string, size int) *ui.Bitmap {
 	if path == "" {
 		return nil
