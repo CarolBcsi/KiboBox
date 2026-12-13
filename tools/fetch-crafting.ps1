@@ -1,4 +1,4 @@
-# 抓取家园加工配方：把 homestead_data.json 里所有「物品」类产物，
+﻿# 抓取家园加工配方：把 homestead_data.json 里所有「物品」类产物，
 # 逐个查 promilia.wiki 的物品详情，合并成本地 crafting.json。
 #
 # 为什么要逐个查：汇总文件里 20 条面粉的材料字段是空的，
@@ -58,7 +58,8 @@ foreach ($p in $products) {
       if (-not $rel) { continue }
       $target = [string]$rel.target
       if ($rel.relation -eq "获取方式") {
-        if ($target.StartsWith("家园-")) { $facilities += $target.Substring(3) } else { $facilities += $target }
+        $fac = if ($target.StartsWith("家园-")) { $target.Substring(3) } else { $target }
+        if ($fac -ne "闪亮奇珍") { $facilities += $fac }
       } elseif ($rel.relation -eq "所需家园科技") {
         $tech += $target
       }
