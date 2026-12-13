@@ -416,6 +416,8 @@ func (a *nativeApp) weeklyProgressBody(innerW float32, cardBG, cardBorder, track
 				} else {
 					ui.Text("本周出售额度已达上限").Style(s.FontSize(11), s.TextColor(a.pal.muted))
 				}
+				ui.Box().Style(s.Grow(1))
+				ui.Text("周一 00:00 刷新").Style(s.FontSize(10.5), s.TextColor(a.pal.muted))
 			})
 		})
 

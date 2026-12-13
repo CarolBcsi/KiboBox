@@ -166,6 +166,7 @@ func TestTopPlayerNameBadgeAndWeeklyPopover(t *testing.T) {
 		"星识 Lv.58 · 家园 Lv.75",
 		"6,351,320 / 10,000,000",
 		"3,648,680",
+		"周一 00:00 刷新",
 		"周本剩余领奖次数",
 		"周常前用掉",
 		"1/3",
