@@ -58,12 +58,10 @@ func TestStorageSortToggle(t *testing.T) {
 	}
 }
 
-func TestStorageDetailCopyName(t *testing.T) {
+func TestStorageDetailSelectableName(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	app := newNativeApp(buildInfo{}, false)
 	app.loadLocalData()
-	var copied string
-	app.copyTextFn = func(text string) { copied = text }
 	app.inventory = &nativeInventory{
 		Items: []nativeInventoryItem{
 			{ID: 1400501, Name: "普通玉米粉", Count: 1847, ItemType: 317, Rarity: 0},
@@ -77,12 +75,10 @@ func TestStorageDetailCopyName(t *testing.T) {
 
 	tt := ui.NewTester(app.view, 1280, 720)
 	tt.Frame()
-	tt.Click("storage-detail-name")
-	tt.Frame()
-	if copied != "普通玉米粉" {
-		t.Fatalf("copied = %q, want 普通玉米粉", copied)
+	if _, ok := tt.Find("storage-detail-name"); !ok {
+		t.Fatal("storage-detail-name selectable input not found")
 	}
-	if !tt.HasText("已复制：普通玉米粉") {
-		t.Fatal("missing copy toast")
+	if got := app.storage.detailNameSig.Peek(); got != "普通玉米粉" {
+		t.Fatalf("detailNameSig = %q, want 普通玉米粉", got)
 	}
 }

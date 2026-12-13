@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -79,17 +78,15 @@ func (a *nativeApp) storageDetailHead(row *nativeStorageRow) {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(12)).Children(func() {
 		a.image(a.storageIcon(row), 56, 56, nativeInitial(row.Item.Name))
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-			name := row.Item.Name
-			btn := motionButton().Label("storage-detail-name").Tooltip("点击复制物品名称").Style(
-				s.Padding(2, 6), s.Margin(-2, -6), s.Radius(8),
-				s.Background(s.Transparent), s.BorderWidth(0),
-				s.Hover(s.Background(a.pal.surface)),
-			).Children(func() {
-				ui.Text(name).Style(s.FontSize(20), s.FontWeight(s.Bold), s.LineHeight(1.25))
-			})
-			btn.OnClick(func() {
-				a.copyText(name)
-			})
+			if a.storage.detailNameSig == nil {
+				a.storage.detailNameSig = ui.NewSignal(row.Item.Name)
+			} else if a.storage.detailNameSig.Peek() != row.Item.Name {
+				a.storage.detailNameSig.Set(row.Item.Name)
+			}
+			ui.TextInputBase(a.storage.detailNameSig).ReadOnly(true).Label("storage-detail-name").Style(
+				s.Width(s.Fill), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0),
+				s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(a.pal.ink),
+			)
 			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(4), s.Margin(5, 0, 0, 0)).Children(func() {
 				a.storageDetailTag(fallback(row.Group, "其他"), false)
 				if row.Item.Rarity > 0 {
@@ -101,18 +98,6 @@ func (a *nativeApp) storageDetailHead(row *nativeStorageRow) {
 			})
 		})
 	})
-}
-
-func (a *nativeApp) copyText(text string) {
-	if text == "" {
-		return
-	}
-	if a.copyTextFn != nil {
-		a.copyTextFn(text)
-	} else if a.win != nil {
-		mygo.Clipboard.WriteText(text)
-	}
-	a.showToast("已复制：" + text)
 }
 
 func (a *nativeApp) storageDetailTag(text string, quiet bool) {

@@ -114,8 +114,9 @@ type nativeStorageState struct {
 	sortMode   int
 	selected   string
 	revealName string
-	detailOpen *ui.Signal[bool]
-	groupDrag  *ui.Signal[ui.Point]
+	detailOpen    *ui.Signal[bool]
+	detailNameSig *ui.Signal[string]
+	groupDrag     *ui.Signal[ui.Point]
 }
 
 type nativeCraftState struct {
@@ -328,7 +329,6 @@ type topPopoverDomain struct {
 	weeklyShiftX        float32
 	weeklyShiftY        float32
 	weeklyScale         float32
-	copyTextFn          func(string)
 }
 
 // updateUIDomain 收拢应用版本检查与下载进度弹窗状态。
