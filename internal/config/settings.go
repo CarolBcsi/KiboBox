@@ -68,7 +68,7 @@ type UserSettings struct {
 	PetPluginEnabled bool   `json:"petPluginEnabled,omitempty"`
 	// PetPluginAutoSync 控制是否按固定间隔在后台静默拉取采集桥快照。
 	PetPluginAutoSync bool `json:"petPluginAutoSync,omitempty"`
-	// PetPluginSyncInterval 为后台自动同步间隔（秒），0 或非法值回落到 30 秒。
+	// PetPluginSyncInterval 为后台自动同步间隔（秒），0 或非法值回落到 180 秒（3 分钟）。
 	PetPluginSyncInterval int `json:"petPluginSyncInterval,omitempty"`
 	// PetPluginLastRead 记录上次插件采集成功的时间，用来在设置页展示真实状态；
 	// 插件是短进程，没有长连接可探活，所以只记"上次成功"而不是"当前可用"。
