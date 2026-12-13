@@ -42,9 +42,9 @@ try {
         throw "请在 CHANGELOG.md 顶部写入 $($meta.version) 的发布说明。"
     }
     $buildDate = Get-Date -Format 'yyyyMMdd'
-    # 构建序号只在实际发版（-Release）时递增并写回计数文件。
-    # 本地 ./build.ps1 验证编译沿用当前编号、不写回，避免「本地 build 一次 +
-    # 发版 build 一次」让同一版本占两个号（b 号翻倍）。换日期自动从 b1 重新计数。
+    # 构建序号只在实际发版（-Release）时递增；本地 ./build.ps1 验证编译沿用当前编号，
+    # 避免「本地 build 一次 + 发版 build 一次」让同一版本占两个号（b 号翻倍）。
+    # 计数写回推迟到编译成功之后，连 -Release 中途失败都不会白占一个号。换日期从 b1 重新计数。
     $counterPath = Join-Path $buildPath 'build-counter.json'
     $currentCount = 0
     if (Test-Path -LiteralPath $counterPath) {
@@ -61,10 +61,6 @@ try {
         $buildNumber = $currentCount + 1
     } else {
         $buildNumber = [Math]::Max(1, $currentCount)
-    }
-    if ($Release) {
-        $counterPayload = [ordered]@{ date = $buildDate; count = $buildNumber } | ConvertTo-Json
-        [System.IO.File]::WriteAllText($counterPath, $counterPayload, (New-Object System.Text.UTF8Encoding($false)))
     }
     $buildLabel = "${buildDate}b${buildNumber}"
     # 精确到秒的 UTC 构建时间，供静默更新比较新旧版本（本地重建的包不会被旧版覆盖）。
@@ -100,6 +96,12 @@ try {
     $ErrorActionPreference = $nativePreference
     if ($buildExit -ne 0) { exit $buildExit }
     Copy-Item -LiteralPath $compiledPath -Destination $outputPath -Force
+
+    # 编译成功后才写回计数（仅发版）：任何提前 exit 都不会白占 b 号，下次重发仍用同一编号。
+    if ($Release) {
+        $counterPayload = [ordered]@{ date = $buildDate; count = $buildNumber } | ConvertTo-Json
+        [System.IO.File]::WriteAllText($counterPath, $counterPayload, (New-Object System.Text.UTF8Encoding($false)))
+    }
 
     # 生成 build/latest.json：随 Release 一起上传。客户端读
     # releases/latest/download/latest.json，走 CDN 不占用 api.github.com 的 60 次/小时配额。
