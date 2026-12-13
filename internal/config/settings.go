@@ -61,9 +61,10 @@ type UserSettings struct {
 	PetArtStyle      string `json:"petArtStyle,omitempty"`
 	IconVariant      string `json:"iconVariant,omitempty"`
 	IconPixel        bool   `json:"iconPixel,omitempty"`
-	LastPage         string `json:"lastPage,omitempty"`
-	CraftView        string `json:"craftView,omitempty"`
-	StorageView      string `json:"storageView,omitempty"`
+	LastPage         string          `json:"lastPage,omitempty"`
+	CraftView        string          `json:"craftView,omitempty"`
+	StorageView      string          `json:"storageView,omitempty"`
+	HeroPortraitAlt  map[string]bool `json:"heroPortraitAlt,omitempty"`
 	PetPluginPackage string `json:"petPluginPackage,omitempty"`
 	PetPluginEnabled bool   `json:"petPluginEnabled,omitempty"`
 	// PetPluginAutoSync 控制是否按固定间隔在后台静默拉取采集桥快照。

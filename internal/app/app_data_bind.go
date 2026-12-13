@@ -64,6 +64,20 @@ func (a *nativeApp) loadLocalData() {
 	if a.settings.StorageView == "list" {
 		a.storage.mode = 1
 	}
+	if len(a.settings.HeroPortraitAlt) > 0 {
+		alt := make(map[string]bool, len(a.settings.HeroPortraitAlt))
+		for k, v := range a.settings.HeroPortraitAlt {
+			if v {
+				alt[k] = true
+			}
+		}
+		a.heroesState.portraitAlt = alt
+	} else {
+		a.heroesState.portraitAlt = nil
+	}
+	if a.heroesState.backdropSig != nil {
+		a.heroesState.backdropSig.Set(a.heroBackdropKey())
+	}
 	if keepPlugin && keepInventory != nil {
 		a.inventory, a.inventoryErr = keepInventory, keepInventoryErr
 	} else if pluginCache != nil && pluginCache.Inventory != nil {

@@ -138,7 +138,24 @@ func (a *nativeApp) toggleHeroPortrait(id int) {
 		a.heroesState.portraitAlt = map[string]bool{}
 	}
 	key := fmt.Sprint(id)
-	a.heroesState.portraitAlt[key] = !a.heroesState.portraitAlt[key]
+	next := !a.heroesState.portraitAlt[key]
+	if next {
+		a.heroesState.portraitAlt[key] = true
+	} else {
+		delete(a.heroesState.portraitAlt, key)
+	}
+	if len(a.heroesState.portraitAlt) > 0 {
+		saved := make(map[string]bool, len(a.heroesState.portraitAlt))
+		for k, v := range a.heroesState.portraitAlt {
+			if v {
+				saved[k] = true
+			}
+		}
+		a.settings.HeroPortraitAlt = saved
+	} else {
+		a.settings.HeroPortraitAlt = nil
+	}
+	_ = (SettingsService{}).Save(a.settings)
 	a.heroBackdropSignal().Set(a.heroBackdropKey())
 	a.invalidate()
 }

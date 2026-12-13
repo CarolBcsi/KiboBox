@@ -64,6 +64,7 @@ func TestHeroBackdropRect(t *testing.T) {
 }
 
 func TestToggleHeroPortrait(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
 	app := newNativeApp(buildInfo{}, false)
 	app.selectHero("101010")
 	if got := app.heroPortraitAsset(101010); got != "portraits/101010.webp" {
@@ -98,6 +99,30 @@ func TestToggleHeroPortrait(t *testing.T) {
 	app.toggleHeroPortrait(101003)
 	if got := app.heroPortraitAsset(101003); got != "portraits/101003.webp" {
 		t.Fatalf("single-portrait hero asset = %q, want portraits/101003.webp", got)
+	}
+}
+
+func TestHeroPortraitPersistence(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	app1 := newNativeApp(buildInfo{}, false)
+	app1.loadLocalData()
+	app1.toggleHeroPortrait(101010)
+
+	app2 := newNativeApp(buildInfo{}, false)
+	app2.loadLocalData()
+	app2.selectHero("101010")
+	if got := app2.heroPortraitAsset(101010); got != "portraits/101029.webp" {
+		t.Fatalf("reloaded asset = %q, want portraits/101029.webp", got)
+	}
+	if got := app2.heroBackdropSignal().Get(); got != "101010:1" {
+		t.Fatalf("reloaded backdrop key = %q, want 101010:1", got)
+	}
+
+	app2.toggleHeroPortrait(101010)
+	app3 := newNativeApp(buildInfo{}, false)
+	app3.loadLocalData()
+	if got := app3.heroPortraitAsset(101010); got != "portraits/101010.webp" {
+		t.Fatalf("reloaded restored asset = %q, want portraits/101010.webp", got)
 	}
 }
 
