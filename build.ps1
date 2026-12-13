@@ -42,22 +42,31 @@ try {
         throw "请在 CHANGELOG.md 顶部写入 $($meta.version) 的发布说明。"
     }
     $buildDate = Get-Date -Format 'yyyyMMdd'
-    # 同一天多次打包用 b1、b2 区分；换日期自动从 b1 重新计数。
-    $buildNumber = 1
+    # 构建序号只在实际发版（-Release）时递增并写回计数文件。
+    # 本地 ./build.ps1 验证编译沿用当前编号、不写回，避免「本地 build 一次 +
+    # 发版 build 一次」让同一版本占两个号（b 号翻倍）。换日期自动从 b1 重新计数。
     $counterPath = Join-Path $buildPath 'build-counter.json'
+    $currentCount = 0
     if (Test-Path -LiteralPath $counterPath) {
         try {
-            $counter = Get-Content -LiteralPath $counterPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($counter.date -eq $buildDate -and [int]$counter.count -ge 0) {
-                $buildNumber = [int]$counter.count + 1
+            $candidate = Get-Content -LiteralPath $counterPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($candidate.date -eq $buildDate -and [int]$candidate.count -ge 0) {
+                $currentCount = [int]$candidate.count
             }
         } catch {
             Write-Warning "读取构建计数失败，从 b1 重新开始：$($_.Exception.Message)"
         }
     }
+    if ($Release) {
+        $buildNumber = $currentCount + 1
+    } else {
+        $buildNumber = [Math]::Max(1, $currentCount)
+    }
+    if ($Release) {
+        $counterPayload = [ordered]@{ date = $buildDate; count = $buildNumber } | ConvertTo-Json
+        [System.IO.File]::WriteAllText($counterPath, $counterPayload, (New-Object System.Text.UTF8Encoding($false)))
+    }
     $buildLabel = "${buildDate}b${buildNumber}"
-    $counterPayload = [ordered]@{ date = $buildDate; count = $buildNumber } | ConvertTo-Json
-    [System.IO.File]::WriteAllText($counterPath, $counterPayload, (New-Object System.Text.UTF8Encoding($false)))
     # 精确到秒的 UTC 构建时间，供静默更新比较新旧版本（本地重建的包不会被旧版覆盖）。
     $builtAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     $payload = [ordered]@{

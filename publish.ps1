@@ -16,7 +16,7 @@ function Invoke-ReleaseCommand {
     }
 }
 
-# build.ps1 会在同一天递增 b1、b2；-WhatIf 不构建，这里只预测下一个编号。
+# build.ps1 -Release 会在同一天递增 b1、b2（本地普通 build 不占号）；-WhatIf 不构建，这里只预测下一个编号。
 function Get-NextBuildLabel {
     param([string]$BuildPath)
     $date = Get-Date -Format 'yyyyMMdd'
