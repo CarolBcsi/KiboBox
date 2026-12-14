@@ -139,8 +139,8 @@ try {
     } else {
         $releaseNotes = $history
     }
-    # 历史版本收进可折叠区块，Release 正文默认只展开当前版本，避免越攒越长。
-    $versionHeads = [regex]::Matches($releaseNotes, '(?m)^## \d+\.\d+\.\d+ · \d{8}')
+    # 历史版本收进可折叠区块（兼容历史四段条目如 0.5.4.1），Release 正文默认只展开当前版本，避免越攒越长。
+    $versionHeads = [regex]::Matches($releaseNotes, '(?m)^## \d+\.\d+\.\d+(?:\.[1-9]\d*)? · \d{8}')
     if ($versionHeads.Count -gt 1) {
         $foldAt = $versionHeads[1].Index
         $head = $releaseNotes.Substring(0, $foldAt).TrimEnd()

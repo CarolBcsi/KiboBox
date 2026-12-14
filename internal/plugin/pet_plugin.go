@@ -243,8 +243,11 @@ type petPluginVersion struct {
 	major int
 	minor int
 	patch int
+	fix   int
 }
 
+// parsePetPluginVersion 解析插件版本号：新版本统一采用三段纯数字（x.y.z），
+// 同时向下兼容历史已发布的四段修复版（如 0.1.1.1），确保旧版用户可平滑升级到 0.1.2+。
 func parsePetPluginVersion(raw string) (petPluginVersion, bool) {
 	s := strings.TrimSpace(raw)
 	s = strings.TrimPrefix(strings.TrimPrefix(s, "v"), "V")
@@ -252,10 +255,10 @@ func parsePetPluginVersion(raw string) (petPluginVersion, bool) {
 		return petPluginVersion{}, false
 	}
 	parts := strings.Split(s, ".")
-	if len(parts) != 3 {
+	if len(parts) != 3 && len(parts) != 4 {
 		return petPluginVersion{}, false
 	}
-	nums := make([]int, 3)
+	nums := make([]int, len(parts))
 	for i, part := range parts {
 		if part == "" {
 			return petPluginVersion{}, false
@@ -266,14 +269,22 @@ func parsePetPluginVersion(raw string) (petPluginVersion, bool) {
 		}
 		nums[i] = v
 	}
+	fix := 0
+	if len(nums) == 4 {
+		if nums[3] <= 0 {
+			return petPluginVersion{}, false
+		}
+		fix = nums[3]
+	}
 	return petPluginVersion{
 		major: nums[0],
 		minor: nums[1],
 		patch: nums[2],
+		fix:   fix,
 	}, true
 }
 
-// ComparePetPluginVersion 比较两个标准三段纯数字插件版本号（x.y.z）。
+// ComparePetPluginVersion 比较两个插件版本号（标准三段 x.y.z，兼容历史四段 x.y.z.p）。
 // 返回 1 表示 a > b，-1 表示 a < b，0 表示相等。
 func ComparePetPluginVersion(a, b string) (int, bool) {
 	va, okA := parsePetPluginVersion(a)
@@ -285,6 +296,7 @@ func ComparePetPluginVersion(a, b string) (int, bool) {
 		{va.major, vb.major},
 		{va.minor, vb.minor},
 		{va.patch, vb.patch},
+		{va.fix, vb.fix},
 	} {
 		if pair[0] > pair[1] {
 			return 1, true

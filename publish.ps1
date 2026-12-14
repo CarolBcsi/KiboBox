@@ -50,7 +50,7 @@ try {
     $latestPublished = $published | Sort-Object {
         if ($_.publishedAt) { [datetimeoffset]$_.publishedAt } else { [datetimeoffset]$_.createdAt }
     } -Descending | Select-Object -First 1
-    if ($latestPublished -and $latestPublished.name -match '^小玉工具箱 (\d+\.\d+\.\d+)(?: · \d{8}(?:b\d+)?)?$' -and
+    if ($latestPublished -and $latestPublished.name -match '^小玉工具箱 (\d+\.\d+\.\d+(?:\.[1-9]\d*)?)(?: · \d{8}(?:b\d+)?)?$' -and
         [version]$version -lt [version]$Matches[1]) {
         throw "本地版本 $version 低于当前已发布版本 $($Matches[1])。"
     }

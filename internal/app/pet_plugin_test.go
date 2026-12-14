@@ -689,8 +689,8 @@ func TestCheckPetPluginUpdate(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// 1. 正常升版："" / 0.1.1 -> 0.1.2
-	for _, localVer := range []string{"", "0.1.1"} {
+	// 1. 正常升版："" / 0.1.1 / 历史 0.1.1.1 -> 0.1.2
+	for _, localVer := range []string{"", "0.1.1", "0.1.1.1"} {
 		hasUpdate, latest, err := checkPetPluginUpdate(srv.Client(), srv.URL+"/release.json", localVer)
 		if err != nil {
 			t.Fatalf("checkPetPluginUpdate(%q) failed: %v", localVer, err)
@@ -711,10 +711,10 @@ func TestCheckPetPluginUpdate(t *testing.T) {
 		}
 	}
 
-	// 3. 远端未携带 version 字段或版本号非标准三段式时，不误报更新
+	// 3. 远端未携带 version 字段或版本号格式不合法时，不误报更新
 	for _, body := range []string{
 		`{"url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`,
-		`{"version":"0.1.2.1","url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`,
+		`{"version":"0.1.2.0","url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`,
 		`{"version":"invalid","url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`,
 	} {
 		remoteJSON = body
