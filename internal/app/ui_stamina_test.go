@@ -48,7 +48,7 @@ func TestComputeStaminaStateProjectionAndDroplets(t *testing.T) {
 	if got.TimedDroplets != 3 || got.NormalDroplets != 16 || got.DropletStamina != 19*60 {
 		t.Fatalf("droplets mismatch: %+v", got)
 	}
-	if badge := formatDropletRemain(got.TimedDropletRemain); badge != "8d5h" {
+	if badge := formatDropletRemain(got.TimedDropletRemain); badge != "8天5小时后过期" {
 		t.Fatalf("droplet remain = %q, want 8d5h", badge)
 	}
 }
@@ -117,9 +117,14 @@ func TestTopStaminaBadgeAndPopover(t *testing.T) {
 	if _, ok := tt.Find("stamina-popover"); !ok {
 		t.Fatal("stamina popover did not open after click")
 	}
-	for _, want := range []string{"原初之流", "恢复中", "下次恢复", "全部回满", "预计回满", "凝萃原初水滴", "8d5h", "原初水滴", "可恢复 +1020"} {
+	for _, want := range []string{"原初之流", "恢复中", "下次恢复", "全部回满", "预计回满", "凝萃原初水滴", "8天5小时后过期", "原初水滴", "可恢复 +1020"} {
 		if !tt.HasText(want) {
 			t.Fatalf("stamina popover missing text %q", want)
+		}
+	}
+	for _, icon := range []string{staminaIconPath, dropletTimedIconPath, dropletNormalIconPath} {
+		if bmp, hit := app.assets.lookup(thumbKey{Path: icon, Size: 32}); !hit || bmp == nil {
+			t.Fatalf("expected icon %q warmed in cache on first open", icon)
 		}
 	}
 

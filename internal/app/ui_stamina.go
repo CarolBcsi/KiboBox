@@ -301,18 +301,24 @@ func formatDropletRemain(d time.Duration) string {
 	}
 	totalMin := int(d.Minutes())
 	if totalMin <= 0 {
-		return "1m"
+		return "1分钟后过期"
 	}
 	days := totalMin / (24 * 60)
 	hours := (totalMin % (24 * 60)) / 60
 	mins := totalMin % 60
 	if days > 0 {
-		return fmt.Sprintf("%dd%dh", days, hours)
+		if hours == 0 {
+			return fmt.Sprintf("%d天后过期", days)
+		}
+		return fmt.Sprintf("%d天%d小时后过期", days, hours)
 	}
 	if hours > 0 {
-		return fmt.Sprintf("%dh%dm", hours, mins)
+		if mins == 0 {
+			return fmt.Sprintf("%d小时后过期", hours)
+		}
+		return fmt.Sprintf("%d小时%d分钟后过期", hours, mins)
 	}
-	return fmt.Sprintf("%dm", mins)
+	return fmt.Sprintf("%d分钟后过期", mins)
 }
 
 func (a *nativeApp) staminaAccentColors(st staminaViewState) (bg, border, text s.Color, status string) {
@@ -504,8 +510,10 @@ func (a *nativeApp) staminaPopoverBody(innerW float32) {
 	ui.Column().Style(s.Width(innerW), s.Padding(12, 14), s.Gap(10)).Children(func() {
 		// 1. 标题与实时数值
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-			if bmp := a.assets.bitmap(staminaIconPath, 32); bmp != nil {
+			if bmp := a.staminaWarmIcon(staminaIconPath, 32); bmp != nil {
 				ui.Image(bmp).Fit(ui.Contain).Style(s.Width(20), s.Height(20), s.NoShrink(true))
+			} else {
+				ui.Box().Style(s.Width(20), s.Height(20), s.NoShrink(true))
 			}
 			ui.Text("原初之流").Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
 			ui.Dynamic(func() {
@@ -646,10 +654,19 @@ func (a *nativeApp) staminaKVRow(label, value string, valColor s.Color) {
 	})
 }
 
+func (a *nativeApp) staminaWarmIcon(path string, size int) *ui.Bitmap {
+	if a.assets == nil {
+		return nil
+	}
+	return a.assets.warmBitmap(path, size)
+}
+
 func (a *nativeApp) staminaDropletRow(iconPath, name string, count int, badge string, urgent bool) {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-		if bmp := a.assets.bitmap(iconPath, 24); bmp != nil {
+		if bmp := a.staminaWarmIcon(iconPath, 24); bmp != nil {
 			ui.Image(bmp).Fit(ui.Contain).Style(s.Width(17), s.Height(17), s.NoShrink(true))
+		} else {
+			ui.Box().Style(s.Width(17), s.Height(17), s.NoShrink(true))
 		}
 		ui.Text(name).Style(s.FontSize(12), s.TextColor(a.pal.ink))
 		if badge != "" {
