@@ -711,14 +711,20 @@ func TestCheckPetPluginUpdate(t *testing.T) {
 		}
 	}
 
-	// 3. 远端未携带 version 字段时，不误报更新
-	remoteJSON = `{"url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`
-	hasUpdate, _, err := checkPetPluginUpdate(srv.Client(), srv.URL+"/release.json", "0.1.1")
-	if err != nil {
-		t.Fatalf("checkPetPluginUpdate(empty remote version) failed: %v", err)
-	}
-	if hasUpdate {
-		t.Fatal("expected no update when remote release.json has no version")
+	// 3. 远端未携带 version 字段或版本号格式不合法时，不误报更新
+	for _, body := range []string{
+		`{"url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`,
+		`{"version":"0.1.2.0","url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`,
+		`{"version":"invalid","url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`,
+	} {
+		remoteJSON = body
+		hasUpdate, _, err := checkPetPluginUpdate(srv.Client(), srv.URL+"/release.json", "0.1.1")
+		if err != nil {
+			t.Fatalf("checkPetPluginUpdate(%s) failed: %v", body, err)
+		}
+		if hasUpdate {
+			t.Fatalf("expected no update for remote payload %s", body)
+		}
 	}
 }
 

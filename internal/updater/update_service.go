@@ -54,17 +54,20 @@ func (UpdateService) Check(force bool) UpdateStatus {
 	if err != nil {
 		// 失败也记一次时间（内存和落盘都要记），免得这次会话里反复去撞同一个限额。
 		if pending, _, perr := readPendingUpdate(); perr == nil {
-			return finishCheck(UpdateStatus{
-				State:           "ready",
-				CurrentDisplay:  currentBuild.Display,
-				LatestLabel:     pending.Label,
-				LatestUpdatedAt: pending.UpdatedAt,
-				Notes:           pending.Notes,
-				ReleaseURL:      pending.ReleaseURL,
-				DownloadURL:     pending.DownloadURL,
-				Downloaded:      pending.Size,
-				Total:           pending.Size,
-			}, true)
+			if shouldUpdateRelease(pending.TagName, currentBuild.Version) {
+				return finishCheck(UpdateStatus{
+					State:           "ready",
+					CurrentDisplay:  currentBuild.Display,
+					LatestLabel:     pending.Label,
+					LatestUpdatedAt: pending.UpdatedAt,
+					Notes:           pending.Notes,
+					ReleaseURL:      pending.ReleaseURL,
+					DownloadURL:     pending.DownloadURL,
+					Downloaded:      pending.Size,
+					Total:           pending.Size,
+				}, true)
+			}
+			clearPendingFiles()
 		}
 		return finishCheck(UpdateStatus{
 			State:          "error",

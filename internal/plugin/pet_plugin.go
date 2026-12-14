@@ -334,7 +334,7 @@ func CheckPetPluginUpdate(client *http.Client, releaseURL, currentVersion string
 	if cmp, ok := ComparePetPluginVersion(remoteVer, localVer); ok {
 		return cmp > 0, release, nil
 	}
-	return !strings.EqualFold(remoteVer, localVer), release, nil
+	return false, release, nil
 }
 
 func DownloadPetPlugin(client *http.Client, releaseURL, root string) (string, error) {
