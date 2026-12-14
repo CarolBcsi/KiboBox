@@ -356,3 +356,28 @@ func TestPetMatchesQueryByField(t *testing.T) {
 		t.Fatal("gene query should match gene name only")
 	}
 }
+
+func TestPetHomeIdleBadgeDistinguished(t *testing.T) {
+	for _, compact := range []bool{false, true} {
+		t.Setenv("LOCALAPPDATA", t.TempDir())
+		app := newNativeApp(buildInfo{}, false)
+		app.releaseConfig.CompactView = compact
+		app.petsState.box = "家园1队"
+		app.petsState.boxReady = true
+		app.pets = &nativePetExport{
+			Boxes: []nativePetBox{{Index: 6, Name: "家园1队", Limit: 30}},
+			Pets: []nativePet{
+				{GUID: "idle", Name: "空闲喵", BoxIndex: 6, BoxName: "家园1队", BoxSlot: 12, InHomeHub: true},
+				{GUID: "busy", Name: "上班喵", BoxIndex: 6, BoxName: "家园1队", BoxSlot: 13, InHomeHub: true, WorkBuildID: 30231},
+			},
+		}
+		tt := ui.NewTester(app.view, 1260, 900)
+		tt.Frame()
+		if _, ok := tt.Find("劳作·无业"); !ok {
+			t.Fatalf("compact=%v missing 劳作·无业 badge for idle home hub pet", compact)
+		}
+		if _, ok := tt.Find("劳作"); !ok {
+			t.Fatalf("compact=%v missing 劳作 badge for building-assigned pet", compact)
+		}
+	}
+}

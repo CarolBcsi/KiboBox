@@ -289,20 +289,7 @@ func (a *nativeApp) petCard(pet *nativePet, width, height float32, slot int, mat
 		cardStyle = append(cardStyle, s.Opacity(0.55))
 	}
 
-	assignLabel := ""
-	switch a.petAssignmentKind(*pet) {
-	case "ranch":
-		switch pet.RanchRole {
-		case "harvest":
-			assignLabel = "牧场采集"
-		case "product":
-			assignLabel = "牧场产出"
-		default:
-			assignLabel = "牧场"
-		}
-	case "home":
-		assignLabel = "劳作"
-	}
+	assignLabel := a.petAssignBadgeLabel(*pet)
 	houseLabel := ""
 	if slot > 0 {
 		houseLabel = fmt.Sprintf("%02d", slot)
@@ -463,20 +450,7 @@ func (a *nativeApp) petCompactCard(pet *nativePet, width, height float32, slot i
 		cardStyle = append(cardStyle, s.Opacity(0.55))
 	}
 
-	assignLabel := ""
-	switch a.petAssignmentKind(*pet) {
-	case "ranch":
-		switch pet.RanchRole {
-		case "harvest":
-			assignLabel = "牧场采集"
-		case "product":
-			assignLabel = "牧场产出"
-		default:
-			assignLabel = "牧场"
-		}
-	case "home":
-		assignLabel = "劳作"
-	}
+	assignLabel := a.petAssignBadgeLabel(*pet)
 	houseLabel := ""
 	if slot > 0 {
 		houseLabel = fmt.Sprintf("%02d", slot)
@@ -581,6 +555,26 @@ func (a *nativeApp) revealPetCard(guid string, card ui.Element) {
 	a.petsState.revealGUID = ""
 	card.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center, Animation: &ui.Smooth})
 	card.AutoFocus(ui.FocusOptions{PreventScroll: true})
+}
+
+func (a *nativeApp) petAssignBadgeLabel(pet nativePet) string {
+	switch a.petAssignmentKind(pet) {
+	case "ranch":
+		switch pet.RanchRole {
+		case "harvest":
+			return "牧场采集"
+		case "product":
+			return "牧场产出"
+		default:
+			return "牧场"
+		}
+	case "home":
+		if a.petIsHomeIdle(pet) {
+			return "劳作·无业"
+		}
+		return "劳作"
+	}
+	return ""
 }
 
 func (a *nativeApp) petBadge(text string, accent bool) {

@@ -184,14 +184,19 @@ func (a *nativeApp) petAssignmentKind(pet nativePet) string {
 	return "home"
 }
 
+// petIsHomeIdle 判断奇波是否驻扎在家园中枢、但尚未绑定任何具体建筑。
+func (a *nativeApp) petIsHomeIdle(pet nativePet) bool {
+	return a.petAssignmentKind(pet) == "home" && pet.InHomeHub &&
+		pet.WorkBuildID <= 0 && pet.WorkBuildGUID <= 0 && pet.WorkBlockID <= 0 && pet.ShowBuildGUID <= 0
+}
+
 func (a *nativeApp) petMatchesAssignment(pet nativePet) bool {
 	kind := a.petAssignmentKind(pet)
 	if a.petsState.assignments[kind] {
 		return true
 	}
 	// main 的「劳作·无业」是 kind=home 且在家园、没有任何建筑绑定的子集。
-	return a.petsState.assignments["home-idle"] && kind == "home" && pet.InHomeHub &&
-		pet.WorkBuildID <= 0 && pet.WorkBuildGUID <= 0 && pet.WorkBlockID <= 0 && pet.ShowBuildGUID <= 0
+	return a.petsState.assignments["home-idle"] && a.petIsHomeIdle(pet)
 }
 
 // petMatchesQuery 按当前选择的搜索维度（种族/名称/编号/词条）进行空格多词 AND 搜索。
