@@ -49,6 +49,7 @@ func (a *nativeApp) catalogGuideContent() {
 				if status := a.guideHomeStatus(); status != "" {
 					ui.Text(status).Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
 				}
+				a.guideOrderResetButton()
 			})
 			if a.catalogState.guideTab == 1 {
 				a.guideRanchContent(owned, columns, cardWidth)
@@ -172,14 +173,134 @@ func (a *nativeApp) guideGrid(cards []func(), columns int, cardWidth float32) {
 	})
 }
 
-func (a *nativeApp) guideCard(collector bool, body func()) {
+func (a *nativeApp) guideCard(collector bool, body func()) ui.Element {
+	return a.guideCardStyled("", collector, false, false, body)
+}
+
+func (a *nativeApp) guideCardStyled(key string, collector, highlighted, dragging bool, body func()) ui.Element {
 	border := a.pal.line
+	borderW := float32(1)
 	background := a.pal.paper
 	if collector {
 		border = mixColor(a.pal.accent, a.pal.line, 0.42)
 		background = mixColor(a.pal.accentSoft, a.pal.paper, 0.32)
 	}
-	ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(border), s.Radius(14), s.Background(background), s.Padding(14, 16), s.Gap(10)).Children(body)
+	if highlighted {
+		border = a.pal.accent
+		borderW = 1.5
+		background = mixColor(a.pal.accentSoft, background, 0.35)
+	} else if dragging {
+		background = mixColor(a.pal.surface, background, 0.5)
+	}
+	col := ui.Column()
+	if key != "" {
+		col.Key(key)
+	}
+	return col.Style(s.Width(s.Fill), s.BorderWidth(borderW), s.BorderColor(border), s.Radius(14), s.Background(background), s.Padding(14, 16), s.Gap(10)).Children(body)
+}
+
+type guideDragPayload[K comparable] struct {
+	key K
+}
+
+func guideBindSortableCard[K comparable](
+	card ui.Element,
+	key K,
+	onDragging func(K, bool),
+	onDragOver func(K, bool),
+	onDrop func(from, to K),
+) {
+	card.Drag(guideDragPayload[K]{key: key}).
+		OnDragging(func(active bool) {
+			if onDragging != nil {
+				onDragging(key, active)
+			}
+		}).
+		OnDragOver(func(v guideDragPayload[K], over bool) {
+			if v.key == key || onDragOver == nil {
+				return
+			}
+			onDragOver(key, over)
+		}).
+		OnDrop(func(v guideDragPayload[K], _ ui.Point) {
+			if v.key == key || onDrop == nil {
+				return
+			}
+			onDrop(v.key, key)
+		})
+}
+
+func guideOrderedItems[T any, K comparable](items []T, savedOrder []K, keyFn func(T) K) []T {
+	if len(savedOrder) == 0 || len(items) <= 1 {
+		return items
+	}
+	byKey := make(map[K]T, len(items))
+	for _, item := range items {
+		byKey[keyFn(item)] = item
+	}
+	used := make(map[K]bool, len(items))
+	out := make([]T, 0, len(items))
+	for _, k := range savedOrder {
+		if item, ok := byKey[k]; ok && !used[k] {
+			out = append(out, item)
+			used[k] = true
+		}
+	}
+	for _, item := range items {
+		k := keyFn(item)
+		if !used[k] {
+			out = append(out, item)
+			used[k] = true
+		}
+	}
+	return out
+}
+
+func guideSwapKey[K comparable](keys []K, from, to K) []K {
+	fromIdx, toIdx := -1, -1
+	for i, k := range keys {
+		if k == from {
+			fromIdx = i
+		}
+		if k == to {
+			toIdx = i
+		}
+	}
+	if fromIdx < 0 || toIdx < 0 || fromIdx == toIdx {
+		return nil
+	}
+	out := append([]K(nil), keys...)
+	out[fromIdx], out[toIdx] = out[toIdx], out[fromIdx]
+	return out
+}
+
+func (a *nativeApp) guideOrderResetButton() {
+	hasCustom := len(a.settings.GuideLaborOrder) > 0
+	if a.catalogState.guideTab == 1 {
+		hasCustom = len(a.settings.GuideRanchOrder) > 0
+	}
+	if !hasCustom {
+		return
+	}
+	btn := ui.ButtonBase().Style(
+		s.Padding(4, 10), s.Radius(999), s.BorderWidth(1), s.BorderColor(a.pal.line),
+		s.Background(a.pal.surface), s.Hover(s.BorderColor(a.pal.accent), s.Background(a.pal.accentSoft)),
+	).Children(func() {
+		ui.Text("恢复默认排序").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+	})
+	btn.OnClick(func() {
+		if a.catalogState.guideTab == 1 {
+			a.settings.GuideRanchOrder = nil
+			a.catalogState.guideDragRanch = ""
+			a.catalogState.guideDragOverRanch = ""
+		} else {
+			a.settings.GuideLaborOrder = nil
+			a.catalogState.guideDragLabor = 0
+			a.catalogState.guideDragOverLabor = 0
+		}
+		_ = (SettingsService{}).Save(a.settings)
+		a.invalidate()
+	})
 }
 
 func mixColor(over, under s.Color, weight float32) s.Color {
@@ -334,15 +455,25 @@ func (a *nativeApp) guideRanchContent(owned map[int]int, columns int, cardWidth 
 		a.guideKibos(ranch.Collector.Kibos, owned)
 		a.guideReason(ranch.Collector.Reason)
 	})
-	cards := make([]func(), 0, len(plan))
-	for _, allocation := range plan {
+	orderedPlan := guideOrderedItems(plan, a.settings.GuideRanchOrder, func(item guideRanchAllocation) string {
+		return item.Group.Name
+	})
+	currentOrder := make([]string, 0, len(orderedPlan))
+	for _, allocation := range orderedPlan {
+		currentOrder = append(currentOrder, allocation.Group.Name)
+	}
+	cards := make([]func(), 0, len(orderedPlan))
+	for _, allocation := range orderedPlan {
 		allocation := allocation
 		cards = append(cards, func() {
 			badge := fmt.Sprintf("%d 只", allocation.Count)
 			if allocation.Extra > 0 {
 				badge = fmt.Sprintf("%d 只（含弹性 +%d）", allocation.Count, allocation.Extra)
 			}
-			a.guideCard(false, func() {
+			key := allocation.Group.Name
+			over := a.catalogState.guideDragOverRanch == key
+			dragging := a.catalogState.guideDragRanch == key
+			card := a.guideCardStyled(fmt.Sprintf("guide-ranch-%s", key), false, over, dragging, func() {
 				a.guideCardHead(allocation.Group.Name, "", badge, false)
 				a.guideKibos(allocation.Group.Kibos, owned)
 				a.guideMetrics([][2]string{
@@ -351,6 +482,48 @@ func (a *nativeApp) guideRanchContent(owned map[int]int, columns int, cardWidth 
 				})
 				a.guideReason(allocation.Group.Reason)
 			})
+			guideBindSortableCard(card, key,
+				func(k string, active bool) {
+					if active {
+						if a.catalogState.guideDragRanch == k {
+							return
+						}
+						a.catalogState.guideDragRanch = k
+					} else {
+						if a.catalogState.guideDragRanch != k && a.catalogState.guideDragOverRanch == "" {
+							return
+						}
+						if a.catalogState.guideDragRanch == k {
+							a.catalogState.guideDragRanch = ""
+						}
+						a.catalogState.guideDragOverRanch = ""
+					}
+					a.invalidate()
+				},
+				func(k string, in bool) {
+					if in {
+						if a.catalogState.guideDragOverRanch == k {
+							return
+						}
+						a.catalogState.guideDragOverRanch = k
+					} else {
+						if a.catalogState.guideDragOverRanch != k {
+							return
+						}
+						a.catalogState.guideDragOverRanch = ""
+					}
+					a.invalidate()
+				},
+				func(from, to string) {
+					a.catalogState.guideDragRanch = ""
+					a.catalogState.guideDragOverRanch = ""
+					if next := guideSwapKey(currentOrder, from, to); len(next) > 0 {
+						a.settings.GuideRanchOrder = next
+						_ = (SettingsService{}).Save(a.settings)
+					}
+					a.invalidate()
+				},
+			)
 		})
 	}
 	a.guideGrid(cards, columns, cardWidth)

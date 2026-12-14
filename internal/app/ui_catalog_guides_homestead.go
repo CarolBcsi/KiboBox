@@ -26,18 +26,28 @@ func (a *nativeApp) guideHomesteadContent(owned map[int]int, columns int, cardWi
 	}
 	a.guideOverview(guide.Title, paragraphs, nil)
 
-	cards := make([]func(), 0, len(guide.Jobs))
-	for _, job := range guide.Jobs {
+	orderedJobs := guideOrderedItems(guide.Jobs, a.settings.GuideLaborOrder, func(job nativeHomesteadJob) int {
+		return job.LaborID
+	})
+	currentOrder := make([]int, 0, len(orderedJobs))
+	for _, job := range orderedJobs {
+		currentOrder = append(currentOrder, job.LaborID)
+	}
+	cards := make([]func(), 0, len(orderedJobs))
+	for _, job := range orderedJobs {
 		job := job
 		cards = append(cards, func() {
-			a.guideJobCard(job, owned, hasInventory)
+			a.guideJobCard(job, owned, hasInventory, currentOrder)
 		})
 	}
 	a.guideGrid(cards, columns, cardWidth)
 }
 
-func (a *nativeApp) guideJobCard(job nativeHomesteadJob, owned map[int]int, hasInventory bool) {
-	a.guideCard(false, func() {
+func (a *nativeApp) guideJobCard(job nativeHomesteadJob, owned map[int]int, hasInventory bool, currentOrder []int) {
+	key := job.LaborID
+	over := a.catalogState.guideDragOverLabor == key
+	dragging := a.catalogState.guideDragLabor == key
+	card := a.guideCardStyled(fmt.Sprintf("guide-labor-%d", key), false, over, dragging, func() {
 		rangeText := a.adjustedLaborRangeText(job.Range)
 		rangeTip := a.laborRangeTooltip(job.Range)
 		a.guideCardHeadWithTip(job.Job, job.DeploymentNote, "评分 "+rangeText, rangeTip, false)
@@ -49,6 +59,48 @@ func (a *nativeApp) guideJobCard(job nativeHomesteadJob, owned map[int]int, hasI
 		a.guideKibos(job.Kibos, owned)
 		a.guideReason(job.Reason)
 	})
+	guideBindSortableCard(card, key,
+		func(k int, active bool) {
+			if active {
+				if a.catalogState.guideDragLabor == k {
+					return
+				}
+				a.catalogState.guideDragLabor = k
+			} else {
+				if a.catalogState.guideDragLabor != k && a.catalogState.guideDragOverLabor == 0 {
+					return
+				}
+				if a.catalogState.guideDragLabor == k {
+					a.catalogState.guideDragLabor = 0
+				}
+				a.catalogState.guideDragOverLabor = 0
+			}
+			a.invalidate()
+		},
+		func(k int, in bool) {
+			if in {
+				if a.catalogState.guideDragOverLabor == k {
+					return
+				}
+				a.catalogState.guideDragOverLabor = k
+			} else {
+				if a.catalogState.guideDragOverLabor != k {
+					return
+				}
+				a.catalogState.guideDragOverLabor = 0
+			}
+			a.invalidate()
+		},
+		func(from, to int) {
+			a.catalogState.guideDragLabor = 0
+			a.catalogState.guideDragOverLabor = 0
+			if next := guideSwapKey(currentOrder, from, to); len(next) > 0 {
+				a.settings.GuideLaborOrder = next
+				_ = (SettingsService{}).Save(a.settings)
+			}
+			a.invalidate()
+		},
+	)
 }
 
 // guideJobReference 是旧版的「物种参考」details，默认收起。

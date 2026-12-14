@@ -185,9 +185,13 @@ type nativeCatalogState struct {
 	mapMeta         string
 
 	// 家园配置
-	guideTab    int
-	guideTarget map[int]int
-	guideOpen   map[string]bool
+	guideTab           int
+	guideTarget        map[int]int
+	guideOpen          map[string]bool
+	guideDragLabor     int
+	guideDragOverLabor int
+	guideDragRanch     string
+	guideDragOverRanch string
 }
 
 type nativePetsState struct {

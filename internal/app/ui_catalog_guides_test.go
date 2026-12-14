@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -341,5 +342,102 @@ func TestGuideAndCatalogLaborRangeScalesWithPlayerLevel(t *testing.T) {
 	detailTester.Frame()
 	if _, ok := detailTester.Find("图鉴 65–88"); !ok {
 		t.Fatal("pet detail missing adapted catalog range 图鉴 65–88")
+	}
+}
+
+func TestGuideCardsDragReorderAndReset(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	guides, err := loadNativeHomesteadGuides()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(guides.Homestead.Jobs) < 3 || len(guides.Ranch.Groups) < 3 {
+		t.Fatalf("unexpected guide count: jobs=%d groups=%d", len(guides.Homestead.Jobs), len(guides.Ranch.Groups))
+	}
+
+	app := newNativeApp(buildInfo{}, false)
+	app.page.Set(nativePageCatalog)
+	app.catalogState.subview = 2
+	app.guides = &nativeHomesteadGuides{
+		Homestead: nativeHomesteadGuide{
+			Title: guides.Homestead.Title,
+			Jobs:  append([]nativeHomesteadJob(nil), guides.Homestead.Jobs[:3]...),
+		},
+		Ranch: nativeRanchGuide{
+			Title:     guides.Ranch.Title,
+			Collector: guides.Ranch.Collector,
+			Groups:    append([]nativeRanchGroup(nil), guides.Ranch.Groups[:3]...),
+		},
+	}
+
+	tt := ui.NewTester(app.view, 1200, 900)
+	tt.Frame()
+
+	j0 := app.guides.Homestead.Jobs[0]
+	j1 := app.guides.Homestead.Jobs[1]
+	j2 := app.guides.Homestead.Jobs[2]
+
+	r0, ok0 := tt.Find(j0.Job)
+	r2, ok2 := tt.Find(j2.Job)
+	if !ok0 || !ok2 {
+		t.Fatalf("missing job titles: %v %v", ok0, ok2)
+	}
+	from := ui.Point{X: r2.X + r2.W/2, Y: r2.Y + r2.H/2}
+	to := ui.Point{X: r0.X + r0.W/2, Y: r0.Y + r0.H/2}
+	tt.Press(from, 0)
+	tt.MoveTo(ui.Point{X: from.X + 8, Y: from.Y + 8})
+	tt.MoveTo(to)
+	tt.Release(to)
+	tt.Frame()
+
+	wantLabor := []int{j2.LaborID, j1.LaborID, j0.LaborID}
+	if !slices.Equal(app.settings.GuideLaborOrder, wantLabor) {
+		t.Fatalf("GuideLaborOrder = %v, want %v", app.settings.GuideLaborOrder, wantLabor)
+	}
+	saved, err := (SettingsService{}).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(saved.GuideLaborOrder, wantLabor) {
+		t.Fatalf("persisted GuideLaborOrder = %v, want %v", saved.GuideLaborOrder, wantLabor)
+	}
+
+	r2After, _ := tt.Find(j2.Job)
+	r0After, _ := tt.Find(j0.Job)
+	if r2After.X >= r0After.X {
+		t.Fatalf("expected %q (x=%.1f) before %q (x=%.1f)", j2.Job, r2After.X, j0.Job, r0After.X)
+	}
+
+	if err := tt.Click("恢复默认排序"); err != nil {
+		t.Fatalf("click reset order failed: %v", err)
+	}
+	tt.Frame()
+	if len(app.settings.GuideLaborOrder) != 0 {
+		t.Fatalf("expected GuideLaborOrder cleared, got %v", app.settings.GuideLaborOrder)
+	}
+
+	// 切换到牧场 tab，验证牧场排班卡也支持拖动排序
+	app.catalogState.guideTab = 1
+	app.invalidate()
+	tt.Frame()
+	g0 := app.guides.Ranch.Groups[0].Name
+	g1 := app.guides.Ranch.Groups[1].Name
+	g2 := app.guides.Ranch.Groups[2].Name
+	gr0, okG0 := tt.Find(g0)
+	gr1, okG1 := tt.Find(g1)
+	if !okG0 || !okG1 {
+		t.Fatalf("missing ranch group titles: %v %v", okG0, okG1)
+	}
+	rFrom := ui.Point{X: gr1.X + gr1.W/2, Y: gr1.Y + gr1.H/2}
+	rTo := ui.Point{X: gr0.X + gr0.W/2, Y: gr0.Y + gr0.H/2}
+	tt.Press(rFrom, 0)
+	tt.MoveTo(ui.Point{X: rFrom.X + 8, Y: rFrom.Y + 8})
+	tt.MoveTo(rTo)
+	tt.Release(rTo)
+	tt.Frame()
+
+	wantRanch := []string{g1, g0, g2}
+	if !slices.Equal(app.settings.GuideRanchOrder, wantRanch) {
+		t.Fatalf("GuideRanchOrder = %v, want %v", app.settings.GuideRanchOrder, wantRanch)
 	}
 }

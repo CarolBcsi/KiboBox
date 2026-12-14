@@ -98,6 +98,10 @@ type UserSettings struct {
 
 	// DataSyncNoticeShown 记录是否已弹出过"数据与同步已转移至自有插件"的提示弹窗。
 	DataSyncNoticeShown bool `json:"dataSyncNoticeShown,omitempty"`
+
+	// 家园配置卡片自定义排序（按工种 LaborID / 牧场分组 Name 保存）。
+	GuideLaborOrder []int    `json:"guideLaborOrder,omitempty"`
+	GuideRanchOrder []string `json:"guideRanchOrder,omitempty"`
 }
 
 type SettingsService struct{}
