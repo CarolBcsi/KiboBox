@@ -25,7 +25,7 @@ func TestHomeDetailEscapeAndTabCollapse(t *testing.T) {
 		t.Fatalf("Escape did not close dish detail, selected = %q", app.homeState.selected)
 	}
 
-	// 重新选中料理，再切去「作物与种子」，详情应自动收起
+	// 重新选中料理，再切去「种子」，详情应自动收起
 	rows := app.filteredCookingFoods()
 	if len(rows) == 0 {
 		t.Fatal("expected at least one cooking food")
@@ -34,8 +34,8 @@ func TestHomeDetailEscapeAndTabCollapse(t *testing.T) {
 	app.invalidate()
 	tt.Frame()
 
-	if err := tt.Click("作物与种子"); err != nil {
-		t.Fatalf("click 作物与种子: %v", err)
+	if err := tt.Click("种子"); err != nil {
+		t.Fatalf("click 种子: %v", err)
 	}
 	tt.Frame()
 	if app.homeState.selected != "" {
@@ -149,7 +149,7 @@ func TestHomeRecipeMaterialAndShortageJump(t *testing.T) {
 		t.Fatalf("storage jump failed: page=%v selected=%q", app.page.Peek(), app.storage.selected)
 	}
 
-	// 3. 仓库里没有的可种植作物跳到烹饪「作物与种子」页并带入搜索词
+	// 3. 仓库里没有的可种植作物跳到烹饪「种子」页并带入搜索词
 	seeds := app.analyzeCook().Seeds
 	var cropName string
 	for _, seed := range seeds {
@@ -167,7 +167,7 @@ func TestHomeRecipeMaterialAndShortageJump(t *testing.T) {
 		t.Fatalf("expected jump for crop %q", cropName)
 	}
 	jump()
-	if app.homeState.tab != 1 || app.homeState.cropQuery != cropName {
+	if app.homeState.tab != 2 || app.homeState.cropQuery != cropName {
 		t.Fatalf("crop jump failed: tab=%d cropQuery=%q", app.homeState.tab, app.homeState.cropQuery)
 	}
 }

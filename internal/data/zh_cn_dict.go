@@ -271,6 +271,11 @@ func isJapaneseInventory(inv *nativeInventory) bool {
 			return true
 		}
 	}
+	for _, cp := range inv.Crops {
+		if containsJapaneseKana(cp.Name) {
+			return true
+		}
+	}
 	for _, det := range inv.ItemDetails {
 		if containsJapaneseKana(det.Name) || containsJapaneseKana(det.Desc) {
 			return true
@@ -317,8 +322,13 @@ func localizeInventoryToCN(inv *nativeInventory) {
 			inv.ItemDetails[id] = det
 		}
 	}
-	for i := range inv.Trees {
-		tr := &inv.Trees[i]
+	localizePlantedList(inv.Trees, dict)
+	localizePlantedList(inv.Crops, dict)
+}
+
+func localizePlantedList(list []nativeFruitTree, dict *zhCNDictData) {
+	for i := range list {
+		tr := &list[i]
 		if tr.Name == "源脈の果樹" || strings.Contains(tr.Name, "源脈") {
 			tr.Name = "源脉果树"
 		} else if cn := dict.Buildings[strconv.FormatInt(tr.BuildID, 10)]; cn != "" && containsJapaneseKana(tr.Name) {

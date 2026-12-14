@@ -50,10 +50,12 @@ func (a *nativeApp) homePage() {
 				a.homeState.tab = tab
 				switch tab {
 				case 1:
-					a.homeCrops()
+					a.homePlantedCrops()
 				case 2:
-					a.homeTrees()
+					a.homeSeeds()
 				case 3:
+					a.homeTrees()
+				case 4:
 					a.homePlan()
 				default:
 					a.homeIncome(detailMaxHeight)
@@ -79,7 +81,7 @@ func (a *nativeApp) homeHeader() {
 }
 
 func (a *nativeApp) homeTabs(tabSig *ui.Signal[int]) {
-	a.homeSegmentedPick(&a.homeState.tab, []string{"收益", "作物与种子", "果树", "推荐"}, func(index, old int) {
+	a.homeSegmentedPick(&a.homeState.tab, []string{"收益", "作物", "种子", "果树", "推荐"}, func(index, old int) {
 		if index > old {
 			a.innerDirection = -1
 		} else if index < old {

@@ -763,7 +763,7 @@ func TestPreview(t *testing.T) {
 		tt.Frame()
 	case "home-crops":
 		app.setPage(nativePageHome)
-		app.homeState.tab = 1
+		app.homeState.tab = 2
 		tt.Frame()
 	case "home-trees":
 		app.setPage(nativePageHome)
@@ -775,21 +775,21 @@ func TestPreview(t *testing.T) {
 		tt.Frame()
 	case "home-plan":
 		app.setPage(nativePageHome)
-		app.homeState.tab = 2
+		app.homeState.tab = 4
 		tt.Frame()
 	case "home-plan-stockless":
 		app.setPage(nativePageHome)
-		app.homeState.tab = 2
+		app.homeState.tab = 4
 		app.homeState.planUseStock = false
 		app.homeState.planShopSeeds = false
 		tt.Frame()
 	case "home-plan-aux":
 		app.setPage(nativePageHome)
-		app.homeState.tab = 2
+		app.homeState.tab = 4
 		app.homeState.planAllowAux = true
 		tt.Frame()
 	case "home-market":
-		app.homeState.tab = 2
+		app.homeState.tab = 4
 		app.setPage(nativePageHome)
 		tt.Frame()
 	case "home-production":

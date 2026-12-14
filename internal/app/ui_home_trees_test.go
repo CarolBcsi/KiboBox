@@ -45,7 +45,7 @@ func TestHomeTreesTabShowsPluginData(t *testing.T) {
 			Harvest:         []nativeFruitItem{{ID: 402001, Name: "红果", Count: 18}},
 		}},
 	}
-	app.homeState.tab = 2
+	app.homeState.tab = 3
 	tt := ui.NewTester(app.view, 1260, 900)
 	app.setPage(nativePageHome)
 	tt.Frame()
@@ -78,7 +78,7 @@ func TestHomeTreesTabPlaceholderWithoutData(t *testing.T) {
 	app := newNativeApp(buildInfo{Version: "0.5.2", Display: "0.5.2"}, false)
 	app.loadLocalData()
 	app.inventory = &nativeInventory{}
-	app.homeState.tab = 2
+	app.homeState.tab = 3
 	tt := ui.NewTester(app.view, 1260, 900)
 	app.setPage(nativePageHome)
 	tt.Frame()
@@ -86,6 +86,64 @@ func TestHomeTreesTabPlaceholderWithoutData(t *testing.T) {
 	for _, text := range []string{"未读到果树", "1 星", "--"} {
 		if !tt.HasExactText(text) {
 			t.Fatalf("missing %q", text)
+		}
+	}
+}
+
+func TestHomePlantedCropsTabRendersAndEmpty(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	app := newNativeApp(buildInfo{Version: "0.5.2", Display: "0.5.2"}, false)
+	app.loadLocalData()
+	now := time.Now()
+	finish1 := now.Add(15*time.Minute + 20*time.Second).Unix()
+	finish2 := now.Add(45*time.Minute + 20*time.Second).Unix()
+	app.inventory = &nativeInventory{
+		Items: []nativeInventoryItem{{ID: 1001, Name: "红茄", Count: 12}},
+		Crops: []nativeFruitTree{
+			{
+				GUID:            10,
+				BuildID:         20161,
+				SeedID:          17,
+				Name:            "红茄",
+				Star:            3,
+				State:           3,
+				StateFinishTime: finish1,
+				HarvestCount:    4,
+				Harvest:         []nativeFruitItem{{ID: 1001, Name: "红茄", Count: 4}},
+			},
+			{
+				GUID:            11,
+				BuildID:         20331,
+				SeedID:          17,
+				Name:            "红茄",
+				Star:            3,
+				State:           3,
+				StateFinishTime: finish2,
+				HarvestCount:    104,
+				Harvest: []nativeFruitItem{
+					{ID: 1001, Name: "红茄", Count: 6},
+					{ID: 1003, Name: "", Count: 98},
+				},
+			},
+		},
+	}
+	app.homeState.tab = 1
+	tt := ui.NewTester(app.view, 1260, 900)
+	app.setPage(nativePageHome)
+	tt.Frame()
+
+	for _, text := range []string{"已种植 2 块作物", "3 星", "2 块", "15 分钟 ~ 45 分钟", "红茄 ×10（12）", "共 10 个"} {
+		if !tt.HasExactText(text) {
+			t.Fatalf("missing %q", text)
+		}
+	}
+
+	app.inventory.Crops = nil
+	app.invalidate()
+	tt.Frame()
+	for _, text := range []string{"已种植 0 块作物", "未读到作物", "1 星", "--"} {
+		if !tt.HasExactText(text) {
+			t.Fatalf("missing empty %q", text)
 		}
 	}
 }

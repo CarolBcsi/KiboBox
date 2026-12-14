@@ -357,7 +357,7 @@ func (a *nativeApp) dishTableRow(last bool, tip string, onClick func(), body fun
 }
 
 // dishMaterialJump 为料理详情的配方材料与缺料来源查找可跳转的目标：
-// 优先跳加工产物，其次跳仓库库存，再其次跳烹饪「作物与种子」筛选对应作物，最后回退到其他料理。
+// 优先跳加工产物，其次跳仓库库存，再其次跳烹饪「种子」筛选对应作物，最后回退到其他料理。
 func (a *nativeApp) dishMaterialJump(name string) (string, func()) {
 	if name == "" {
 		return "", nil
@@ -376,7 +376,7 @@ func (a *nativeApp) dishMaterialJump(name string) (string, func()) {
 	}
 	if a.hasCropSeed(name) {
 		target := name
-		return "在作物与种子页查看 " + target, func() {
+		return "在种子页查看 " + target, func() {
 			a.openCropByName(target)
 		}
 	}
@@ -403,7 +403,7 @@ func (a *nativeApp) hasCropSeed(name string) bool {
 
 func (a *nativeApp) openCropByName(name string) {
 	a.innerDirection = -1
-	a.homeState.tab = 1
+	a.homeState.tab = 2
 	a.homeState.selected = ""
 	a.homeState.cropFilter = 0
 	a.homeState.cropQuery = name

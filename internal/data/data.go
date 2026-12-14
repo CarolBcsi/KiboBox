@@ -22,6 +22,8 @@ type nativeInventory struct {
 	ItemDetails        map[string]nativeItemDetail `json:"item_details"`
 	Farmlands          *nativeFarmlands            `json:"farmlands"`
 	Trees              []nativeFruitTree           `json:"trees"`
+	CropCount          int                         `json:"crop_count"`
+	Crops              []nativeFruitTree           `json:"crops"`
 	AccessoryCount     int                         `json:"accessory_count"`
 	Accessories        []nativeAccessory           `json:"accessories"`
 	Heroes             []OwnedHero                 `json:"heroes"`
