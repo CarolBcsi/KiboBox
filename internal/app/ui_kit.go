@@ -435,14 +435,13 @@ func (a *nativeApp) searchField(placeholder string, sig *ui.Signal[string], extr
 	iconColor := s.RGBA(a.pal.muted.R, a.pal.muted.G, a.pal.muted.B, 0.72)
 	ui.Row().Style(shellAttrs...).Children(func() {
 		ui.Icon(iconSearch).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(iconColor))
-		el := ui.TextInput(sig).Placeholder(placeholder).Style(
+		el := ui.TextInput(sig).Placeholder(placeholder)
+		el.Style(
 			s.Grow(1), s.MinWidth(0), s.Height(s.Fill),
 			s.Padding(0), s.BorderWidth(0), s.Background(s.Transparent),
 			s.FontSize(12.5), s.TextColor(a.pal.ink),
 		)
-		if a.searchRefocus == placeholder {
-			el.AutoFocus()
-		}
+		a.bindSearchInput(placeholder, el)
 		if sig.Peek() != "" {
 			clearBtn := closeButton().Label("清空搜索").Style(
 				s.Width(20), s.Height(20), s.Radius(10), s.NoShrink(true),

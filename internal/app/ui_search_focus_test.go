@@ -79,3 +79,42 @@ func TestSearchKeepsFocus(t *testing.T) {
 		t.Error("settings search lost focus after typing")
 	}
 }
+
+// 搜索框在文本中间删除或插入字符时，整树重建后必须保留光标位置，不能跳回末尾。
+func TestSearchKeepsCaretWhenEditingMiddle(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	app := newNativeApp(buildInfo{Version: "0.4.0", Display: "0.4.0"}, false)
+	app.loadLocalData()
+	tt := ui.NewTester(app.view, 1260, 900)
+
+	app.setPage(nativePageCatalog)
+	tt.Frame()
+	ph := "搜索名称、编号、工种"
+	if err := tt.Focus(ph); err != nil {
+		t.Fatalf("catalog focus: %v", err)
+	}
+	tt.Type("*水岩卫")
+	tt.Frame()
+
+	// 把光标从末尾左移两格到「*水|岩卫」，连续 Backspace 两次应当删掉「水」和「*」，留下「岩卫」。
+	tt.Key(0, ui.KeyLeft)
+	tt.Key(0, ui.KeyLeft)
+	tt.Frame()
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if got := app.catalogState.query; got != "*岩卫" {
+		t.Fatalf("after 1st backspace query=%q, want *岩卫", got)
+	}
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if got := app.catalogState.query; got != "岩卫" {
+		t.Fatalf("after 2nd backspace query=%q, want 岩卫 (caret jumped to end?)", got)
+	}
+
+	// 再在当前光标位置（开头「|岩卫」）输入「小」，应当插在最前面变成「小岩卫」。
+	tt.Type("小")
+	tt.Frame()
+	if got := app.catalogState.query; got != "小岩卫" {
+		t.Fatalf("after middle insert query=%q, want 小岩卫", got)
+	}
+}

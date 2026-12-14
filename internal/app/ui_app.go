@@ -406,8 +406,12 @@ type nativeApp struct {
 	petsHouseDirNow     int
 	scrolls             map[string]*ui.ScrollState
 	selectOpen          map[string]bool
-	rev                 *ui.Signal[int]
-	searchRefocus       string
+	rev            *ui.Signal[int]
+	searchRefocus  string
+	searchInputs   map[string]*ui.TextInputElement
+	searchSelKey   string
+	searchSelStart int
+	searchSelEnd   int
 	settingsOpen        *ui.Signal[bool]
 	settingsTab         string
 	settingsOpenSeq     int
@@ -838,17 +842,40 @@ func (a *nativeApp) scrollState(key string) *ui.ScrollState {
 	return st
 }
 
+func (a *nativeApp) bindSearchInput(key string, el *ui.TextInputElement) {
+	if el == nil || key == "" {
+		return
+	}
+	if a.searchInputs == nil {
+		a.searchInputs = map[string]*ui.TextInputElement{}
+	}
+	a.searchInputs[key] = el
+	if a.searchRefocus == key {
+		el.AutoFocus()
+		if a.searchSelKey == key {
+			el.SetTextSelection(a.searchSelStart, a.searchSelEnd)
+			a.searchSelKey = ""
+		}
+	}
+}
+
 // invalidate 让当前页整页重建：1.0 的视图只运行一次，筛选、排序这类
 // 直接读结构体字段的旧代码要靠这次重建才能把结果画出来。
 func (a *nativeApp) invalidate() {
 	a.searchRefocus = ""
+	a.searchSelKey = ""
 	a.rev.Update(func(v int) int { return v + 1 })
 }
 
-// invalidateSearch 只在搜索内容变化时重绘，并允许同一个搜索框在重建后拿回焦点。
+// invalidateSearch 只在搜索内容变化时重绘，并允许同一个搜索框在重建后拿回焦点与光标位置。
 // 其他 invalidate 会清掉这个标记，所以点 chip、切页时焦点不会被搜索框抢回去。
 func (a *nativeApp) invalidateSearch(key string) {
 	a.searchRefocus = key
+	a.searchSelKey = ""
+	if el := a.searchInputs[key]; el != nil {
+		a.searchSelStart, a.searchSelEnd = el.TextSelection()
+		a.searchSelKey = key
+	}
 	a.rev.Update(func(v int) int { return v + 1 })
 }
 
@@ -953,7 +980,9 @@ func (a *nativeApp) resetAppShortcuts() {
 
 func (a *nativeApp) focusActiveSearch() {
 	if key := a.activeSearchPlaceholder(); key != "" {
-		a.invalidateSearch(key)
+		a.searchRefocus = key
+		a.searchSelKey = ""
+		a.rev.Update(func(v int) int { return v + 1 })
 	}
 }
 
@@ -983,6 +1012,8 @@ func (a *nativeApp) setPage(page nativePage) {
 		}
 		a.innerDirection = 0
 		a.searchRefocus = ""
+		a.searchSelKey = ""
+		a.searchInputs = nil
 		a.selectOpen = map[string]bool{}
 		a.page.Set(page)
 		if name := nativePageKey(page); name != "" && a.settings.LastPage != name {

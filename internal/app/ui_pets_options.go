@@ -144,9 +144,7 @@ func (a *nativeApp) optNumber(label string, text *string) {
 	input := ui.TextInput(sig)
 	input.Label(label).Style(s.Width(74), s.Height(30), s.Padding(3, 6), s.Radius(8), s.BorderWidth(1),
 		s.BorderColor(a.pal.line), s.Background(a.pal.paper), s.FontSize(13))
-	if a.searchRefocus == label {
-		input.AutoFocus()
-	}
+	a.bindSearchInput(label, input)
 	ui.Effect(func() {
 		if v := sig.Get(); v != *text {
 			*text = v
