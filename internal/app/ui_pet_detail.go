@@ -573,7 +573,8 @@ func (a *nativeApp) petLaborSection(pet *nativePet, item *nativeCatalogItem) {
 					if item != nil {
 						for _, entry := range item.Labor {
 							if entry.Name == name {
-								parts = append(parts, fmt.Sprintf("图鉴 %s–%s", trimNumber(entry.Min), trimNumber(entry.Max)))
+								minVal, maxVal := a.adjustedLaborRange(entry.Min, entry.Max)
+								parts = append(parts, fmt.Sprintf("图鉴 %s–%s", trimNumber(minVal), trimNumber(maxVal)))
 								break
 							}
 						}

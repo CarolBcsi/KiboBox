@@ -13,6 +13,7 @@ type nativePetExport struct {
 	PetCatalog      []nativePetCatalog   `json:"pet_catalog"`
 	SpeciesCounts   []nativeSpeciesCount `json:"species_counts"`
 
+	PlayerLV           int                       `json:"player_lv"`
 	HomeLV             int                       `json:"home_lv"`
 	HomeStationedCount *int                      `json:"home_stationed_count"`
 	HomeStationedLimit int                       `json:"home_stationed_limit"`

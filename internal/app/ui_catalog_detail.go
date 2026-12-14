@@ -193,7 +193,8 @@ func (a *nativeApp) catalogDetailFields(item *nativeCatalogItem) {
 	if len(item.Labor) > 0 {
 		parts := make([]string, 0, len(item.Labor))
 		for _, labor := range item.Labor {
-			parts = append(parts, fmt.Sprintf("%s %s–%s", labor.Name, trimNumber(labor.Min), trimNumber(labor.Max)))
+			minVal, maxVal := a.adjustedLaborRange(labor.Min, labor.Max)
+			parts = append(parts, fmt.Sprintf("%s %s–%s", labor.Name, trimNumber(minVal), trimNumber(maxVal)))
 		}
 		fields = append(fields, [2]string{"工种评分", strings.Join(parts, " · ")})
 	}

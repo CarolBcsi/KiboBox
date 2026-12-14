@@ -259,3 +259,70 @@ func TestGuideOutputUsesMatchingTalentAndWorkRules(t *testing.T) {
 		t.Fatalf("孵化桩无天赋时的效率 = %+v", withoutTalent)
 	}
 }
+
+func TestGuideAndCatalogLaborRangeScalesWithPlayerLevel(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	app := newNativeApp(buildInfo{}, false)
+	app.page.Set(nativePageCatalog)
+	app.catalogState.subview = 2
+	guides, err := loadNativeHomesteadGuides()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.guides = guides
+	app.pets = &nativePetExport{
+		PlayerLV:   60,
+		HomeLV:     77,
+		LaborNames: map[string]string{"4": "元素", "6": "浇水"},
+		Boxes:      []nativePetBox{{Index: 1, Name: "主力", Limit: 30}},
+		Pets: []nativePet{
+			{GUID: "1", PetID: 500097, Name: "水岩灵", BoxIndex: 1, BoxSlot: 1, Labor: []nativePetLabor{{LaborID: 4, LaborGrade: 87}, {LaborID: 6, LaborGrade: 77}}},
+		},
+	}
+	app.catalog = &nativeCatalog{
+		Items: []nativeCatalogItem{{
+			ID:     "500097",
+			Name:   "水岩灵",
+			Number: "97",
+			Labor:  []nativeCatalogLabor{{ID: "4", Name: "元素", Min: 50, Max: 70}, {ID: "6", Name: "浇水", Min: 50, Max: 70}},
+		}},
+	}
+
+	tt := ui.NewTester(app.view, 1260, 1600)
+	tt.Frame()
+	for _, want := range []string{"星识 Lv.60 · 家园 Lv.77", "评分 65–93 / 65–88", "评分 65–93", "评分 65–88 / 25–88", "评分 65–88"} {
+		if _, ok := tt.Find(want); !ok {
+			t.Fatalf("missing adapted labor range %q", want)
+		}
+	}
+
+	// 图鉴排序分和详情页也应同步按星识等级适配
+	app.catalogState.sortKey = "工种评分上限"
+	if score, ok := app.catalogScore(&app.catalog.Items[0]); !ok || score != 88 {
+		t.Fatalf("catalogScore max = %v (ok=%v), want 88", score, ok)
+	}
+	app.catalogState.sortKey = "工种评分下限"
+	if score, ok := app.catalogScore(&app.catalog.Items[0]); !ok || score != 65 {
+		t.Fatalf("catalogScore min = %v (ok=%v), want 65", score, ok)
+	}
+	app.showCatalogDetails("500097")
+	tt.Frame()
+	tt.Advance(450 * time.Millisecond)
+	tt.Frame()
+	if _, ok := tt.Find("元素 65–88 · 浇水 65–88"); !ok {
+		t.Fatal("catalog detail missing adapted labor range 元素 65–88 · 浇水 65–88")
+	}
+	app.catalogState.detailOpen.Set(false)
+	tt.Frame()
+	tt.Advance(450 * time.Millisecond)
+	tt.Frame()
+
+	// 我的奇波详情里的「图鉴 X–Y」也应同步适配
+	detailTester := ui.NewTester(func() {
+		app.petLaborSection(&app.pets.Pets[0], &app.catalog.Items[0])
+	}, 400, 300)
+	detailTester.Frame()
+	if _, ok := detailTester.Find("图鉴 65–88"); !ok {
+		t.Fatal("pet detail missing adapted catalog range 图鉴 65–88")
+	}
+}

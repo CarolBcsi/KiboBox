@@ -76,10 +76,13 @@ func (a *nativeApp) guideRanchLabel() string {
 }
 
 func (a *nativeApp) guideHomeStatus() string {
-	if a.pets == nil {
-		return ""
-	}
 	parts := []string{}
+	if lv := a.currentPlayerLevel(); lv > 0 {
+		parts = append(parts, fmt.Sprintf("星识 Lv.%d", lv))
+	}
+	if a.pets == nil {
+		return strings.Join(parts, " · ")
+	}
 	if a.pets.HomeLV > 0 {
 		parts = append(parts, fmt.Sprintf("家园 Lv.%d", a.pets.HomeLV))
 	}
@@ -193,6 +196,10 @@ func mixColor(over, under s.Color, weight float32) s.Color {
 }
 
 func (a *nativeApp) guideCardHead(title, note, badge string, accentBadge bool) {
+	a.guideCardHeadWithTip(title, note, badge, "", accentBadge)
+}
+
+func (a *nativeApp) guideCardHeadWithTip(title, note, badge, badgeTip string, accentBadge bool) {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
 		ui.Row().Style(s.Align(s.End), s.Gap(8), s.Overflow(s.Clip)).Children(func() {
 			ui.Text(title).Style(s.FontSize(15), s.FontWeight(s.Bold), s.NoWrap(true))
@@ -201,19 +208,26 @@ func (a *nativeApp) guideCardHead(title, note, badge string, accentBadge bool) {
 			}
 		})
 		if badge != "" {
-			a.guideBadge(badge, accentBadge)
+			a.guideBadgeWithTip(badge, badgeTip, accentBadge)
 		}
 	})
 }
 
 func (a *nativeApp) guideBadge(text string, accent bool) {
+	a.guideBadgeWithTip(text, "", accent)
+}
+
+func (a *nativeApp) guideBadgeWithTip(text, tip string, accent bool) {
 	background := a.pal.surface
 	color := a.pal.muted
 	if accent {
 		background = a.pal.accentSoft
 		color = a.pal.accent
 	}
-	ui.Text(text).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(color), s.NoWrap(true), s.Padding(2, 8), s.Radius(999), s.Background(background))
+	el := ui.Text(text).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(color), s.NoWrap(true), s.Padding(2, 8), s.Radius(999), s.Background(background))
+	if tip != "" {
+		el.Tooltip(tip)
+	}
 }
 
 func (a *nativeApp) guideKibos(ids []string, owned map[int]int) {

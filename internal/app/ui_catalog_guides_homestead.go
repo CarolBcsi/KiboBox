@@ -38,7 +38,9 @@ func (a *nativeApp) guideHomesteadContent(owned map[int]int, columns int, cardWi
 
 func (a *nativeApp) guideJobCard(job nativeHomesteadJob, owned map[int]int, hasInventory bool) {
 	a.guideCard(false, func() {
-		a.guideCardHead(job.Job, job.DeploymentNote, "评分 "+job.Range, false)
+		rangeText := a.adjustedLaborRangeText(job.Range)
+		rangeTip := a.laborRangeTooltip(job.Range)
+		a.guideCardHeadWithTip(job.Job, job.DeploymentNote, "评分 "+rangeText, rangeTip, false)
 		if hasInventory {
 			a.guideCandidates(job)
 			a.guideJobReference(job, owned)

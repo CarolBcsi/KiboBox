@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -373,9 +374,10 @@ func (a *nativeApp) catalogScore(item *nativeCatalogItem) (float64, bool) {
 			if !inScope(labor.Name) {
 				continue
 			}
-			value := labor.Min
+			minVal, maxVal := a.adjustedLaborRange(labor.Min, labor.Max)
+			value := minVal
 			if spec.Key == "max" {
-				value = labor.Max
+				value = maxVal
 			}
 			if !has || value > best {
 				best, has = value, true
@@ -457,6 +459,68 @@ func (a *nativeApp) catalogVisibleItems() []nativeCatalogItem {
 		return numberLess()
 	})
 	return out
+}
+
+var laborRangePairPattern = regexp.MustCompile(`(\d+)\s*[–\-~]\s*(\d+)`)
+
+func (a *nativeApp) currentPlayerLevel() int {
+	if a.pets != nil && a.pets.PlayerLV > 0 {
+		return a.pets.PlayerLV
+	}
+	if a.inventory != nil && a.inventory.PlayerLV > 0 {
+		return a.inventory.PlayerLV
+	}
+	return 0
+}
+
+// laborScoreWorldBonus 返回星识等级解锁的世界难度对应的工种评分区间加成（game.json WORLD_LEVEL_LABOR_LIMIT_INCREASE）。
+func laborScoreWorldBonus(playerLV int) (minBonus, maxBonus int) {
+	switch {
+	case playerLV >= 60:
+		return 15, 18
+	case playerLV >= 50:
+		return 6, 8
+	case playerLV >= 25:
+		return 2, 3
+	default:
+		return 0, 0
+	}
+}
+
+func (a *nativeApp) adjustedLaborRange(minScore, maxScore float64) (float64, float64) {
+	minBonus, maxBonus := laborScoreWorldBonus(a.currentPlayerLevel())
+	if minBonus == 0 && maxBonus == 0 {
+		return minScore, maxScore
+	}
+	return min(100, minScore+float64(minBonus)), min(100, maxScore+float64(maxBonus))
+}
+
+func (a *nativeApp) adjustedLaborRangeText(raw string) string {
+	minBonus, maxBonus := laborScoreWorldBonus(a.currentPlayerLevel())
+	if minBonus == 0 && maxBonus == 0 {
+		return raw
+	}
+	return laborRangePairPattern.ReplaceAllStringFunc(raw, func(token string) string {
+		parts := laborRangePairPattern.FindStringSubmatch(token)
+		if len(parts) != 3 {
+			return token
+		}
+		lo, errLo := strconv.Atoi(parts[1])
+		hi, errHi := strconv.Atoi(parts[2])
+		if errLo != nil || errHi != nil {
+			return token
+		}
+		return fmt.Sprintf("%d–%d", min(100, lo+minBonus), min(100, hi+maxBonus))
+	})
+}
+
+func (a *nativeApp) laborRangeTooltip(baseRange string) string {
+	lv := a.currentPlayerLevel()
+	minB, maxB := laborScoreWorldBonus(lv)
+	if minB == 0 && maxB == 0 {
+		return ""
+	}
+	return fmt.Sprintf("基础 %s · 已按星识 Lv.%d 适配世界加成（下限 +%d / 上限 +%d）", baseRange, lv, minB, maxB)
 }
 
 // ---- 页面 ----
