@@ -85,7 +85,7 @@ func localBuildTime(exePath string) time.Time {
 	return time.Time{}
 }
 
-var rollingReleaseTitle = regexp.MustCompile(`^小玉工具箱 (\d+\.\d+\.\d+) · \d{8}$`)
+var rollingReleaseTitle = regexp.MustCompile(`^小玉工具箱 (\d+\.\d+\.\d+(?:\.\d+)?) · \d{8}$`)
 
 func releaseVersion(rel githubRelease) string {
 	if rel.TagName == "rolling" {

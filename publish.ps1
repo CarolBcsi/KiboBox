@@ -45,12 +45,12 @@ try {
     $published = @($releases | Where-Object { !$_.isDraft -and !$_.isPrerelease })
 
     $version = (Get-Content -LiteralPath 'mygo.json' -Raw -Encoding UTF8 | ConvertFrom-Json).version
-    if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'mygo.json 需要有效的发布版本号。' }
+    if ($version -notmatch '^\d+\.\d+\.\d+(?:\.\d+)?$') { throw 'mygo.json 需要有效的发布版本号。' }
 
     $latestPublished = $published | Sort-Object {
         if ($_.publishedAt) { [datetimeoffset]$_.publishedAt } else { [datetimeoffset]$_.createdAt }
     } -Descending | Select-Object -First 1
-    if ($latestPublished -and $latestPublished.name -match '^小玉工具箱 (\d+\.\d+\.\d+)(?: · \d{8}(?:b\d+)?)?$' -and
+    if ($latestPublished -and $latestPublished.name -match '^小玉工具箱 (\d+\.\d+\.\d+(?:\.\d+)?)(?: · \d{8}(?:b\d+)?)?$' -and
         [version]$version -lt [version]$Matches[1]) {
         throw "本地版本 $version 低于当前已发布版本 $($Matches[1])。"
     }

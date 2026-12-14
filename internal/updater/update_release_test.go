@@ -29,3 +29,26 @@ func TestRollingReleaseAPIFallback(t *testing.T) {
 		t.Fatalf("旧发布的版本或说明解析错误: %q", version)
 	}
 }
+
+func TestCompareFourPartPatchVersion(t *testing.T) {
+	if compareSemver("0.5.4.1", "0.5.4") <= 0 {
+		t.Fatal("0.5.4.1 应高于 0.5.4")
+	}
+	if compareSemver("0.5.4.2", "0.5.4.1") <= 0 {
+		t.Fatal("0.5.4.2 应高于 0.5.4.1")
+	}
+	if compareSemver("0.5.5", "0.5.4.2") <= 0 {
+		t.Fatal("0.5.5 应高于 0.5.4.2")
+	}
+	if compareSemver("0.5.4.1", "0.5.4.1") != 0 {
+		t.Fatal("相同四段版本号应相等")
+	}
+
+	patchRel := githubRelease{
+		TagName: "rolling",
+		Name:    "小玉工具箱 0.5.4.1 · 20261215",
+	}
+	if got := releaseVersion(patchRel); got != "0.5.4.1" {
+		t.Fatalf("四段滚动发布版本解析 = %q, want 0.5.4.1", got)
+	}
+}
