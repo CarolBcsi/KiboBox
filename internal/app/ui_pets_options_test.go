@@ -1,7 +1,9 @@
 package app
 
 import (
+	"math"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -143,5 +145,79 @@ func TestPetOptionsDetailPageCommitsConfig(t *testing.T) {
 	tt.Frame()
 	if loadReleaseConfig().DetailSections[key] == before {
 		t.Fatalf("detail section %q did not toggle", key)
+	}
+}
+
+// 在个体筛选多选下拉框中勾选或清空选项时，只就地刷新列表和触发器，不能重建弹窗重播弹出动画。
+func TestPetFilterMultiSelectDoesNotReplayDialogEnter(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	app := newNativeApp(buildInfo{Version: "0.4.0", Display: "0.4.0"}, false)
+	app.settings.DataSyncNoticeShown = true
+	app.pets = &nativePetExport{
+		LaborNames: map[string]string{"3": "伐木", "5": "耕作"},
+		Boxes:      []nativePetBox{{Index: 1, Name: "主力", Limit: 30}},
+		Pets: []nativePet{
+			{GUID: "1", PetID: 500517, Name: "林蓬蓬", BoxIndex: 1, BoxSlot: 1, Labor: []nativePetLabor{{LaborID: 5, LaborGrade: 75}}},
+			{GUID: "2", PetID: 500137, Name: "磐甲兽", BoxIndex: 1, BoxSlot: 2, Labor: []nativePetLabor{{LaborID: 3, LaborGrade: 54}}},
+		},
+	}
+	tt := ui.NewTester(app.view, 1260, 900)
+	tt.Frame()
+
+	app.openPetFilterModal()
+	tt.Frame()
+	tt.Advance(450 * time.Millisecond)
+	tt.Frame()
+
+	titleBefore, ok := tt.Find("个体筛选")
+	if !ok {
+		t.Fatal("filter modal did not open")
+	}
+
+	if err := tt.Click("全部工种"); err != nil {
+		t.Fatalf("open labor menu: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(450 * time.Millisecond)
+	tt.Frame()
+
+	popBefore, ok := tt.Find("pet-filter-popover")
+	if !ok {
+		t.Fatal("pet-filter-popover did not open")
+	}
+
+	if err := tt.Click("耕作"); err != nil {
+		t.Fatalf("pick 耕作: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	tt.Frame()
+
+	if !app.petsState.filterDraft.Values["工种"]["耕作"] {
+		t.Fatal("耕作 was not selected in filterDraft")
+	}
+	popAfter, ok := tt.Find("pet-filter-popover")
+	if !ok {
+		t.Fatal("pet-filter-popover closed unexpectedly after multi-select pick")
+	}
+	if math.Abs(float64(popAfter.W-popBefore.W)) > 1 || math.Abs(float64(popAfter.X-popBefore.X)) > 1 {
+		t.Fatalf("pet-filter-popover replayed grow animation: before=%+v after=%+v", popBefore, popAfter)
+	}
+	titleAfter, ok := tt.Find("个体筛选")
+	if !ok || math.Abs(float64(titleAfter.X-titleBefore.X)) > 1 || math.Abs(float64(titleAfter.Y-titleBefore.Y)) > 1 {
+		t.Fatalf("filter modal shifted/replayed enter animation: before=%+v after=%+v", titleBefore, titleAfter)
+	}
+
+	if err := tt.Click("清空选择"); err != nil {
+		t.Fatalf("click 清空选择: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	tt.Frame()
+	if len(app.petsState.filterDraft.Values["工种"]) != 0 {
+		t.Fatalf("清空选择 did not clear labor draft: %+v", app.petsState.filterDraft.Values["工种"])
+	}
+	if _, ok := tt.Find("全部工种"); !ok {
+		t.Fatal("trigger summary did not revert to 全部工种 after 清空选择")
 	}
 }

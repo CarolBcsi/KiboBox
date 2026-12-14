@@ -234,12 +234,13 @@ func (a *nativeApp) petFilterField(label string, width float32, body func()) {
 // petFilterSingleSelect 是单选菜单：trigger 显示当前值，弹层里是 radio 行。
 func (a *nativeApp) petFilterSingleSelect(key, current string, options []string, width float32, apply func(string)) {
 	height := float32(len(options)*33 + 2)
-	a.petFilterMenu(key, width, height, current, false, func() {
+	a.petFilterMenu(key, width, func() float32 { return height }, func() (string, bool) { return current, false }, func(refresh, closeMenu func()) {
 		for _, option := range options {
 			value := option
 			a.petFilterOptionRow(width-10, value, value == current, true, func() {
 				apply(value)
-				a.petsState.filterDraft.Open = ""
+				closeMenu()
+				refresh()
 				a.invalidate()
 			})
 		}
@@ -456,48 +457,84 @@ func (a *nativeApp) petChevron(open bool) {
 	ui.Icon(iconChevronsUpDown).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.TextColor(color))
 }
 
-// petFilterMenu 画 trigger 和它的弹层外壳；rows 在打开时才构建。
-func (a *nativeApp) petFilterMenu(key string, width, height float32, summary string, mutedSummary bool, rows func()) {
+// petFilterMenu 画 trigger 和它的弹层外壳；只靠局部信号刷新触发器与列表，避免勾选选项时整窗重建并重播弹窗动画。
+func (a *nativeApp) petFilterMenu(key string, width float32, heightFn func() float32, summaryFn func() (string, bool), rows func(refresh, closeMenu func())) {
 	open := a.petsState.filterDraft.Open == key
 	poppedSig := ui.NewSignal(open)
-	active := !mutedSummary
-	bg, border := a.pal.paper, a.pal.line
-	attrs := []s.Attr{s.Width(width), s.Height(38), s.Padding(0, 14), s.Radius(8), s.BorderWidth(1), s.Align(s.Center), s.Justify(s.SpaceBetween)}
-	if active {
-		bg, border = a.pal.accentSoft, a.pal.accent
-	} else {
-		attrs = append(attrs, s.Hover(s.Background(a.pal.hover)))
+	menuRev := ui.NewSignal(0)
+	refresh := func() {
+		menuRev.Set(menuRev.Peek() + 1)
 	}
-	attrs = append(attrs, s.Background(bg), s.BorderColor(border))
-	trigger := motionButton().Style(attrs...).Children(func() {
-		textAttrs := []s.Attr{s.FontSize(13), s.Ellipsis(summary)}
-		if active {
-			textAttrs = append(textAttrs, s.TextColor(a.pal.accent), s.FontWeight(s.Bold))
-		} else {
-			textAttrs = append(textAttrs, s.TextColor(a.pal.muted))
+	animKey := "filter:" + key
+	closeMenu := func() {
+		if a.petsState.filterDraft.Open == key {
+			a.petsState.filterDraft.Open = ""
 		}
-		ui.Text(summary).Style(textAttrs...)
-		a.petChevron(open)
-	})
-	viewHeight := height
-	if viewHeight > 240 {
-		viewHeight = 240
+		if a.petsPopoverAnimate == animKey {
+			a.petsPopoverAnimate = ""
+		}
+		poppedSig.Set(false)
 	}
-	popLayout := a.popoverLayout("filter:" + key)
+
+	trigger := motionButton().Style(s.Width(width), s.Height(38), s.Padding(0), s.Radius(8), s.Background(s.Transparent), s.BorderWidth(0)).Children(func() {
+		ui.Dynamic(func() {
+			_ = menuRev.Get()
+			isOpen := poppedSig.Get()
+			summary, mutedSummary := summaryFn()
+			active := !mutedSummary
+			bg, border := a.pal.paper, a.pal.line
+			attrs := []s.Attr{s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 14), s.Radius(8), s.BorderWidth(1), s.Align(s.Center), s.Justify(s.SpaceBetween)}
+			if active {
+				bg, border = a.pal.accentSoft, a.pal.accent
+			} else {
+				attrs = append(attrs, s.Hover(s.Background(a.pal.hover)))
+			}
+			attrs = append(attrs, s.Background(bg), s.BorderColor(border))
+			ui.Row().Style(attrs...).Children(func() {
+				textAttrs := []s.Attr{s.FontSize(13), s.Ellipsis(summary)}
+				if active {
+					textAttrs = append(textAttrs, s.TextColor(a.pal.accent), s.FontWeight(s.Bold))
+				} else {
+					textAttrs = append(textAttrs, s.TextColor(a.pal.muted))
+				}
+				ui.Text(summary).Style(textAttrs...)
+				a.petChevron(isOpen)
+			})
+		})
+	})
+
+	initViewHeight := min32(heightFn(), 240)
+	popLayout := a.popoverLayout(animKey)
 	trigger.OnClick(func() {
 		next := !poppedSig.Get()
 		if next {
+			vh := min32(heightFn(), 240)
 			a.petsState.filterDraft.Open = key
-			a.prepareAnchoredPopover(popLayout, trigger, width, viewHeight+10)
+			a.petsPopoverAnimate = animKey
+			a.prepareAnchoredPopover(popLayout, trigger, width, vh+10)
 		} else {
 			a.petsState.filterDraft.Open = ""
+			a.petsPopoverAnimate = ""
 		}
 		poppedSig.Set(next)
 	})
-	a.anchoredPopoverDialog(trigger, poppedSig, popLayout, "pet-filter-popover", width, viewHeight+10, nil, func() {
+	a.anchoredPopoverDialog(trigger, poppedSig, popLayout, "pet-filter-popover", width, initViewHeight+10, func() bool {
+		if a.petsPopoverAnimate == animKey {
+			a.petsPopoverAnimate = ""
+			return true
+		}
+		return false
+	}, func() {
 		a.glassPopoverCard(width, 1, func() {
-			ui.ScrollView().Style(s.Width(width-10), s.Height(viewHeight), s.MinHeight(0)).Children(func() {
-				ui.Column().Style(s.Width(width-10), s.Height(height), s.Gap(1)).Children(rows)
+			ui.Dynamic(func() {
+				_ = menuRev.Get()
+				h := heightFn()
+				vh := min32(h, 240)
+				ui.ScrollView().TrackScroll(a.scrollState("filter-menu:"+key)).Style(s.Width(width-10), s.Height(vh), s.MinHeight(0)).Children(func() {
+					ui.Column().Style(s.Width(width-10), s.Height(h), s.Gap(1)).Children(func() {
+						rows(refresh, closeMenu)
+					})
+				})
 			})
 		})
 	})
@@ -550,8 +587,6 @@ func (a *nativeApp) petFilterOptionRow(width float32, label string, checked, rad
 	})
 	row.OnClick(func() {
 		pick()
-		// 1.0 视图只构建一次：选完后重建，单选才会收起弹层、多选才会刷新勾选和触发器摘要。
-		a.invalidate()
 	})
 }
 
@@ -559,21 +594,26 @@ func (a *nativeApp) petFilterMulti(key, emptyLabel string, options []string, wid
 	if selected == nil {
 		selected = map[string]bool{}
 	}
-	names := []string{}
-	for _, option := range options {
-		if selected[option] {
-			names = append(names, option)
+	summaryFn := func() (string, bool) {
+		names := []string{}
+		for _, option := range options {
+			if selected[option] {
+				names = append(names, option)
+			}
 		}
+		if len(names) > 0 {
+			return strings.Join(names, "、"), false
+		}
+		return emptyLabel, true
 	}
-	summary, muted := emptyLabel, true
-	if len(names) > 0 {
-		summary, muted = strings.Join(names, "、"), false
+	heightFn := func() float32 {
+		h := float32(len(options)*33 + 2)
+		if len(selected) > 0 {
+			h += 33
+		}
+		return h
 	}
-	height := float32(len(options)*33 + 2)
-	if len(selected) > 0 {
-		height += 33
-	}
-	a.petFilterMenu(key, width, height, summary, muted, func() {
+	a.petFilterMenu(key, width, heightFn, summaryFn, func(refresh, _ func()) {
 		if len(options) == 0 {
 			ui.Text("暂无可选项").Style(s.FontSize(12.5), s.TextColor(a.pal.muted), s.Padding(8, 9))
 			return
@@ -586,6 +626,7 @@ func (a *nativeApp) petFilterMulti(key, emptyLabel string, options []string, wid
 				} else {
 					selected[value] = true
 				}
+				refresh()
 			})
 		}
 		if len(selected) > 0 {
@@ -596,7 +637,7 @@ func (a *nativeApp) petFilterMulti(key, emptyLabel string, options []string, wid
 				for value := range selected {
 					delete(selected, value)
 				}
-				a.invalidate()
+				refresh()
 			})
 		}
 	})

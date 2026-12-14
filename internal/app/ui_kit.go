@@ -336,17 +336,36 @@ func (a *nativeApp) anchoredDialog(open *ui.Signal[bool], g *dialogGrowAnchor, r
 			attrs = append(attrs, s.Height(panelH))
 		}
 		panel.Style(attrs...).Children(func() {
-			ui.Dynamic(func() {
-				_ = a.rev.Get()
-				shell := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
-				a.applyGlassDialogSurface(shell, radius).Children(func() {
-					body := ui.Column().Style(
-						s.Width(s.Fill), s.Height(s.Fill),
-						ui.Animate(iosDialogBodyFadeMotion),
-						s.Enter(s.Opacity(0)),
-						s.Exit(s.Opacity(0)),
-					).Cache()
-					render(body)
+			shellAttrs := []s.Attr{}
+			bodyAttrs := []s.Attr{
+				ui.Animate(iosDialogBodyFadeMotion),
+				s.Enter(s.Opacity(0)),
+				s.Exit(s.Opacity(0)),
+			}
+			if panelW != nil {
+				shellAttrs = append(shellAttrs, s.Width(s.Fill))
+				bodyAttrs = append(bodyAttrs, s.Width(s.Fill))
+			}
+			if panelH != nil {
+				shellAttrs = append(shellAttrs, s.Height(s.Fill))
+				bodyAttrs = append(bodyAttrs, s.Height(s.Fill))
+			}
+			shell := ui.Column().Style(shellAttrs...)
+			a.applyGlassDialogSurface(shell, radius).Children(func() {
+				// 玻璃外壳与淡入容器放在 Dynamic 之外，防止弹窗内点击选项触发 invalidate 时重播入场动画。
+				ui.Column().Style(bodyAttrs...).Cache().Children(func() {
+					ui.Dynamic(func() {
+						_ = a.rev.Get()
+						contentAttrs := []s.Attr{}
+						if panelW != nil {
+							contentAttrs = append(contentAttrs, s.Width(s.Fill))
+						}
+						if panelH != nil {
+							contentAttrs = append(contentAttrs, s.Height(s.Fill))
+						}
+						content := ui.Column().Style(contentAttrs...)
+						render(content)
+					})
 				})
 			})
 		})
