@@ -147,6 +147,26 @@ func fixedDriveRoots() []string {
 	return roots
 }
 
+// bridgeLoaderRoot 是小玉插件自带的加载器目录：插件把整包放在
+// %LOCALAPPDATA%\KogyokuBox\plugins\pets\live 下，游戏注入用的是 live\runtime。
+func bridgeLoaderRoot() string {
+	local := os.Getenv("LOCALAPPDATA")
+	if local == "" {
+		return ""
+	}
+	return filepath.Join(local, "KogyokuBox", "plugins", "pets", "live", "runtime")
+}
+
+// bridgeSnapshotFile 是插件桥写下的实时数据快照。新流程不再往
+// state\home.inventory\<UID>\data.json 导出文件，采集结果直接落在这里。
+func bridgeSnapshotFile() string {
+	local := os.Getenv("LOCALAPPDATA")
+	if local == "" {
+		return ""
+	}
+	return filepath.Join(local, "KogyokuBox", "plugins", "pets", "snapshot.json")
+}
+
 func loaderRoots() []string {
 	seen := map[string]bool{}
 	var roots []string
@@ -165,6 +185,8 @@ func loaderRoots() []string {
 	}
 	if local := os.Getenv("LOCALAPPDATA"); local != "" {
 		add(filepath.Join(local, "AzurLuaModLoader"))
+		// 新版加载器随小玉插件整包安装在这里，旧的独立 AzurLua 目录已不再更新。
+		add(bridgeLoaderRoot())
 	}
 	if roaming := os.Getenv("APPDATA"); roaming != "" {
 		add(filepath.Join(roaming, "AzurLuaModLoader"))
@@ -416,6 +438,18 @@ func emptyStatus(state, message string) DataSourceStatus {
 
 func ProbeDataSource(apply bool) (DataSourceStatus, error) {
 	savedPath, _ := ReadPetConfig()
+	// 插件桥的快照优先：新版采集不走 state\home.inventory 导出文件了。
+	if path := bridgeSnapshotFile(); path != "" {
+		if info, err := inspectExport(path); err == nil {
+			root := bridgeLoaderRoot()
+			status := statusFromExport(info, root, readModInfo(root), readExportPointer(root))
+			status.Message = "已连接小玉插件的实时数据。"
+			if apply {
+				persistDataSourcePath(path)
+			}
+			return status, nil
+		}
+	}
 	status, hasFile := probeRoots(loaderRoots(), savedPath)
 	if hasFile && apply {
 		persistDataSourcePath(status.Path)

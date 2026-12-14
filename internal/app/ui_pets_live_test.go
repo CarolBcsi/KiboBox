@@ -56,6 +56,8 @@ func TestLiveWatchDetectsChange(t *testing.T) {
 }
 
 func TestApplyLiveStatDedupesAndGates(t *testing.T) {
+	// 重读成功会把这份临时快照写进 pets-cache.json，不能落到真实的 LOCALAPPDATA。
+	t.Setenv("LOCALAPPDATA", t.TempDir())
 	dir := t.TempDir()
 	path := filepath.Join(dir, "data.json")
 	payload := `{"pets_export":{"pets":[{"guid":"a","pet_id":1,"name":"小芽狐","lv":10,"grade_rank":2}],"total_pets":1}}`
@@ -134,6 +136,8 @@ func TestSetPetsLiveKeepsDetailDefaults(t *testing.T) {
 }
 
 func TestReloadPetsDropsMissingSelection(t *testing.T) {
+	// 重读成功会写 pets-cache.json；不隔离 LOCALAPPDATA 会把真实缓存写成这份临时快照。
+	t.Setenv("LOCALAPPDATA", t.TempDir())
 	dir := t.TempDir()
 	path := filepath.Join(dir, "data.json")
 	payload := `{"pets_export":{"pets":[{"guid":"a","pet_id":1,"name":"小芽狐","lv":10,"grade_rank":2}],"total_pets":1}}`
