@@ -153,7 +153,7 @@ func (a *nativeApp) homePlantedCrops() {
 			ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
 				title := fmt.Sprintf("已种植 %d 块作物", len(crops))
 				ui.Text(title).Style(s.FontSize(16), s.FontWeight(s.Bold))
-				summary := "插件还没有采到作物数据。"
+				summary := "插件还没有同步到作物数据。"
 				if len(crops) > 0 {
 					summary = fmt.Sprintf("%d 块可收获；按作物与星级合并，按星级从高到低排序。", readyPlots)
 				}
@@ -391,7 +391,7 @@ func (a *nativeApp) homeTrees() {
 		itemLabel:  "果树",
 		unit:       "棵",
 		emptyName:  "未读到果树",
-		emptyHint:  "插件还没有采到果树数据。",
+		emptyHint:  "插件还没有同步到果树数据。",
 		emptyInput: "未读到果树",
 	})
 }

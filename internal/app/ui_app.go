@@ -894,10 +894,14 @@ func (a *nativeApp) activeSearchPlaceholder() string {
 	case nativePageCatalog:
 		return catalogQueryPlaceholder(a.catalogState.queryField)
 	case nativePageHome:
-		if a.homeState.tab == 2 {
+		switch a.homeState.tab {
+		case 0:
+			return "搜索料理名、原料或行情标签"
+		case 2:
 			return "搜索作物或种子"
+		default:
+			return ""
 		}
-		return "搜索料理名、原料或行情标签"
 	case nativePageCraft:
 		return "搜索产物或材料"
 	case nativePageStorage:
