@@ -451,10 +451,13 @@ func (a *nativeApp) weeklyProgressBody(innerW float32, cardBG, cardBorder, track
 				}
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-				ui.Text("共鸣晶珀库存（额外星结）").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+				ui.Text("幻域兽每周星结").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 				ui.Box().Style(s.Grow(1))
-				ui.Text(fmt.Sprintf("%d", wk.ResonanceCrystal)).
-					Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+				if wk.ResonanceCrystal > 0 {
+					ui.Text("未星结").Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(warnColor))
+				} else {
+					ui.Text("已星结").Style(s.FontSize(11.5), s.TextColor(a.pal.ink))
+				}
 			})
 			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(cardBorder))
 			crisisKeyMax := wk.CrisisKeyMax
