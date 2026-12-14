@@ -127,8 +127,9 @@ type PetPluginManifest struct {
 }
 
 type PetPluginRelease struct {
-	URL    string `json:"url"`
-	SHA256 string `json:"sha256"`
+	Version string `json:"version"`
+	URL     string `json:"url"`
+	SHA256  string `json:"sha256"`
 }
 
 // PetPluginPackageDir 是插件唯一的“在役”目录：固定路径，游戏侧注入与采集桥都指向它。
@@ -238,7 +239,79 @@ func withCacheBust(raw string) string {
 	return parsed.String()
 }
 
-func CheckPetPluginUpdate(client *http.Client, releaseURL, currentDigest string) (bool, PetPluginRelease, error) {
+type petPluginVersion struct {
+	major int
+	minor int
+	patch int
+	fix   int
+}
+
+func parsePetPluginVersion(raw string) (petPluginVersion, bool) {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(strings.TrimPrefix(s, "v"), "V")
+	if s == "" {
+		return petPluginVersion{}, false
+	}
+	base, suffix, hasSuffix := strings.Cut(s, "-")
+	parts := strings.Split(base, ".")
+	if len(parts) != 3 {
+		return petPluginVersion{}, false
+	}
+	nums := make([]int, 3)
+	for i, part := range parts {
+		if part == "" {
+			return petPluginVersion{}, false
+		}
+		v, err := strconv.Atoi(part)
+		if err != nil || v < 0 {
+			return petPluginVersion{}, false
+		}
+		nums[i] = v
+	}
+	fix := 0
+	if hasSuffix {
+		if !strings.HasPrefix(suffix, "fix") || len(suffix) <= 3 {
+			return petPluginVersion{}, false
+		}
+		v, err := strconv.Atoi(suffix[3:])
+		if err != nil || v <= 0 {
+			return petPluginVersion{}, false
+		}
+		fix = v
+	}
+	return petPluginVersion{
+		major: nums[0],
+		minor: nums[1],
+		patch: nums[2],
+		fix:   fix,
+	}, true
+}
+
+// ComparePetPluginVersion 比较两个插件版本号（支持 x.y.z 与 x.y.z-fixN）。
+// 返回 1 表示 a > b，-1 表示 a < b，0 表示相等。
+func ComparePetPluginVersion(a, b string) (int, bool) {
+	va, okA := parsePetPluginVersion(a)
+	vb, okB := parsePetPluginVersion(b)
+	if !okA || !okB {
+		return 0, false
+	}
+	for _, pair := range [][2]int{
+		{va.major, vb.major},
+		{va.minor, vb.minor},
+		{va.patch, vb.patch},
+		{va.fix, vb.fix},
+	} {
+		if pair[0] > pair[1] {
+			return 1, true
+		}
+		if pair[0] < pair[1] {
+			return -1, true
+		}
+	}
+	return 0, true
+}
+
+func CheckPetPluginUpdate(client *http.Client, releaseURL, currentVersion string) (bool, PetPluginRelease, error) {
 	var release PetPluginRelease
 	if strings.TrimSpace(releaseURL) == "" {
 		return false, release, fmt.Errorf("未配置插件发布地址")
@@ -255,10 +328,18 @@ func CheckPetPluginUpdate(client *http.Client, releaseURL, currentDigest string)
 	if err != nil {
 		return false, release, err
 	}
-	if strings.TrimSpace(currentDigest) == "" {
+	remoteVer := strings.TrimSpace(release.Version)
+	if remoteVer == "" {
+		return false, release, nil
+	}
+	localVer := strings.TrimSpace(currentVersion)
+	if localVer == "" {
 		return true, release, nil
 	}
-	return !strings.EqualFold(strings.TrimSpace(release.SHA256), strings.TrimSpace(currentDigest)), release, nil
+	if cmp, ok := ComparePetPluginVersion(remoteVer, localVer); ok {
+		return cmp > 0, release, nil
+	}
+	return !strings.EqualFold(remoteVer, localVer), release, nil
 }
 
 func DownloadPetPlugin(client *http.Client, releaseURL, root string) (string, error) {

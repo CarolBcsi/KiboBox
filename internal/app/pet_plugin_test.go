@@ -683,25 +683,42 @@ func TestResolvePetGameExecutableAndProxyJP(t *testing.T) {
 }
 
 func TestCheckPetPluginUpdate(t *testing.T) {
+	remoteJSON := `{"version":"0.1.2-fix1","url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`))
+		_, _ = w.Write([]byte(remoteJSON))
 	}))
 	defer srv.Close()
 
-	hasUpdate, latest, err := checkPetPluginUpdate(srv.Client(), srv.URL+"/release.json", strings.Repeat("a", 64))
-	if err != nil {
-		t.Fatalf("checkPetPluginUpdate failed: %v", err)
-	}
-	if !hasUpdate || latest.SHA256 != strings.Repeat("b", 64) {
-		t.Fatalf("expected update available, got hasUpdate=%v latest=%+v", hasUpdate, latest)
+	// 1. 正常升版：0.1.1 / 0.1.2 / 0.1.2-fix0 -> 0.1.2-fix1
+	for _, localVer := range []string{"", "0.1.1", "0.1.1-fix2", "0.1.2"} {
+		hasUpdate, latest, err := checkPetPluginUpdate(srv.Client(), srv.URL+"/release.json", localVer)
+		if err != nil {
+			t.Fatalf("checkPetPluginUpdate(%q) failed: %v", localVer, err)
+		}
+		if !hasUpdate || latest.Version != "0.1.2-fix1" {
+			t.Fatalf("checkPetPluginUpdate(%q): got hasUpdate=%v latest=%+v, want update to 0.1.2-fix1", localVer, hasUpdate, latest)
+		}
 	}
 
-	hasUpdate, _, err = checkPetPluginUpdate(srv.Client(), srv.URL+"/release.json", strings.Repeat("b", 64))
+	// 2. 同版本号（即使 sha256 不同）或本地版本更高，不应提示更新
+	for _, localVer := range []string{"0.1.2-fix1", "0.1.2-fix2", "0.1.3"} {
+		hasUpdate, _, err := checkPetPluginUpdate(srv.Client(), srv.URL+"/release.json", localVer)
+		if err != nil {
+			t.Fatalf("checkPetPluginUpdate(%q) failed: %v", localVer, err)
+		}
+		if hasUpdate {
+			t.Fatalf("checkPetPluginUpdate(%q): expected no update against remote 0.1.2-fix1", localVer)
+		}
+	}
+
+	// 3. 远端未携带 version 字段时，不误报更新
+	remoteJSON = `{"url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`
+	hasUpdate, _, err := checkPetPluginUpdate(srv.Client(), srv.URL+"/release.json", "0.1.1")
 	if err != nil {
-		t.Fatalf("checkPetPluginUpdate same digest failed: %v", err)
+		t.Fatalf("checkPetPluginUpdate(empty remote version) failed: %v", err)
 	}
 	if hasUpdate {
-		t.Fatal("expected no update when digest matches")
+		t.Fatal("expected no update when remote release.json has no version")
 	}
 }
 

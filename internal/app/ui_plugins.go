@@ -597,6 +597,10 @@ func (a *nativeApp) checkPetPluginUpdate(userInitiated bool) {
 	if digest == "" {
 		return
 	}
+	currentVersion := ""
+	if manifest, _, err := installedPetPlugin(configRoot(), digest); err == nil {
+		currentVersion = strings.TrimSpace(manifest.Version)
+	}
 	if petPluginReleaseURL == "" {
 		if userInitiated {
 			a.petPluginMessage = "插件尚未发布，发布后可在这里检查更新。"
@@ -610,7 +614,7 @@ func (a *nativeApp) checkPetPluginUpdate(userInitiated bool) {
 		a.invalidate()
 	}
 	go func() {
-		hasUpdate, latest, err := checkPetPluginUpdate(netproxy.HTTPClient(20*time.Second), petPluginReleaseURL, digest)
+		hasUpdate, latest, err := checkPetPluginUpdate(netproxy.HTTPClient(20*time.Second), petPluginReleaseURL, currentVersion)
 		if a.win == nil {
 			return
 		}
@@ -625,12 +629,9 @@ func (a *nativeApp) checkPetPluginUpdate(userInitiated bool) {
 			}
 			a.petPluginUpdateAvail = hasUpdate
 			if hasUpdate {
-				short := strings.TrimSpace(latest.SHA256)
-				if len(short) > 8 {
-					short = short[:8]
-				}
-				if short != "" {
-					a.petPluginMessage = "发现插件新版本（" + short + "），可点击「更新」升级。"
+				ver := strings.TrimSpace(latest.Version)
+				if ver != "" {
+					a.petPluginMessage = "发现插件新版本（" + ver + "），可点击「更新」升级。"
 				} else {
 					a.petPluginMessage = "发现插件新版本，可点击「更新」升级。"
 				}
