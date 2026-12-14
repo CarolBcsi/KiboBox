@@ -315,6 +315,7 @@ func (a *nativeApp) petMultiToolbarMenu(key, emptyLabel string, choices []petMen
 				} else {
 					selected[choice.Value] = true
 				}
+				a.invalidate()
 			})
 		}
 	})

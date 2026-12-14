@@ -221,3 +221,36 @@ func TestPetFilterMultiSelectDoesNotReplayDialogEnter(t *testing.T) {
 		t.Fatal("trigger summary did not revert to 全部工种 after 清空选择")
 	}
 }
+
+// 工具栏多选菜单（如「全部派驻」）点击选项后必须立刻写入状态并刷新触发器摘要。
+func TestPetToolbarMultiSelectCommitsOnClick(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	app := newNativeApp(buildInfo{Version: "0.4.0", Display: "0.4.0"}, false)
+	app.settings.DataSyncNoticeShown = true
+	app.pets = &nativePetExport{
+		Boxes: []nativePetBox{{Index: 1, Name: "主力", Limit: 30}},
+		Pets: []nativePet{
+			{GUID: "1", PetID: 500517, Name: "林蓬蓬", BoxIndex: 1, BoxSlot: 1, InHomeHub: true},
+		},
+	}
+	tt := ui.NewTester(app.view, 1260, 900)
+	tt.Frame()
+
+	if err := tt.Click("全部派驻"); err != nil {
+		t.Fatalf("open 全部派驻: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(450 * time.Millisecond)
+	tt.Frame()
+
+	if err := tt.Click("劳作·无业"); err != nil {
+		t.Fatalf("click 劳作·无业: %v", err)
+	}
+	tt.Frame()
+	if !app.petsState.assignments["home-idle"] {
+		t.Fatalf("assignments did not select home-idle: %+v", app.petsState.assignments)
+	}
+	if _, ok := tt.Find("全部派驻"); ok {
+		t.Fatal("trigger summary stayed 全部派驻 after selecting 劳作·无业")
+	}
+}
