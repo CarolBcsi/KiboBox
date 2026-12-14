@@ -42,4 +42,4 @@
   - 仅在明确准备发版时才按 `RELEASING.md` 同步更新 `mygo.json`、`internal/app/app.go` 版本号与 `CHANGELOG.md`。
 - **插件热重载与版本号（无需重启游戏）**：
   - 在 `../KogyokuBox-Plugin` 跑通 `go test ./...` 后，将更新后的 Lua 文件同步至 `%LOCALAPPDATA%\KogyokuBox\plugins\pets\live\runtime\mods\kogyoku.petbridge\`，再将 `live\runtime\enabled.ini` 中 `kogyoku.petbridge=1` 暂改为 `0` 等待 >0.5s 后改回 `1`，即可触发 `bootstrap.lua` 热重载。
-  - **插件版本号规范**（详见 `../KogyokuBox-Plugin/AGENTS.md`）：当前基线为 `0.1.1`，新增功能 `+0.0.1`（如 `0.1.2`），修复版本追加 `-fix<数字>`（如 `0.1.1-fix1`、`0.1.1-fix2`），打包时同步更新 `manifest.json` 与 `CHANGELOG.md`。
+  - **插件版本号规范**（详见 `../KogyokuBox-Plugin/AGENTS.md`）：当前基线为 `0.1.1`，采用纯数字三段/四段式——**3 段（`x.y.z`，如 `0.1.2`）为功能更新版本**，**4 段（`x.y.z.p`，如 `0.1.1.1`、`0.1.1.2`）为修复版本**；打包时同步更新 `manifest.json` 与 `CHANGELOG.md`。

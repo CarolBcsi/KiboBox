@@ -252,12 +252,11 @@ func parsePetPluginVersion(raw string) (petPluginVersion, bool) {
 	if s == "" {
 		return petPluginVersion{}, false
 	}
-	base, suffix, hasSuffix := strings.Cut(s, "-")
-	parts := strings.Split(base, ".")
-	if len(parts) != 3 {
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 && len(parts) != 4 {
 		return petPluginVersion{}, false
 	}
-	nums := make([]int, 3)
+	nums := make([]int, len(parts))
 	for i, part := range parts {
 		if part == "" {
 			return petPluginVersion{}, false
@@ -269,15 +268,11 @@ func parsePetPluginVersion(raw string) (petPluginVersion, bool) {
 		nums[i] = v
 	}
 	fix := 0
-	if hasSuffix {
-		if !strings.HasPrefix(suffix, "fix") || len(suffix) <= 3 {
+	if len(nums) == 4 {
+		if nums[3] <= 0 {
 			return petPluginVersion{}, false
 		}
-		v, err := strconv.Atoi(suffix[3:])
-		if err != nil || v <= 0 {
-			return petPluginVersion{}, false
-		}
-		fix = v
+		fix = nums[3]
 	}
 	return petPluginVersion{
 		major: nums[0],
@@ -287,7 +282,7 @@ func parsePetPluginVersion(raw string) (petPluginVersion, bool) {
 	}, true
 }
 
-// ComparePetPluginVersion 比较两个插件版本号（支持 x.y.z 与 x.y.z-fixN）。
+// ComparePetPluginVersion 比较两个插件版本号（支持 3 段功能版 x.y.z 与 4 段修复版 x.y.z.p）。
 // 返回 1 表示 a > b，-1 表示 a < b，0 表示相等。
 func ComparePetPluginVersion(a, b string) (int, bool) {
 	va, okA := parsePetPluginVersion(a)
