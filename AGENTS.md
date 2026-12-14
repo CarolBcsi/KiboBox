@@ -39,7 +39,7 @@
 - **本地打包与发版红线**：
   - 本地验证编译运行 `.\build.ps1`（**不要加 `-Release`**，也**不要在日常开发误跑 `publish.ps1`**，后者会推送标签并清理旧 GitHub Release），产物输出到 `build\KogyokuBox.exe`。
   - 编译前先结束运行中的 `KogyokuBox`、`KogyokuPetPlugin` 进程；编译成功后拉起 `build\KogyokuBox.exe` 并确认进程正常启动。
-  - 仅在明确准备发版时才按 `RELEASING.md` 同步更新 `mygo.json`、`internal/app/app.go` 版本号与 `CHANGELOG.md`；**小玉工具箱本体与插件统一采用纯数字三段/四段式版本号**：大型更新（如框架切换、新增顶部 Tab、新增全局核心胶囊）第 2 位 `+1`（`0.6.0`），常规功能更新第 3 位 `+1`（3 段 `x.y.z`），纯修复追加第 4 位（4 段 `x.y.z.p`，如 `0.5.4.1`）。
+  - 仅在明确准备发版时才按 `RELEASING.md` 同步更新 `mygo.json`、`internal/app/app.go` 版本号与 `CHANGELOG.md`；**小玉工具箱本体与插件统一采用标准三段纯数字版本号（`x.y.z`）**：大型更新（如框架切换、新增顶部 Tab、新增全局核心胶囊）第 2 位 `+1`（`0.6.0`），其余无论功能还是修复，只要发版就第 3 位 `+1`（`+0.0.1`）。
 - **插件热重载与版本号（无需重启游戏）**：
   - 在 `../KogyokuBox-Plugin` 跑通 `go test ./...` 后，将更新后的 Lua 文件同步至 `%LOCALAPPDATA%\KogyokuBox\plugins\pets\live\runtime\mods\kogyoku.petbridge\`，再将 `live\runtime\enabled.ini` 中 `kogyoku.petbridge=1` 暂改为 `0` 等待 >0.5s 后改回 `1`，即可触发 `bootstrap.lua` 热重载。
-  - **插件版本号规范**（详见 `../KogyokuBox-Plugin/AGENTS.md`）：当前基线为 `0.1.1`，采用同一套纯数字三段/四段式——**3 段（`x.y.z`，如 `0.1.2`）为功能更新版本**，**4 段（`x.y.z.p`，如 `0.1.1.1`、`0.1.1.2`）为修复版本**；打包时同步更新 `manifest.json` 与 `CHANGELOG.md`。
+  - **插件版本号规范**（详见 `../KogyokuBox-Plugin/AGENTS.md`）：当前基线为 `0.1.1`，与本体一致采用标准三段纯数字（`x.y.z`），大型更新第 2 位 `+1`，其余发版一律 `+0.0.1`；打包时同步更新 `manifest.json` 与 `CHANGELOG.md`。

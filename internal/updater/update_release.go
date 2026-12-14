@@ -77,7 +77,7 @@ func shouldUpdateRelease(remoteVersion, currentVersion string) bool {
 	return compareSemver(remoteVersion, currentVersion) > 0
 }
 
-var rollingReleaseTitle = regexp.MustCompile(`^小玉工具箱 (\d+\.\d+\.\d+(?:\.[1-9]\d*)?) · \d{8}$`)
+var rollingReleaseTitle = regexp.MustCompile(`^小玉工具箱 (\d+\.\d+\.\d+) · \d{8}$`)
 
 func releaseVersion(rel githubRelease) string {
 	if rel.TagName == "rolling" {

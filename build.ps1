@@ -30,7 +30,7 @@ try {
     # 版本号 + 构建日期写进 assets/data/version.json，供原生窗口显示并用于更新比较。
     $meta = Get-Content -LiteralPath (Join-Path $projectPath 'mygo.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $history = Get-Content -LiteralPath (Join-Path $projectPath 'CHANGELOG.md') -Raw -Encoding UTF8
-    $entries = [regex]::Matches($history, '(?ms)^## (?<version>\d+\.\d+\.\d+(?:\.[1-9]\d*)?) · \d{8}[ \t]*\r?\n(?<notes>.*?)(?=^## |\z)')
+    $entries = [regex]::Matches($history, '(?ms)^## (?<version>\d+\.\d+\.\d+) · \d{8}[ \t]*\r?\n(?<notes>.*?)(?=^## |\z)')
     $notes = ''
     foreach ($entry in $entries) {
         if ($entry.Groups['version'].Value -eq $meta.version) {
@@ -131,7 +131,7 @@ try {
     # Release 正文顶部的版本日期跟随本次构建日，避免沿用 CHANGELOG 里首次撰写时的旧日期。
     # 只替换顶部第一条，历史版本日期保留原样；用 Match + Substring 明确控制，避免
     # Regex.Replace 的第 4 个参数被 PowerShell 当成 RegexOptions 而改掉全部标题。
-    $dateMatch = [regex]::Match($history, '(?m)^(## \d+\.\d+\.\d+(?:\.[1-9]\d*)? · )\d{8}')
+    $dateMatch = [regex]::Match($history, '(?m)^(## \d+\.\d+\.\d+ · )\d{8}')
     if ($dateMatch.Success) {
         $releaseNotes = $history.Substring(0, $dateMatch.Index) +
             $dateMatch.Groups[1].Value + $buildDate +
@@ -140,7 +140,7 @@ try {
         $releaseNotes = $history
     }
     # 历史版本收进可折叠区块，Release 正文默认只展开当前版本，避免越攒越长。
-    $versionHeads = [regex]::Matches($releaseNotes, '(?m)^## \d+\.\d+\.\d+(?:\.[1-9]\d*)? · \d{8}')
+    $versionHeads = [regex]::Matches($releaseNotes, '(?m)^## \d+\.\d+\.\d+ · \d{8}')
     if ($versionHeads.Count -gt 1) {
         $foldAt = $versionHeads[1].Index
         $head = $releaseNotes.Substring(0, $foldAt).TrimEnd()

@@ -683,38 +683,38 @@ func TestResolvePetGameExecutableAndProxyJP(t *testing.T) {
 }
 
 func TestCheckPetPluginUpdate(t *testing.T) {
-	remoteJSON := `{"version":"0.1.2.1","url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`
+	remoteJSON := `{"version":"0.1.2","url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(remoteJSON))
 	}))
 	defer srv.Close()
 
-	// 1. 正常升版：0.1.1 / 0.1.1.2 / 0.1.2 -> 0.1.2.1
-	for _, localVer := range []string{"", "0.1.1", "0.1.1.2", "0.1.2"} {
+	// 1. 正常升版："" / 0.1.1 -> 0.1.2
+	for _, localVer := range []string{"", "0.1.1"} {
 		hasUpdate, latest, err := checkPetPluginUpdate(srv.Client(), srv.URL+"/release.json", localVer)
 		if err != nil {
 			t.Fatalf("checkPetPluginUpdate(%q) failed: %v", localVer, err)
 		}
-		if !hasUpdate || latest.Version != "0.1.2.1" {
-			t.Fatalf("checkPetPluginUpdate(%q): got hasUpdate=%v latest=%+v, want update to 0.1.2.1", localVer, hasUpdate, latest)
+		if !hasUpdate || latest.Version != "0.1.2" {
+			t.Fatalf("checkPetPluginUpdate(%q): got hasUpdate=%v latest=%+v, want update to 0.1.2", localVer, hasUpdate, latest)
 		}
 	}
 
 	// 2. 同版本号（即使 sha256 不同）或本地版本更高，不应提示更新
-	for _, localVer := range []string{"0.1.2.1", "0.1.2.2", "0.1.3"} {
+	for _, localVer := range []string{"0.1.2", "0.1.3", "0.2.0"} {
 		hasUpdate, _, err := checkPetPluginUpdate(srv.Client(), srv.URL+"/release.json", localVer)
 		if err != nil {
 			t.Fatalf("checkPetPluginUpdate(%q) failed: %v", localVer, err)
 		}
 		if hasUpdate {
-			t.Fatalf("checkPetPluginUpdate(%q): expected no update against remote 0.1.2.1", localVer)
+			t.Fatalf("checkPetPluginUpdate(%q): expected no update against remote 0.1.2", localVer)
 		}
 	}
 
-	// 3. 远端未携带 version 字段或版本号格式不合法时，不误报更新
+	// 3. 远端未携带 version 字段或版本号非标准三段式时，不误报更新
 	for _, body := range []string{
 		`{"url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`,
-		`{"version":"0.1.2.0","url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`,
+		`{"version":"0.1.2.1","url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`,
 		`{"version":"invalid","url":"https://example.com/plugin.zip","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`,
 	} {
 		remoteJSON = body
