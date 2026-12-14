@@ -290,7 +290,12 @@ func TestGuideAndCatalogLaborRangeScalesWithPlayerLevel(t *testing.T) {
 
 	tt := ui.NewTester(app.view, 1260, 1600)
 	tt.Frame()
-	for _, want := range []string{"星识 Lv.60 · 家园 Lv.77", "评分 65–93 / 65–88", "评分 65–93", "评分 65–88 / 25–88", "评分 65–88"} {
+	for _, hidden := range []string{"星识 Lv.60", "家园 Lv.77"} {
+		if _, ok := tt.Find(hidden); ok {
+			t.Fatalf("unexpected level text %q in guide header", hidden)
+		}
+	}
+	for _, want := range []string{"评分 65–93 / 65–88", "评分 65–93", "评分 65–88 / 25–88", "评分 65–88"} {
 		if _, ok := tt.Find(want); !ok {
 			t.Fatalf("missing adapted labor range %q", want)
 		}

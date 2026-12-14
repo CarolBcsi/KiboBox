@@ -76,15 +76,8 @@ func (a *nativeApp) guideRanchLabel() string {
 }
 
 func (a *nativeApp) guideHomeStatus() string {
-	parts := []string{}
-	if lv := a.currentPlayerLevel(); lv > 0 {
-		parts = append(parts, fmt.Sprintf("星识 Lv.%d", lv))
-	}
 	if a.pets == nil {
-		return strings.Join(parts, " · ")
-	}
-	if a.pets.HomeLV > 0 {
-		parts = append(parts, fmt.Sprintf("家园 Lv.%d", a.pets.HomeLV))
+		return ""
 	}
 	used := -1
 	if a.pets.HomeStationedCount != nil {
@@ -94,14 +87,13 @@ func (a *nativeApp) guideHomeStatus() string {
 	if limit == 0 {
 		limit = exportedStationLimit(a.pets.HomeStationedLimit, used)
 	}
-	if limit > 0 {
-		if used >= 0 {
-			parts = append(parts, fmt.Sprintf("驻扎 %d/%d", used, limit))
-		} else {
-			parts = append(parts, fmt.Sprintf("驻扎上限 %d 只", limit))
-		}
+	if limit <= 0 {
+		return ""
 	}
-	return strings.Join(parts, " · ")
+	if used >= 0 {
+		return fmt.Sprintf("驻扎 %d/%d", used, limit)
+	}
+	return fmt.Sprintf("驻扎上限 %d 只", limit)
 }
 
 func exportedStationLimit(value, minimum int) int {
