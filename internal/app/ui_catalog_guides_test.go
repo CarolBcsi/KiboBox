@@ -258,6 +258,18 @@ func TestGuideOutputUsesMatchingTalentAndWorkRules(t *testing.T) {
 	if !withoutTalent.HasTotal || math.Abs(withoutTalent.Total-(1/.3753-1)) > 1e-9 {
 		t.Fatalf("孵化桩无天赋时的效率 = %+v", withoutTalent)
 	}
+	pastureWithTalent := candidates[9]
+	pastureWithTalent.Talents = append(pastureWithTalent.Talents, guideTalent{
+		Name: "假设牧场天赋", Level: 3, TargetID: guidePastureTarget,
+		Effect: &guideTalentEffect{Kind: "time", Label: "耗时 −", Percent: 10},
+	})
+	if got := pastureWithTalent.talentsForTarget(guidePastureTarget); len(got) != 0 {
+		t.Fatalf("牧场采收不应保留天赋：%v", got)
+	}
+	pastureResult := app.guideOutput(pastureWithTalent, guidePastureTarget, "PastureTimeReduct")
+	if !pastureResult.HasTotal || !pastureResult.HasBase || math.Abs(pastureResult.Total-(1/.7792-1)) > 1e-9 {
+		t.Fatalf("牧场采收应忽略天赋并保留总效率：%v", pastureResult)
+	}
 }
 
 func TestGuideAndCatalogLaborRangeScalesWithPlayerLevel(t *testing.T) {

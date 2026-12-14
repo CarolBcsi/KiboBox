@@ -209,6 +209,7 @@ var (
 )
 
 const (
+	guidePastureTarget       = 3001
 	guideHatchingTarget      = 4002
 	guideHatchingBaseSeconds = 5 * 60 * 60
 )
@@ -307,6 +308,10 @@ func (a *nativeApp) guideJobCandidates(job nativeHomesteadJob) []guideCandidate 
 }
 
 func (candidate guideCandidate) talentsForTarget(target int) []guideTalent {
+	// 牧场采收没有对口天赋，只看照料评分。
+	if target == guidePastureTarget {
+		return nil
+	}
 	var talents []guideTalent
 	for _, talent := range candidate.Talents {
 		if talent.TargetID == target {
@@ -354,6 +359,25 @@ func (a *nativeApp) guideOutput(candidate guideCandidate, target int, field stri
 		return out
 	}
 
+	baseTime := 1 - scoreEffect
+	if field == "maturity" {
+		baseTime = 1
+	} else {
+		out.Base = 1/baseTime - 1
+		out.HasBase = true
+	}
+
+	out.Label = "总效率 +"
+	if field == "PastureTimeReduct" {
+		// 牧场采收没有天赋加成，总效率直接等于照料评分换算结果。
+		if baseTime > 0 {
+			out.Total = out.Base
+			out.HasTotal = true
+			out.TotalTip = "牧场采收无天赋加成，总效率仅按照料评分换算"
+		}
+		return out
+	}
+
 	timeReduction := 0.0
 	doubleChance := 0.0
 	hatchSeconds := 0
@@ -375,16 +399,8 @@ func (a *nativeApp) guideOutput(candidate guideCandidate, target int, field stri
 			hatchSeconds = max(hatchSeconds, talent.Effect.Seconds)
 		}
 	}
-	baseTime := 1 - scoreEffect
-	if field == "maturity" {
-		baseTime = 1
-	} else {
-		out.Base = 1/baseTime - 1
-		out.HasBase = true
-	}
 
 	remaining := baseTime * (1 - timeReduction)
-	out.Label = "总效率 +"
 	switch field {
 	case "EggTimeReduct":
 		seconds := float64(guideHatchingBaseSeconds)*baseTime - float64(hatchSeconds)
