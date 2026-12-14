@@ -74,41 +74,11 @@ func (UpdateService) Check(force bool) UpdateStatus {
 		}, true)
 	}
 
-	exePath, _ := os.Executable()
-	var localSize int64
-	if info, serr := os.Stat(exePath); serr == nil {
-		localSize = info.Size()
-	}
 	remoteHash := rel.Digest
-	localHash := ""
-	if remoteHash != "" && exePath != "" {
-		localHash, _ = fileSHA256(exePath)
-	}
 
-	builtAt := localBuildTime(exePath)
-	remoteTime, hasRemoteTime := time.Time{}, false
-	if t, terr := time.Parse(time.RFC3339, rel.UpdatedAt); terr == nil {
-		remoteTime, hasRemoteTime = t.UTC(), true
-	}
-
-	hasUpdate := false
-	// 版本号更低时一律不更新：本地自己编译的包即使 builtAt 早于远端资产，
-	// 也不能被线上旧版本顶回去。
-	cmp := compareSemver(rel.Version, currentBuild.Version)
-	switch {
-	case cmp < 0:
-		hasUpdate = false
-	case remoteHash != "" && localHash != "":
-		if remoteHash != localHash && (cmp > 0 || !hasRemoteTime || builtAt.IsZero() || remoteTime.After(builtAt)) {
-			hasUpdate = true
-		}
-	case cmp > 0:
-		hasUpdate = true
-	case rel.Size > 0 && localSize > 0 && rel.Size != localSize:
-		if hasRemoteTime && (builtAt.IsZero() || remoteTime.After(builtAt)) {
-			hasUpdate = true
-		}
-	}
+	// 严格按版本号判断是否需要更新：只要远端版本号不高于本地（包括同版本不同构建），
+	// 一律不触发更新；仅当远端版本号严格更高时才提示升级。
+	hasUpdate := shouldUpdateRelease(rel.Version, currentBuild.Version)
 
 	if !hasUpdate {
 		clearPendingFiles()

@@ -51,4 +51,18 @@ func TestCompareFourPartPatchVersion(t *testing.T) {
 	if got := releaseVersion(patchRel); got != "0.5.4.1" {
 		t.Fatalf("四段滚动发布版本解析 = %q, want 0.5.4.1", got)
 	}
+
+	// 同版本号（哪怕远端构建时间/哈希不同）或更低版本一律不触发更新
+	if shouldUpdateRelease("0.5.4", "0.5.4") {
+		t.Fatal("同版本 0.5.4 不应触发更新")
+	}
+	if shouldUpdateRelease("0.5.4.1", "0.5.4.1") {
+		t.Fatal("同版本 0.5.4.1 不应触发更新")
+	}
+	if shouldUpdateRelease("0.5.4", "0.5.4.1") {
+		t.Fatal("旧版本 0.5.4 不应触发更新")
+	}
+	if !shouldUpdateRelease("0.5.4.1", "0.5.4") {
+		t.Fatal("新版本 0.5.4.1 应触发更新")
+	}
 }

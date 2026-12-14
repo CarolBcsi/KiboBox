@@ -73,16 +73,8 @@ func compareSemver(a, b string) int {
 	return 0
 }
 
-func localBuildTime(exePath string) time.Time {
-	if currentBuild.BuiltAt != "" {
-		if t, err := time.Parse(time.RFC3339, currentBuild.BuiltAt); err == nil {
-			return t.UTC()
-		}
-	}
-	if info, err := os.Stat(exePath); err == nil {
-		return info.ModTime().UTC()
-	}
-	return time.Time{}
+func shouldUpdateRelease(remoteVersion, currentVersion string) bool {
+	return compareSemver(remoteVersion, currentVersion) > 0
 }
 
 var rollingReleaseTitle = regexp.MustCompile(`^小玉工具箱 (\d+\.\d+\.\d+(?:\.\d+)?) · \d{8}$`)
