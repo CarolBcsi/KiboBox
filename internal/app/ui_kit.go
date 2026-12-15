@@ -176,6 +176,10 @@ func (a *nativeApp) anchoredPopoverDialog(anchor ui.Element, open *ui.Signal[boo
 // glassPopoverCard 是下拉菜单共用的 Liquid Glass 卡片外壳：
 // 外层玻璃壳由调用方通过 popoverEnter / popoverMotionAttrs 做物理弹簧缩放，内层内容缓存子树错峰淡入。
 func (a *nativeApp) glassPopoverCard(width, gap float32, body func()) {
+	a.glassPopoverCardAnimated(width, gap, true, body)
+}
+
+func (a *nativeApp) glassPopoverCardAnimated(width, gap float32, animate bool, body func()) {
 	tint := s.RGBA(250, 250, 252, 0.72)
 	border := s.RGBA(0, 0, 0, 0.10)
 	shadow := s.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: 0, Color: s.RGBA(0, 0, 0, 0.16)}
@@ -192,12 +196,15 @@ func (a *nativeApp) glassPopoverCard(width, gap float32, body func()) {
 		Tint:    tint,
 		Clarity: 0.25,
 	}).Children(func() {
-		ui.Column().Style(
-			s.Width(s.Fill), s.Gap(gap),
-			ui.Animate(popoverContentMotion),
-			s.Enter(s.Opacity(0)),
-			s.Exit(s.Opacity(0)),
-		).Cache().Children(body)
+		attrs := []s.Attr{s.Width(s.Fill), s.Gap(gap)}
+		if animate {
+			attrs = append(attrs,
+				ui.Animate(popoverContentMotion),
+				s.Enter(s.Opacity(0)),
+				s.Exit(s.Opacity(0)),
+			)
+		}
+		ui.Column().Style(attrs...).Cache().Children(body)
 	})
 }
 

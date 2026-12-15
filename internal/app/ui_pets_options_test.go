@@ -95,14 +95,27 @@ func TestPetFilterSpecialHintRefreshesImmediately(t *testing.T) {
 	if err := tt.Click("特殊类型"); err != nil {
 		t.Fatalf("open special menu: %v", err)
 	}
-	tt.Advance(400 * time.Millisecond)
+	tt.Advance(900 * time.Millisecond)
 	tt.Frame()
+	popBefore, ok := tt.Find("pet-toolbar-popover")
+	if !ok {
+		t.Fatal("special popover did not open")
+	}
 
-	// 点击「任意特殊」应一键勾选星彩/异色/闪光并保持满足任一
+	// 点击「任意特殊」应一键勾选星彩/异色/闪光并保持满足任一，且弹层不重播弹出动画
 	if err := tt.Click("任意特殊"); err != nil {
 		t.Fatalf("click 任意特殊: %v", err)
 	}
 	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	tt.Frame()
+	popAfter, ok := tt.Find("pet-toolbar-popover")
+	if !ok {
+		t.Fatal("special popover closed unexpectedly after clicking 任意特殊")
+	}
+	if math.Abs(float64(popAfter.W-popBefore.W)) > 1 || math.Abs(float64(popAfter.X-popBefore.X)) > 1 || math.Abs(float64(popAfter.Y-popBefore.Y)) > 1 {
+		t.Fatalf("special popover replayed enter/exit animation: before=%+v after=%+v", popBefore, popAfter)
+	}
 	for _, kind := range []string{"星彩", "异色", "闪光"} {
 		if !app.petsState.filter.Values["特殊"][kind] {
 			t.Fatalf("任意特殊 did not select %s", kind)

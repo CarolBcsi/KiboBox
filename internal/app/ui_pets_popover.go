@@ -28,15 +28,35 @@ func (a *nativeApp) petToolbarPopover(key string, width, panelWidth, height floa
 	widthSig := a.petToolbarWidthSignal(key, width)
 	var anchor ui.Element
 	var trigger ui.Element
+	padRight := float32(11)
+	gap := float32(0)
 	if showClear {
-		anchor = ui.Row().Style(
-			s.Width(widthSig), s.Height(38), s.Padding(0, 6, 0, 11), s.Radius(8),
-			s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
-			s.Align(s.Center), s.Gap(4), s.Opacity(opacity),
-		).Children(func() {
-			trigger = motionButton().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip), s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Start)).Children(func() {
-				ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip)).Children(summary)
-			})
+		padRight = 6
+		gap = 4
+	}
+	rowAttrs := []s.Attr{
+		s.Width(widthSig), s.Height(38), s.Padding(0, padRight, 0, 11), s.Radius(8),
+		s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+		s.Align(s.Center), s.Gap(gap), s.Opacity(opacity),
+	}
+	if !disabled && !active {
+		rowAttrs = append(rowAttrs, s.Hover(s.Background(a.pal.hover)))
+	}
+	anchor = ui.Row().Style(rowAttrs...).Children(func() {
+		triggerAttrs := []s.Attr{
+			s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip),
+			s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Start),
+		}
+		if disabled {
+			triggerAttrs = append(triggerAttrs, s.Cursor(s.CursorDefault))
+			trigger = ui.ButtonBase().Style(triggerAttrs...)
+		} else {
+			trigger = motionButton().Style(triggerAttrs...)
+		}
+		trigger.Children(func() {
+			ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip)).Children(summary)
+		})
+		if showClear {
 			clearBtn := closeButton().Label("清除筛选").Style(
 				s.Width(22), s.Height(22), s.Radius(11), s.NoShrink(true),
 				s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
@@ -50,29 +70,8 @@ func (a *nativeApp) petToolbarPopover(key string, width, panelWidth, height floa
 				onClear()
 				a.invalidate()
 			})
-		})
-	} else {
-		triggerAttrs := []s.Attr{
-			s.Width(widthSig), s.Height(38), s.Padding(0, 11), s.Radius(8),
-			s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
-			s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(9), s.Opacity(opacity),
 		}
-		if disabled {
-			triggerAttrs = append(triggerAttrs, s.Cursor(s.CursorDefault))
-			trigger = ui.ButtonBase().Style(triggerAttrs...)
-		} else {
-			if !active {
-				triggerAttrs = append(triggerAttrs, s.Hover(s.Background(a.pal.hover)))
-			}
-			trigger = motionButton().Style(triggerAttrs...)
-		}
-		trigger.Children(func() {
-			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Start)).Children(func() {
-				ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(summary)
-			})
-		})
-		anchor = trigger
-	}
+	})
 	panelWidth = max32(panelWidth, width)
 	viewHeight := min32(height, 240)
 	popLayout := a.popoverLayout("toolbar:" + key)
@@ -91,14 +90,17 @@ func (a *nativeApp) petToolbarPopover(key string, width, panelWidth, height floa
 		}
 		poppedSig.Set(next)
 	})
+	entered := false
 	a.anchoredPopoverDialog(anchor, poppedSig, popLayout, "pet-toolbar-popover", panelWidth, viewHeight+10, func() bool {
 		if a.petsPopoverAnimate == key {
 			a.petsPopoverAnimate = ""
+			entered = true
 			return true
 		}
+		entered = false
 		return false
 	}, func() {
-		a.glassPopoverCard(panelWidth, 1, func() {
+		a.glassPopoverCardAnimated(panelWidth, 1, entered, func() {
 			ui.ScrollView().TrackScroll(a.scrollState("popover:"+key)).Style(s.Width(panelWidth-10), s.Height(viewHeight), s.MinHeight(0)).Children(func() {
 				ui.Column().Style(s.Width(panelWidth-10), s.Height(height), s.Gap(1)).Children(func() {
 					rows(panelWidth - 10)
@@ -373,7 +375,7 @@ func (a *nativeApp) petSpecialToolbarMenu() {
 	active := len(picked) > 0
 	showConflictHint := selected["星彩"] && selected["异色"] && f.SpecialAll
 	width := petToolbarMenuWidth(summary, false, false)
-	panelWidth := max32(width, 184)
+	panelWidth := max32(width, 192)
 	// 任意特殊(33) + 分割线(9) + 3 个选项(99) + 分割线(9) + 模式切换(34) + 留白(4)
 	height := float32(33 + 9 + len(petSpecialChoices)*33 + 9 + 34 + 4)
 	if showConflictHint {
@@ -411,7 +413,6 @@ func (a *nativeApp) petSpecialToolbarMenu() {
 				}
 				f.SpecialAll = false
 			}
-			a.petsState.collection.lastN = -1
 			a.invalidate()
 		})
 
@@ -429,7 +430,6 @@ func (a *nativeApp) petSpecialToolbarMenu() {
 				} else {
 					selected[kind] = true
 				}
-				a.petsState.collection.lastN = -1
 				a.invalidate()
 			})
 		}
@@ -471,7 +471,6 @@ func (a *nativeApp) petSpecialToolbarMenu() {
 				btn.OnClick(func() {
 					if f.SpecialAll != item.all {
 						f.SpecialAll = item.all
-						a.petsState.collection.lastN = -1
 						a.invalidate()
 					}
 				})
