@@ -215,8 +215,10 @@ type nativePetsState struct {
 	housePickerAnchor ui.Element
 	housePickerShiftX float32
 	housePickerShiftY float32
-	housePickerScale  float32
-	detailOpen        bool
+	housePickerScale   float32
+	toolbarPopoverOpen *ui.Signal[bool]
+	toolbarPopoverSpec *petToolbarPopoverSpec
+	detailOpen         bool
 	filter            filterState
 	filterDraft       filterState
 	sections          map[string]bool
@@ -558,8 +560,9 @@ func newNativeApp(build buildInfo, pinned bool) *nativeApp {
 			sort:            "box",
 			assignments:     map[string]bool{},
 			release:         map[string]bool{},
-			filterOpen:      ui.NewSignal(false),
-			housePickerOpen: ui.NewSignal(false),
+			filterOpen:         ui.NewSignal(false),
+			housePickerOpen:    ui.NewSignal(false),
+			toolbarPopoverOpen: ui.NewSignal(false),
 			detailOpen:      true,
 			sections: map[string]bool{
 				"skills":  true,
@@ -759,6 +762,7 @@ func (a *nativeApp) view() {
 	// 不再销毁重挂 DialogBase 导致遮罩和面板重播入场动画。
 	a.petFilterModal()
 	a.petHousePickerModal()
+	a.petToolbarPopoverHost()
 	a.catalogFilterModal()
 	a.catalogConfigModal()
 	a.productionDialog()

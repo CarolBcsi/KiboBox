@@ -8,9 +8,82 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+type petToolbarPopoverSpec struct {
+	key        string
+	anchor     ui.Element
+	panelWidth float32
+	viewHeight float32
+	height     float32
+	rows       func(float32)
+}
+
+func (a *nativeApp) petToolbarPopoverOpenSignal() *ui.Signal[bool] {
+	if a.petsState.toolbarPopoverOpen == nil {
+		a.petsState.toolbarPopoverOpen = ui.NewSignal(false)
+	}
+	return a.petsState.toolbarPopoverOpen
+}
+
+// petToolbarPopoverHost 挂在 a.rev 重建之外，保证在工具栏多选下拉中勾选选项刷新奇波列表时，
+// 弹层外壳（DialogBase 与 Liquid Glass 卡片）不会被卸载重挂而重复播放弹出/退场动画。
+func (a *nativeApp) petToolbarPopoverHost() {
+	openSig := a.petToolbarPopoverOpenSignal()
+	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
+		spec := a.petsState.toolbarPopoverSpec
+		if spec == nil {
+			backdrop.Style(s.Background(s.Transparent), s.Padding(0))
+			return
+		}
+		layout := a.popoverLayout("toolbar:" + spec.key)
+		if layout != nil && !layout.ready {
+			a.prepareAnchoredPopover(layout, spec.anchor, spec.panelWidth, spec.viewHeight+10)
+		}
+		var px, py, shiftX, shiftY float32
+		scale := float32(0.06)
+		if layout != nil {
+			px, py, shiftX, shiftY, scale = layout.px, layout.py, layout.shiftX, layout.shiftY, layout.scale
+		}
+		backdrop.Style(s.Background(s.Transparent), s.Padding(0), s.Align(s.Start), s.Justify(s.Start))
+		attrs := []s.Attr{
+			s.Position(s.Absolute), s.Left(px), s.Top(py),
+			s.Width(spec.panelWidth), s.MaxWidth(spec.panelWidth),
+			s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0),
+			ui.Animate(settingsGrowMotion),
+			s.Exit(s.Translate(shiftX, shiftY), s.Scale(scale)),
+		}
+		if a.petsPopoverAnimate == spec.key {
+			a.petsPopoverAnimate = ""
+			attrs = append(attrs, s.Enter(s.Translate(shiftX, shiftY), s.Scale(scale)))
+		}
+		panel.Style(attrs...).Label("pet-toolbar-popover").Children(func() {
+			a.glassPopoverCard(spec.panelWidth, 1, func() {
+				ui.Dynamic(func() {
+					_ = a.rev.Get()
+					cur := a.petsState.toolbarPopoverSpec
+					if cur == nil || cur.rows == nil {
+						return
+					}
+					ui.ScrollView().TrackScroll(a.scrollState("popover:"+cur.key)).Style(s.Width(cur.panelWidth-10), s.Height(cur.viewHeight), s.MinHeight(0)).Children(func() {
+						ui.Column().Style(s.Width(cur.panelWidth-10), s.Height(cur.height), s.Gap(1)).Children(func() {
+							cur.rows(cur.panelWidth - 10)
+						})
+					})
+				})
+			})
+		})
+	})
+	ui.Effect(func() {
+		if !openSig.Get() && a.petsState.toolbarPopoverSpec != nil {
+			if a.petsState.filterDraft.Open == a.petsState.toolbarPopoverSpec.key {
+				a.petsState.filterDraft.Open = ""
+			}
+		}
+	})
+}
+
 func (a *nativeApp) petToolbarPopover(key string, width, panelWidth, height float32, active, disabled bool, onClear func(), summary func(), rows func(float32)) {
-	open := a.petsState.filterDraft.Open == key
-	poppedSig := ui.NewSignal(open)
+	openSig := a.petToolbarPopoverOpenSignal()
+	open := a.petsState.filterDraft.Open == key && openSig.Peek()
 	bg, border := a.pal.paper, a.pal.line
 	if active {
 		bg, border = a.pal.accentSoft, a.pal.accent
@@ -66,7 +139,8 @@ func (a *nativeApp) petToolbarPopover(key string, width, panelWidth, height floa
 			})
 			clearBtn.OnClick(func() {
 				a.petsState.filterDraft.Open = ""
-				poppedSig.Set(false)
+				a.petsPopoverAnimate = ""
+				openSig.Set(false)
 				onClear()
 				a.invalidate()
 			})
@@ -74,43 +148,37 @@ func (a *nativeApp) petToolbarPopover(key string, width, panelWidth, height floa
 	})
 	panelWidth = max32(panelWidth, width)
 	viewHeight := min32(height, 240)
+	spec := &petToolbarPopoverSpec{
+		key:        key,
+		anchor:     anchor,
+		panelWidth: panelWidth,
+		viewHeight: viewHeight,
+		height:     height,
+		rows:       rows,
+	}
+	if open {
+		a.petsState.toolbarPopoverSpec = spec
+	}
 	popLayout := a.popoverLayout("toolbar:" + key)
 	trigger.OnClick(func() {
 		if disabled {
 			return
 		}
-		next := !poppedSig.Get()
-		if next {
+		isSelfOpen := openSig.Peek() && a.petsState.filterDraft.Open == key
+		if !isSelfOpen {
 			a.petsState.filterDraft.Open = key
 			a.petsPopoverAnimate = key
+			a.petsState.toolbarPopoverSpec = spec
 			a.prepareAnchoredPopover(popLayout, anchor, panelWidth, viewHeight+10)
+			if openSig.Peek() {
+				// 从另一个工具栏弹层直接切过来时，先关再开以刷新锚点位置
+				openSig.Set(false)
+			}
+			openSig.Set(true)
 		} else {
 			a.petsState.filterDraft.Open = ""
 			a.petsPopoverAnimate = ""
-		}
-		poppedSig.Set(next)
-	})
-	entered := false
-	a.anchoredPopoverDialog(anchor, poppedSig, popLayout, "pet-toolbar-popover", panelWidth, viewHeight+10, func() bool {
-		if a.petsPopoverAnimate == key {
-			a.petsPopoverAnimate = ""
-			entered = true
-			return true
-		}
-		entered = false
-		return false
-	}, func() {
-		a.glassPopoverCardAnimated(panelWidth, 1, entered, func() {
-			ui.ScrollView().TrackScroll(a.scrollState("popover:"+key)).Style(s.Width(panelWidth-10), s.Height(viewHeight), s.MinHeight(0)).Children(func() {
-				ui.Column().Style(s.Width(panelWidth-10), s.Height(height), s.Gap(1)).Children(func() {
-					rows(panelWidth - 10)
-				})
-			})
-		})
-	})
-	ui.Effect(func() {
-		if !poppedSig.Get() && a.petsState.filterDraft.Open == key {
-			a.petsState.filterDraft.Open = ""
+			openSig.Set(false)
 		}
 	})
 }
