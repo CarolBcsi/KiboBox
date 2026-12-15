@@ -2,6 +2,7 @@ package app
 
 import (
 	"log"
+	"runtime"
 
 	"github.com/egoist/mygo"
 )
@@ -35,13 +36,24 @@ func (a *nativeApp) ensureSystemTray() bool {
 		ID:      "kogyokubox",
 		Icon:    icon,
 		ToolTip: "小玉工具箱",
-		Menu:    menu,
 	})
 	if err != nil {
 		log.Printf("创建系统托盘失败：%v", err)
 		return false
 	}
 	a.tray = tray
+	a.tray.OnClick(a.showMainFromTray)
+	if runtime.GOOS == "linux" {
+		// Linux 的托盘实现需要保留菜单，面板会用激活事件触发 OnClick。
+		a.tray.SetMenu(menu)
+	} else {
+		// Windows 和 macOS 左键由 OnClick 唤出主窗口，右键只临时弹出菜单。
+		a.tray.OnRightClick(func() {
+			a.tray.SetMenu(menu)
+			defer a.tray.SetMenu(nil)
+			a.tray.PopUpMenu()
+		})
+	}
 	return true
 }
 
