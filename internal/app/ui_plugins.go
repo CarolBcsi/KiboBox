@@ -1792,7 +1792,7 @@ func (a *nativeApp) cloudSyncSettingsCard() {
 				toggleText = "高级设置 ▾"
 			}
 			motionButton().Style(
-				s.Height(26), s.Padding(0, 8), s.Radius(6),
+				s.Height(26), s.Padding(0, 8), s.Margin(0, 0, 0, -8), s.Radius(6),
 				s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
 			).Label("高级设置").Children(func() {
 				ui.Text(toggleText).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
