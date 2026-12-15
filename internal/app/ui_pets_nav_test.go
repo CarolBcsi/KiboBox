@@ -121,12 +121,12 @@ func TestPetToolbarPopoverEntersWithMotion(t *testing.T) {
 	app.petsState.filterDraft = app.petsState.filter.clone()
 	tt := ui.NewTester(app.view, 1260, 900)
 	tt.Frame()
-	if err := tt.Click("全部元素"); err != nil {
-		t.Fatalf("open element menu: %v", err)
+	if err := tt.Click("特殊类型"); err != nil {
+		t.Fatalf("open special menu: %v", err)
 	}
 	tt.Frame()
 	if _, ok := tt.Find("pet-toolbar-popover"); !ok {
-		t.Fatal("element menu did not open")
+		t.Fatal("special menu did not open")
 	}
 	if !tt.Animating() {
 		t.Fatal("element menu opened without enter motion")

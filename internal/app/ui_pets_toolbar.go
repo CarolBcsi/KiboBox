@@ -51,10 +51,7 @@ func (a *nativeApp) petsToolbar() {
 				}
 			})
 
-			if a.petsState.filter.Values["元素"] == nil {
-				a.petsState.filter.Values["元素"] = map[string]bool{}
-			}
-			a.petMultiToolbarMenu("pet-element", "全部元素", petElementChoices, a.petsState.filter.Values["元素"])
+			a.petSpecialToolbarMenu()
 
 			a.petHouseToolbarMenu()
 
@@ -213,31 +210,14 @@ func (a *nativeApp) petFilterChipList() []petFilterChip {
 			Remove: func() { f.Speed = "" },
 		})
 	}
-	if len(f.Values["特殊"]) > 0 {
-		variant := []string{}
-		others := []string{}
-		for _, kind := range sortedPetValues(f.Values["特殊"], []string{"星彩", "异色", "闪光"}) {
-			if kind == "星彩" || kind == "异色" {
-				variant = append(variant, kind)
-			} else {
-				others = append(others, kind)
-			}
-		}
-		parts := []string{}
-		if len(variant) > 0 {
-			parts = append(parts, strings.Join(variant, "/"))
-		}
-		parts = append(parts, others...)
-		join := " 或 "
-		if f.SpecialAll {
-			join = " 且 "
+	if len(f.Values["元素"]) > 0 {
+		elementOrder := make([]string, 0, len(petElementChoices))
+		for _, choice := range petElementChoices {
+			elementOrder = append(elementOrder, choice.Value)
 		}
 		chips = append(chips, petFilterChip{
-			Label: strings.Join(parts, join),
-			Remove: func() {
-				delete(f.Values, "特殊")
-				f.SpecialAll = false
-			},
+			Label:  "元素 " + strings.Join(sortedPetValues(f.Values["元素"], elementOrder), "、"),
+			Remove: func() { delete(f.Values, "元素") },
 		})
 	}
 	return chips

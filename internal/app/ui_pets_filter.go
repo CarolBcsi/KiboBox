@@ -390,35 +390,25 @@ func (a *nativeApp) petFilterPage(panel ui.Element) {
 					})
 				})
 
-				a.petFilterCard("特殊类型", func() {
-					ui.Row().Style(s.Gap(16), s.Align(s.Center)).Children(func() {
-						for _, kind := range []string{"星彩", "异色", "闪光"} {
-							checked := f.Values["特殊"][kind]
+				a.petFilterCard("元素", func() {
+					ui.Row().Style(s.Wrap(true), s.Gap(14), s.Align(s.Center)).Children(func() {
+						for _, choice := range petElementChoices {
+							choice := choice
+							checked := f.Values["元素"][choice.Value]
 							checkedSig := ui.NewSignal(checked)
-							ui.Checkbox(checkedSig, kind)
+							ui.Checkbox(checkedSig, choice.Label)
 							ui.Effect(func() {
 								if v := checkedSig.Get(); v != checked {
 									if v {
-										f.toggle("特殊", kind, false)
+										f.toggle("元素", choice.Value, false)
 									} else {
-										delete(f.Values["特殊"], kind)
+										delete(f.Values["元素"], choice.Value)
 									}
 									a.invalidate()
 								}
 							})
 						}
-						mode := "满足任一"
-						if f.SpecialAll {
-							mode = "同时满足"
-						}
-						ui.Box().Style(s.Grow(1))
-						a.petFilterSingleSelect("specialMode", mode, []string{"满足任一", "同时满足"}, 120, func(value string) {
-							f.SpecialAll = value == "同时满足"
-						})
 					})
-					if f.Values["特殊"]["星彩"] && f.Values["特殊"]["异色"] && f.SpecialAll {
-						ui.Text("星彩与异色互斥，同时满足时按「二选一」处理。").Style(s.FontSize(10.5), s.TextColor(a.pal.muted))
-					}
 				})
 			})
 		})

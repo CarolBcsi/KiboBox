@@ -320,3 +320,168 @@ func (a *nativeApp) petMultiToolbarMenu(key, emptyLabel string, choices []petMen
 		}
 	})
 }
+
+var petSpecialChoices = []string{"星彩", "异色", "闪光"}
+
+// petSpecialToolbarMenu 是首页工具栏的「特殊类型」多选下拉：
+// 顶部提供「任意特殊」一键快捷项，中间为星彩/异色/闪光多选，底部提供「满足任一 / 同时满足」切换。
+func (a *nativeApp) petSpecialToolbarMenu() {
+	f := &a.petsState.filter
+	if f.Values == nil {
+		f.Values = map[string]map[string]bool{}
+	}
+	if f.Values["特殊"] == nil {
+		f.Values["特殊"] = map[string]bool{}
+	}
+	selected := f.Values["特殊"]
+	anySpecial := selected["星彩"] && selected["异色"] && selected["闪光"] && !f.SpecialAll
+	picked := []string{}
+	for _, kind := range petSpecialChoices {
+		if selected[kind] {
+			picked = append(picked, kind)
+		}
+	}
+
+	summary := "特殊类型"
+	switch {
+	case anySpecial:
+		summary = "任意特殊"
+	case len(picked) == 1:
+		summary = picked[0]
+	case len(picked) > 1:
+		if f.SpecialAll {
+			variant := []string{}
+			others := []string{}
+			for _, kind := range picked {
+				if kind == "星彩" || kind == "异色" {
+					variant = append(variant, kind)
+				} else {
+					others = append(others, kind)
+				}
+			}
+			parts := []string{}
+			if len(variant) > 0 {
+				parts = append(parts, strings.Join(variant, "/"))
+			}
+			parts = append(parts, others...)
+			summary = strings.Join(parts, "+")
+		} else {
+			summary = strings.Join(picked, "/")
+		}
+	}
+
+	active := len(picked) > 0
+	showConflictHint := selected["星彩"] && selected["异色"] && f.SpecialAll
+	width := petToolbarMenuWidth(summary, false, false)
+	panelWidth := max32(width, 184)
+	// 任意特殊(33) + 分割线(9) + 3 个选项(99) + 分割线(9) + 模式切换(34) + 留白(4)
+	height := float32(33 + 9 + len(petSpecialChoices)*33 + 9 + 34 + 4)
+	if showConflictHint {
+		height += 30
+	}
+
+	a.petToolbarPopover("pet-special", width, panelWidth, height, active, false, func() {
+		delete(f.Values, "特殊")
+		f.SpecialAll = false
+		a.petsState.collection.lastN = -1
+	}, func() {
+		color := a.pal.ink
+		if active {
+			color = a.pal.accent
+		}
+		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
+			a.petToolbarIcon(iconSparkle, active)
+			textAttrs := []s.Attr{s.FontSize(12.5), s.TextColor(color), s.NoWrap(true), s.Ellipsis(summary)}
+			if active {
+				textAttrs = append(textAttrs, s.FontWeight(s.Bold))
+			}
+			ui.Text(summary).Style(textAttrs...)
+		})
+	}, func(rowWidth float32) {
+		// 1. 「任意特殊」一键快捷项
+		a.petFilterOptionRow(rowWidth, "任意特殊", anySpecial, false, func() {
+			if anySpecial {
+				for _, kind := range petSpecialChoices {
+					delete(selected, kind)
+				}
+				f.SpecialAll = false
+			} else {
+				for _, kind := range petSpecialChoices {
+					selected[kind] = true
+				}
+				f.SpecialAll = false
+			}
+			a.petsState.collection.lastN = -1
+			a.invalidate()
+		})
+
+		ui.Box().Style(s.Width(rowWidth), s.Height(1), s.Margin(4, 0, 4, 0), s.Background(a.pal.line))
+
+		// 2. 星彩 / 异色 / 闪光多选
+		for _, kind := range petSpecialChoices {
+			kind := kind
+			a.petFilterOptionRow(rowWidth, kind, selected[kind], false, func() {
+				if selected[kind] {
+					delete(selected, kind)
+					if len(selected) == 0 {
+						f.SpecialAll = false
+					}
+				} else {
+					selected[kind] = true
+				}
+				a.petsState.collection.lastN = -1
+				a.invalidate()
+			})
+		}
+
+		ui.Box().Style(s.Width(rowWidth), s.Height(1), s.Margin(4, 0, 4, 0), s.Background(a.pal.line))
+
+		// 3. 底部「满足任一 / 同时满足」两段切换
+		ui.Row().Style(
+			s.Width(rowWidth), s.Height(30), s.Padding(2), s.Gap(4),
+			s.Radius(8), s.Background(a.pal.hover), s.Align(s.Center),
+		).Children(func() {
+			for _, item := range []struct {
+				label string
+				all   bool
+			}{
+				{"满足任一", false},
+				{"同时满足", true},
+			} {
+				item := item
+				on := f.SpecialAll == item.all
+				btnAttrs := []s.Attr{
+					s.Grow(1), s.Height(26), s.Radius(6),
+					s.Align(s.Center), s.Justify(s.Center),
+				}
+				textColor := a.pal.muted
+				if on {
+					btnAttrs = append(btnAttrs, s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line))
+					textColor = a.pal.accent
+				} else {
+					btnAttrs = append(btnAttrs, s.Hover(s.Background(a.pal.paper)))
+				}
+				btn := motionButton().Style(btnAttrs...).Label(item.label).Children(func() {
+					tAttrs := []s.Attr{s.FontSize(12), s.TextColor(textColor), s.NoWrap(true)}
+					if on {
+						tAttrs = append(tAttrs, s.FontWeight(s.Bold))
+					}
+					ui.Text(item.label).Style(tAttrs...)
+				})
+				btn.OnClick(func() {
+					if f.SpecialAll != item.all {
+						f.SpecialAll = item.all
+						a.petsState.collection.lastN = -1
+						a.invalidate()
+					}
+				})
+			}
+		})
+
+		if showConflictHint {
+			ui.Text("星彩与异色互斥，同时满足时按「二选一」处理。").Style(
+				s.Width(rowWidth), s.Margin(4, 2, 0, 2), s.FontSize(10.5), s.LineHeight(1.3), s.TextColor(a.pal.muted),
+			)
+		}
+	})
+}

@@ -80,9 +80,70 @@ func TestPetFilterSingleSelectCommitsOnPick(t *testing.T) {
 	}
 }
 
-// 勾选星彩 + 异色并切到“同时满足”后，互斥提示要立刻出现。
+// 首页特殊类型下拉：支持「任意特殊」一键切换，且勾选星彩 + 异色并切到“同时满足”后互斥提示立刻出现。
 func TestPetFilterSpecialHintRefreshesImmediately(t *testing.T) {
 	app := newNativeApp(buildInfo{Version: "0.4.0", Display: "0.4.0"}, false)
+	app.pets = &nativePetExport{
+		Pets: []nativePet{{GUID: "1", PetID: 500611, Name: "梦华九尾"}},
+	}
+	app.page.Set(nativePagePets)
+	app.petsState.filter = newFilterState()
+	app.petsState.filterDraft = app.petsState.filter.clone()
+	tt := ui.NewTester(app.view, 1260, 900)
+	tt.Frame()
+
+	if err := tt.Click("特殊类型"); err != nil {
+		t.Fatalf("open special menu: %v", err)
+	}
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+
+	// 点击「任意特殊」应一键勾选星彩/异色/闪光并保持满足任一
+	if err := tt.Click("任意特殊"); err != nil {
+		t.Fatalf("click 任意特殊: %v", err)
+	}
+	tt.Frame()
+	for _, kind := range []string{"星彩", "异色", "闪光"} {
+		if !app.petsState.filter.Values["特殊"][kind] {
+			t.Fatalf("任意特殊 did not select %s", kind)
+		}
+	}
+	if app.petsState.filter.SpecialAll {
+		t.Fatal("任意特殊 should keep SpecialAll=false")
+	}
+
+	// 再次点击「任意特殊」清空
+	if err := tt.Click("任意特殊"); err != nil {
+		t.Fatalf("unclick 任意特殊: %v", err)
+	}
+	tt.Frame()
+	if len(app.petsState.filter.Values["特殊"]) != 0 {
+		t.Fatalf("second click on 任意特殊 should clear selection, got %+v", app.petsState.filter.Values["特殊"])
+	}
+
+	// 勾选星彩 + 异色并切到「同时满足」后互斥提示立刻出现
+	for _, label := range []string{"星彩", "异色"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("click %s: %v", label, err)
+		}
+		tt.Frame()
+	}
+	if err := tt.Click("同时满足"); err != nil {
+		t.Fatalf("pick special mode: %v", err)
+	}
+	tt.Frame()
+	if !app.petsState.filter.SpecialAll {
+		t.Fatal("special mode did not switch to all")
+	}
+	if _, ok := tt.Find("星彩与异色互斥，同时满足时按「二选一」处理。"); !ok {
+		t.Fatal("mutual exclusion hint did not refresh immediately")
+	}
+}
+
+// 筛选弹窗中「元素」卡片应支持多选并在应用后计入筛选条件与 chip。
+func TestPetFilterModalElementCard(t *testing.T) {
+	app := newNativeApp(buildInfo{Version: "0.4.0", Display: "0.4.0"}, false)
+	app.petsState.filter = newFilterState()
 	app.petsState.filterDraft = newFilterState()
 	app.petsState.filterOpen.Set(true)
 	tt := ui.NewTester(func() {
@@ -96,25 +157,19 @@ func TestPetFilterSpecialHintRefreshesImmediately(t *testing.T) {
 	tt.Frame()
 	tt.Scroll(ui.Point{X: 450, Y: 450}, 0, 600)
 	tt.Frame()
-	for _, label := range []string{"星彩", "异色"} {
-		if err := tt.Click(label); err != nil {
-			t.Fatalf("click %s: %v", label, err)
-		}
-		tt.Frame()
-	}
-	if err := tt.Click("满足任一"); err != nil {
-		t.Fatalf("open special mode: %v", err)
+	if err := tt.Click("火"); err != nil {
+		t.Fatalf("click 火 element: %v", err)
 	}
 	tt.Frame()
-	if err := tt.Click("同时满足"); err != nil {
-		t.Fatalf("pick special mode: %v", err)
+	if err := tt.Click("应用筛选"); err != nil {
+		t.Fatalf("click 应用筛选: %v", err)
 	}
 	tt.Frame()
-	if !app.petsState.filterDraft.SpecialAll {
-		t.Fatal("special mode did not switch to all")
+	if !app.petsState.filter.Values["元素"]["火"] {
+		t.Fatal("element filter 火 was not applied")
 	}
-	if _, ok := tt.Find("星彩与异色互斥，同时满足时按「二选一」处理。"); !ok {
-		t.Fatal("mutual exclusion hint did not refresh immediately")
+	if app.petFilterChipCount() != 1 {
+		t.Fatalf("expected filter chip count 1 for element filter, got %d", app.petFilterChipCount())
 	}
 }
 
