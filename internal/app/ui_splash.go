@@ -191,6 +191,14 @@ func (a *nativeApp) collectSplashWarmJobs() []splashWarmJob {
 		jobs = append(jobs, job)
 	}
 
+	addImage := func(path string, w, h float32) {
+		if path == "" {
+			return
+		}
+		size, pixel := imageThumbSpec(path, w, h)
+		add(splashWarmJob{path: path, size: size, pixel: pixel})
+	}
+
 	// 1. 图鉴页（最重：带阴影立绘 126px，最优先预热）
 	if a.catalog != nil {
 		for i := range a.catalog.Items {
@@ -199,32 +207,36 @@ func (a *nativeApp) collectSplashWarmJobs() []splashWarmJob {
 		}
 	}
 
-	// 2. 加工页产物图标
+	// 2. 加工页产物图标（与 a.image 的 2x 尺寸及 pixel 判定严格一致）
 	if a.crafting != nil {
-		craftSize := 38
+		var craftSize float32 = 38
 		if a.craft.mode == 1 {
 			craftSize = 26
 		}
 		for i := range a.crafting.Items {
-			add(splashWarmJob{path: nativeDataImagePath(a.crafting.Items[i].Image), size: craftSize, pixel: true})
+			addImage(nativeDataImagePath(a.crafting.Items[i].Image), craftSize, craftSize)
 		}
 	}
 
-	// 3. 烹饪页料理图标
+	// 3. 烹饪页料理图标（列表 38px 缩略图 + 首道料理详情 92px 大图）
 	if a.homestead != nil {
 		for i := range a.homestead.Foods {
-			add(splashWarmJob{path: nativeDataImagePath(a.homestead.Foods[i].Image), size: 38, pixel: true})
+			imgPath := nativeDataImagePath(a.homestead.Foods[i].Image)
+			addImage(imgPath, 38, 38)
+		}
+		if rows := a.filteredCookingFoods(); len(rows) > 0 {
+			addImage(nativeDataImagePath(rows[0].Food.Image), 92, 92)
 		}
 	}
 
 	// 4. 仓库页物品图标
 	if len(a.storageRows) > 0 {
-		storageSize := 38
+		var storageSize float32 = 38
 		if a.storage.mode == 1 {
 			storageSize = 26
 		}
 		for i := range a.storageRows {
-			add(splashWarmJob{path: a.storageIcon(&a.storageRows[i]), size: storageSize, pixel: true})
+			addImage(a.storageIcon(&a.storageRows[i]), storageSize, storageSize)
 		}
 	}
 	return jobs

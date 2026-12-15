@@ -82,9 +82,23 @@ func TestSplashWarmupPopulatesCaches(t *testing.T) {
 	if app.crafting != nil && len(app.crafting.Items) > 0 {
 		path := nativeDataImagePath(app.crafting.Items[0].Image)
 		if path != "" {
-			if _, hit := app.assets.lookup(thumbKey{Path: path, Size: 38, Pixel: true}); !hit {
-				t.Fatalf("craft first icon %q was not warmed", path)
+			size, pixel := imageThumbSpec(path, 38, 38)
+			if _, hit := app.assets.lookup(thumbKey{Path: path, Size: size, Pixel: pixel}); !hit {
+				t.Fatalf("craft first icon %q (size=%d pixel=%v) was not warmed", path, size, pixel)
 			}
+		}
+	}
+	if app.homestead != nil && len(app.homestead.Foods) > 0 {
+		for i := range app.homestead.Foods {
+			path := nativeDataImagePath(app.homestead.Foods[i].Image)
+			if path == "" {
+				continue
+			}
+			size, pixel := imageThumbSpec(path, 38, 38)
+			if _, hit := app.assets.lookup(thumbKey{Path: path, Size: size, Pixel: pixel}); !hit {
+				t.Fatalf("home dish icon %q (size=%d pixel=%v) was not warmed", path, size, pixel)
+			}
+			break
 		}
 	}
 }

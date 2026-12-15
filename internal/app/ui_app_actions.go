@@ -83,12 +83,18 @@ func (a *nativeApp) image(path string, w, h float32, fallback string) {
 	a.imageFiltered(path, w, h, fallback, false)
 }
 
+// imageThumbSpec 统一计算 a.image / a.imageFiltered 对应的缩略图缓存尺寸与像素风标志，
+// 供渲染与开屏预热共用，避免两处缓存键失配导致预热白跑。
+func imageThumbSpec(path string, w, h float32) (int, bool) {
+	return int(max32(w, h) * 2), strings.Contains(path, "art-pixel")
+}
+
 // imageFiltered 在普通图片基础上支持灰度。筛选不匹配的奇波只留黑白图标，
 // 比整张卡片降透明度更容易一眼分辨。
 func (a *nativeApp) imageFiltered(path string, w, h float32, fallback string, gray bool) {
-	size := int(max32(w, h) * 2)
+	size, pixel := imageThumbSpec(path, w, h)
 	var bmp *ui.Bitmap
-	if strings.Contains(path, "art-pixel") {
+	if pixel {
 		bmp = a.assets.pixelBitmap(path, size)
 	} else {
 		bmp = a.assets.bitmap(path, size)
