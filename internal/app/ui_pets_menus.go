@@ -201,8 +201,8 @@ func (a *nativeApp) petHouseToolbarMenu() {
 	for _, entry := range entries {
 		panelWidth = max32(panelWidth, nativeCatalogMeasureText(entry.Label, 13)+nativeCatalogMeasureText(entry.Count, 12)+48)
 	}
-	open := a.petsState.filterDraft.Open == "pet-house"
-	poppedSig := ui.NewSignal(open)
+	openSig := a.petToolbarPopoverOpenSignal()
+	open := a.petsState.filterDraft.Open == "pet-house" && openSig.Peek()
 	bg := a.pal.paper
 	if open {
 		bg = a.pal.hover
@@ -221,63 +221,66 @@ func (a *nativeApp) petHouseToolbarMenu() {
 	estListH := min32(float32(len(entries)*33+2), 320)
 	estPanelH := estListH + 48
 	popLayout := a.popoverLayout("toolbar:pet-house")
+	makeSpec := func() *petToolbarPopoverSpec {
+		querySig := ui.NewSignal("")
+		innerW := panelWidth - 10
+		return &petToolbarPopoverSpec{
+			key:        "pet-house",
+			anchor:     trigger,
+			panelWidth: panelWidth,
+			viewHeight: estPanelH - 10,
+			height:     estPanelH - 10,
+			cardGap:    5,
+			body: func() {
+				a.searchField("搜索小屋", querySig, s.Width(innerW), s.Height(32), s.Radius(9), s.Padding(0, 6, 0, 9))
+				ui.Dynamic(func() {
+					q := strings.TrimSpace(querySig.Get())
+					filtered := make([]houseEntry, 0, len(entries))
+					for _, entry := range entries {
+						if q == "" || petHouseMatchesQuery(entry.Index, entry.Label, q) {
+							filtered = append(filtered, entry)
+						}
+					}
+					if len(filtered) == 0 {
+						ui.Box().Style(s.Width(innerW), s.Height(40), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							ui.Text("没有匹配的小屋").Style(s.FontSize(12), s.TextColor(a.pal.muted))
+						})
+						return
+					}
+					listHeight := float32(len(filtered)*33 + 2)
+					viewHeight := min32(listHeight, 320)
+					ui.ScrollView().TrackScroll(a.scrollState("popover:pet-house")).Style(s.Width(innerW), s.Height(viewHeight), s.MinHeight(0)).Children(func() {
+						ui.Column().Style(s.Width(innerW), s.Height(listHeight), s.Gap(1)).Children(func() {
+							for _, entry := range filtered {
+								entry := entry
+								a.petSelectOptionRow(innerW, entry.Label, entry.Count, a.petsState.box == entry.Value, false, func() {
+									a.petsState.filterDraft.Open = ""
+									a.petsPopoverAnimate = ""
+									openSig.Set(false)
+									a.switchPetHouse(entry.Value, 0)
+								})
+							}
+						})
+					})
+				})
+			},
+		}
+	}
 	trigger.OnClick(func() {
-		next := !poppedSig.Get()
-		if next {
+		isSelfOpen := openSig.Peek() && a.petsState.filterDraft.Open == "pet-house"
+		if !isSelfOpen {
 			a.petsState.filterDraft.Open = "pet-house"
 			a.petsPopoverAnimate = "pet-house"
+			a.petsState.toolbarPopoverSpec = makeSpec()
 			a.prepareAnchoredPopover(popLayout, trigger, panelWidth, estPanelH)
+			if openSig.Peek() {
+				openSig.Set(false)
+			}
+			openSig.Set(true)
 		} else {
 			a.petsState.filterDraft.Open = ""
 			a.petsPopoverAnimate = ""
-		}
-		poppedSig.Set(next)
-	})
-	a.anchoredPopoverDialog(trigger, poppedSig, popLayout, "pet-toolbar-popover", panelWidth, estPanelH, func() bool {
-		if a.petsPopoverAnimate == "pet-house" {
-			a.petsPopoverAnimate = ""
-			return true
-		}
-		return false
-	}, func() {
-		querySig := ui.NewSignal("")
-		innerW := panelWidth - 10
-		a.glassPopoverCard(panelWidth, 5, func() {
-			a.searchField("搜索小屋", querySig, s.Width(innerW), s.Height(32), s.Radius(9), s.Padding(0, 6, 0, 9))
-			ui.Dynamic(func() {
-				q := strings.TrimSpace(querySig.Get())
-				filtered := make([]houseEntry, 0, len(entries))
-				for _, entry := range entries {
-					if q == "" || petHouseMatchesQuery(entry.Index, entry.Label, q) {
-						filtered = append(filtered, entry)
-					}
-				}
-				if len(filtered) == 0 {
-					ui.Box().Style(s.Width(innerW), s.Height(40), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						ui.Text("没有匹配的小屋").Style(s.FontSize(12), s.TextColor(a.pal.muted))
-					})
-					return
-				}
-				listHeight := float32(len(filtered)*33 + 2)
-				viewHeight := min32(listHeight, 320)
-				ui.ScrollView().TrackScroll(a.scrollState("popover:pet-house")).Style(s.Width(innerW), s.Height(viewHeight), s.MinHeight(0)).Children(func() {
-					ui.Column().Style(s.Width(innerW), s.Height(listHeight), s.Gap(1)).Children(func() {
-						for _, entry := range filtered {
-							entry := entry
-							a.petSelectOptionRow(innerW, entry.Label, entry.Count, a.petsState.box == entry.Value, false, func() {
-								a.petsState.filterDraft.Open = ""
-								poppedSig.Set(false)
-								a.switchPetHouse(entry.Value, 0)
-							})
-						}
-					})
-				})
-			})
-		})
-	})
-	ui.Effect(func() {
-		if !poppedSig.Get() && a.petsState.filterDraft.Open == "pet-house" {
-			a.petsState.filterDraft.Open = ""
+			openSig.Set(false)
 		}
 	})
 }

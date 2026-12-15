@@ -14,7 +14,9 @@ type petToolbarPopoverSpec struct {
 	panelWidth float32
 	viewHeight float32
 	height     float32
+	cardGap    float32
 	rows       func(float32)
+	body       func()
 }
 
 func (a *nativeApp) petToolbarPopoverOpenSignal() *ui.Signal[bool] {
@@ -24,7 +26,7 @@ func (a *nativeApp) petToolbarPopoverOpenSignal() *ui.Signal[bool] {
 	return a.petsState.toolbarPopoverOpen
 }
 
-// petToolbarPopoverHost 挂在 a.rev 重建之外，保证在工具栏多选下拉中勾选选项刷新奇波列表时，
+// petToolbarPopoverHost 挂在 a.rev 重建之外，保证在工具栏下拉中勾选选项或切换小屋触发 a.invalidate() 时，
 // 弹层外壳（DialogBase 与 Liquid Glass 卡片）不会被卸载重挂而重复播放弹出/退场动画。
 func (a *nativeApp) petToolbarPopoverHost() {
 	openSig := a.petToolbarPopoverOpenSignal()
@@ -55,8 +57,16 @@ func (a *nativeApp) petToolbarPopoverHost() {
 			a.petsPopoverAnimate = ""
 			attrs = append(attrs, s.Enter(s.Translate(shiftX, shiftY), s.Scale(scale)))
 		}
+		cardGap := spec.cardGap
+		if cardGap <= 0 {
+			cardGap = 1
+		}
 		panel.Style(attrs...).Label("pet-toolbar-popover").Children(func() {
-			a.glassPopoverCard(spec.panelWidth, 1, func() {
+			a.glassPopoverCard(spec.panelWidth, cardGap, func() {
+				if spec.body != nil {
+					spec.body()
+					return
+				}
 				ui.Dynamic(func() {
 					_ = a.rev.Get()
 					cur := a.petsState.toolbarPopoverSpec
