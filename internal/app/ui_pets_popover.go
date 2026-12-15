@@ -504,7 +504,7 @@ func (a *nativeApp) petSpecialToolbarMenu() {
 
 		ui.Box().Style(s.Width(rowWidth), s.Height(1), s.Margin(4, 0, 4, 0), s.Background(a.pal.line))
 
-		// 3. 底部「满足任一 / 同时满足」两段切换
+		// 3. 底部「任一 / 同时」两段滑动胶囊切换
 		ui.Row().Style(
 			s.Width(rowWidth), s.Height(30), s.Padding(2), s.Gap(4),
 			s.Radius(8), s.Background(a.pal.hover), s.Align(s.Center),
@@ -519,22 +519,25 @@ func (a *nativeApp) petSpecialToolbarMenu() {
 				item := item
 				on := f.SpecialAll == item.all
 				btnAttrs := []s.Attr{
-					s.Grow(1), s.Height(26), s.Radius(6),
-					s.Align(s.Center), s.Justify(s.Center),
+					s.Grow(1), s.Height(26), s.Radius(6), s.Position(s.Relative),
+					s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
 				}
 				textColor := a.pal.muted
 				if on {
-					btnAttrs = append(btnAttrs, s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line))
 					textColor = a.pal.accent
 				} else {
 					btnAttrs = append(btnAttrs, s.Hover(s.Background(a.pal.paper)))
 				}
-				btn := motionButton().Style(btnAttrs...).Label(item.label).Children(func() {
-					tAttrs := []s.Attr{s.FontSize(12), s.TextColor(textColor), s.NoWrap(true)}
+				btn := motionButton().Key("pet-special-mode-" + item.label).Style(btnAttrs...).Label(item.label).Children(func() {
+					if on {
+						a.selectionPill("pet-special-mode", 6, a.pal.paper, selectionPillMotion,
+							s.BorderWidth(1), s.BorderColor(a.pal.line), s.Shadow(pillIndicatorShadow)).Key("pill")
+					}
+					tAttrs := []s.Attr{s.Position(s.Relative), s.ZIndex(1), s.FontSize(12), s.TextColor(textColor), s.NoWrap(true)}
 					if on {
 						tAttrs = append(tAttrs, s.FontWeight(s.Bold))
 					}
-					ui.Text(item.label).Style(tAttrs...)
+					ui.Text(item.label).Key("label").Style(tAttrs...)
 				})
 				btn.OnClick(func() {
 					if f.SpecialAll != item.all {
