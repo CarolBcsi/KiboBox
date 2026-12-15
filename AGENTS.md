@@ -9,15 +9,15 @@
 - 包职责：
   - `internal/data/`：静态配置与快照结构（`NativeInventory`、`NativeWeekly`、`NativeCurrencies` 等）。
   - `internal/config/`：`UserSettings`，持久化于 `%LOCALAPPDATA%\KogyokuBox\settings.json`。
-  - `internal/plugin/`：与 `KogyokuPetPlugin` 通信、读写快照缓存，以及 `mergePartialInventory` 增量合并。
+  - `internal/plugin/`：与 `KogyokuPetPlugin` 通信、读写快照缓存，以及 `MergePartialInventory` 统一增量合并。
   - `internal/app/`：界面与交互状态；启动恢复在 `app_data_bind.go`（`loadLocalData`）。
 
 ## 3. 游戏数据与业务约定
 - **货币采集（插件侧 `../KogyokuBox-Plugin/mods/kogyoku.petbridge/stages_items.lua`）**：
-  - 统一通过 `L_PlayerStore:getCurrencyNum(cid)` 读取：`1` 秘虹晶、`2` 尤尼、`3` 原初之流、`103` 家园币（闪亮的硬币）、`104` 周本剩余次数、`411` 晶钥石、`412` 异辉晶钥石、`901` 星虹、`2001` 共鸣晶珀。
+  - 统一通过 `L_PlayerStore:getCurrencyNum(cid)` 读取：`1` 秘虹晶、`2` 尤尼、`3` 原初之流、`103` 家园币（闪亮的硬币）、`104` 周本剩余次数、`411` 晶钥石、`412` 异辉晶钥石、`901` 星虹、`2001` 幻域兽每周星结（共鸣晶珀）、`200030` 服务器上次体力恢复时间戳。
   - **星虹只取 `901`**（`901` 与 `902` 返回同一份镜像值，切勿相加）。
   - 背包常规道具（如 `501000` 纯粹忆痕、`501001` 璀璨忆痕、`501002` 析光忆痕）已由 `C_BagMgr:getAllItem()` 自动收入 `inventory.items`，无需重复采。
-  - 新增 `partial_status` 状态段时，必须同步更新 `internal/plugin/pet_plugin.go` 的 `mergePartialInventory` 与 `internal/app/ui_plugins.go` 的增量合并逻辑，否则会被轻量状态包冲掉。
+  - 新增 `partial_status` 状态段时，只需在 `internal/plugin/pet_plugin.go` 的 `MergePartialInventory` 中补充一次即可，磁盘快照缓存与 `internal/app/ui_plugins.go` 内存态共用此唯一实现。
 - **周期刷新时间**：
   - 轮换深渊（14 天周期）与稀有奇波（周一/周四）均为 **04:00** 刷新；
   - **本周出售硬币上限**（家园交易站）为 **周一 00:00** 刷新。

@@ -795,7 +795,7 @@ func TestWritePetPluginCacheMergesPartialStatus(t *testing.T) {
 
 	fullSnap := &petPluginSnapshot{
 		PetsRaw:      json.RawMessage(`{"total_pets":1,"pets":[]}`),
-		InventoryRaw: json.RawMessage(`{"items":[{"id":101,"count":5}],"stamina":{"current":100,"max":300,"droplet_expire_at":1799000000},"weekly":{"home_sell_income":9932111,"home_sell_limit":10000000}}`),
+		InventoryRaw: json.RawMessage(`{"items":[{"id":101,"count":5}],"stamina":{"current":100,"max":300,"droplet_expire_at":1799000000},"weekly":{"home_sell_income":9932111,"home_sell_limit":10000000},"currencies":{"home_coin":1000,"yuni":2000}}`),
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	if err := writePetPluginCache(fullSnap, now); err != nil {
@@ -804,14 +804,14 @@ func TestWritePetPluginCacheMergesPartialStatus(t *testing.T) {
 
 	statusOnly := &petPluginSnapshot{
 		PartialInventory: true,
-		InventoryRaw:     json.RawMessage(`{"partial_status":true,"stamina":{"current":120,"max":300,"droplet_expire_at":0},"weekly":{"home_sell_income":10000000,"home_sell_limit":10000000}}`),
+		InventoryRaw:     json.RawMessage(`{"partial_status":true,"stamina":{"current":120,"max":300,"droplet_expire_at":0},"weekly":{"home_sell_income":10000000,"home_sell_limit":10000000},"currencies":{"home_coin":1500,"yuni":2500}}`),
 	}
 	if err := writePetPluginCache(statusOnly, now.Add(time.Minute)); err != nil {
 		t.Fatalf("writePetPluginCache(statusOnly) failed: %v", err)
 	}
 
 	cached, _, ok := readPetPluginCache()
-	if !ok || cached == nil || cached.Inventory == nil || cached.Inventory.Weekly == nil || cached.Inventory.Stamina == nil {
+	if !ok || cached == nil || cached.Inventory == nil || cached.Inventory.Weekly == nil || cached.Inventory.Stamina == nil || cached.Inventory.Currencies == nil {
 		t.Fatalf("readPetPluginCache() invalid: ok=%v cached=%#v", ok, cached)
 	}
 	if string(cached.PetsRaw) != `{"total_pets":1,"pets":[]}` {
@@ -825,6 +825,32 @@ func TestWritePetPluginCacheMergesPartialStatus(t *testing.T) {
 	}
 	if cached.Inventory.Stamina.Current != 120 || cached.Inventory.Stamina.DropletExpireAt != 1799000000 {
 		t.Fatalf("Stamina = %#v, want current=120 & preserved droplet_expire_at", cached.Inventory.Stamina)
+	}
+	if cached.Inventory.Currencies.HomeCoin != 1500 || cached.Inventory.Currencies.Yuni != 2500 {
+		t.Fatalf("Currencies = %#v, want home_coin=1500 yuni=2500", cached.Inventory.Currencies)
+	}
+
+	// 验证内存态合并与磁盘缓存使用同一份逻辑，且不会共享指针导致串改
+	nebula := 2
+	memBase := &nativeInventory{
+		Stamina:    &nativeStamina{Current: 100, Max: 300, DropletExpireAt: 1799000000},
+		Currencies: &nativeCurrencies{HomeCoin: 1000},
+	}
+	memPatch := &nativeInventory{
+		Stamina:    &nativeStamina{Current: 120, Max: 300, DropletExpireAt: 0},
+		Weekly:     &nativeWeekly{HomeSellIncome: 10000000, NebulaObtainCount: &nebula},
+		Currencies: &nativeCurrencies{HomeCoin: 1500},
+	}
+	mergePartialInventory(memBase, memPatch)
+	nebula = 99
+	if memBase.Stamina.Current != 120 || memBase.Stamina.DropletExpireAt != 1799000000 {
+		t.Fatalf("memBase.Stamina = %#v, want current=120 & preserved droplet_expire_at", memBase.Stamina)
+	}
+	if memBase.Weekly == nil || memBase.Weekly.NebulaObtainCount == nil || *memBase.Weekly.NebulaObtainCount != 2 {
+		t.Fatalf("memBase.Weekly = %#v, want isolated NebulaObtainCount=2", memBase.Weekly)
+	}
+	if memBase.Currencies == nil || memBase.Currencies.HomeCoin != 1500 {
+		t.Fatalf("memBase.Currencies = %#v, want HomeCoin=1500", memBase.Currencies)
 	}
 }
 

@@ -1211,37 +1211,61 @@ type petPluginCacheFile struct {
 	Inventory json.RawMessage `json:"inventory,omitempty"`
 }
 
+// MergePartialInventory 将轻量状态包（partial_status）中的增量状态段合并进 base，
+// 并返回本次更新的 JSON 字段映射（供磁盘快照缓存写回）。
+// 磁盘快照缓存与 UI 内存态共用此唯一实现，后续新增增量状态段只需维护这一处。
+func MergePartialInventory(base, partial *data.NativeInventory) map[string]any {
+	if base == nil || partial == nil {
+		return nil
+	}
+	updated := make(map[string]any, 3)
+	if partial.Stamina != nil {
+		st := *partial.Stamina
+		// 轻量状态包不扫背包，droplet_expire_at 为 0 时保留上次全量采到的水滴过期时间。
+		if st.DropletExpireAt == 0 && base.Stamina != nil {
+			st.DropletExpireAt = base.Stamina.DropletExpireAt
+		}
+		base.Stamina = &st
+		updated["stamina"] = base.Stamina
+	}
+	if partial.Weekly != nil {
+		wk := *partial.Weekly
+		if wk.NebulaObtainCount != nil {
+			v := *wk.NebulaObtainCount
+			wk.NebulaObtainCount = &v
+		}
+		if wk.VelvetObtainCount != nil {
+			v := *wk.VelvetObtainCount
+			wk.VelvetObtainCount = &v
+		}
+		base.Weekly = &wk
+		updated["weekly"] = base.Weekly
+	}
+	if partial.Currencies != nil {
+		cur := *partial.Currencies
+		base.Currencies = &cur
+		updated["currencies"] = base.Currencies
+	}
+	return updated
+}
+
 func mergePartialInventoryRaw(prevRaw, partialRaw json.RawMessage) json.RawMessage {
 	if len(prevRaw) == 0 || prevRaw[0] != '{' {
 		return partialRaw
 	}
-	var base map[string]json.RawMessage
-	var patch map[string]json.RawMessage
-	if json.Unmarshal(prevRaw, &base) != nil || json.Unmarshal(partialRaw, &patch) != nil {
+	var baseMap map[string]json.RawMessage
+	var baseInv, patchInv data.NativeInventory
+	if json.Unmarshal(prevRaw, &baseMap) != nil ||
+		json.Unmarshal(prevRaw, &baseInv) != nil ||
+		json.Unmarshal(partialRaw, &patchInv) != nil {
 		return prevRaw
 	}
-	if newStamRaw, ok := patch["stamina"]; ok && len(newStamRaw) > 0 {
-		// 轻量状态包不扫背包，droplet_expire_at 为 0 时保留上次全量采到的水滴过期时间。
-		var oldStam, newStam map[string]any
-		if json.Unmarshal(base["stamina"], &oldStam) == nil && json.Unmarshal(newStamRaw, &newStam) == nil {
-			if exp, ok := newStam["droplet_expire_at"].(float64); !ok || exp == 0 {
-				if prevExp, ok := oldStam["droplet_expire_at"].(float64); ok && prevExp > 0 {
-					newStam["droplet_expire_at"] = int64(prevExp)
-					if merged, err := json.Marshal(newStam); err == nil {
-						newStamRaw = merged
-					}
-				}
-			}
+	for key, val := range MergePartialInventory(&baseInv, &patchInv) {
+		if raw, err := json.Marshal(val); err == nil {
+			baseMap[key] = raw
 		}
-		base["stamina"] = newStamRaw
 	}
-	if newWeeklyRaw, ok := patch["weekly"]; ok && len(newWeeklyRaw) > 0 {
-		base["weekly"] = newWeeklyRaw
-	}
-	if newCurRaw, ok := patch["currencies"]; ok && len(newCurRaw) > 0 {
-		base["currencies"] = newCurRaw
-	}
-	merged, err := json.Marshal(base)
+	merged, err := json.Marshal(baseMap)
 	if err != nil {
 		return prevRaw
 	}

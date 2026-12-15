@@ -1363,21 +1363,7 @@ func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 	if snapshot.Inventory != nil {
 		if snapshot.PartialInventory {
 			if a.inventory != nil {
-				if snapshot.Inventory.Stamina != nil {
-					st := *snapshot.Inventory.Stamina
-					if st.DropletExpireAt == 0 && a.inventory.Stamina != nil {
-						st.DropletExpireAt = a.inventory.Stamina.DropletExpireAt
-					}
-					a.inventory.Stamina = &st
-				}
-				if snapshot.Inventory.Weekly != nil {
-					wk := *snapshot.Inventory.Weekly
-					a.inventory.Weekly = &wk
-				}
-				if snapshot.Inventory.Currencies != nil {
-					cur := *snapshot.Inventory.Currencies
-					a.inventory.Currencies = &cur
-				}
+				mergePartialInventory(a.inventory, snapshot.Inventory)
 				a.syncRareKiboBaselines(now)
 			}
 		} else {

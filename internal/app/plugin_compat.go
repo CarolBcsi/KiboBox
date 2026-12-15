@@ -92,3 +92,7 @@ func writePetPluginCache(snapshot *petPluginSnapshot, savedAt time.Time) error {
 func readPetPluginCache() (*petPluginSnapshot, time.Time, bool) {
 	return plugin.ReadPetPluginCache()
 }
+
+func mergePartialInventory(base, partial *nativeInventory) map[string]any {
+	return plugin.MergePartialInventory(base, partial)
+}
