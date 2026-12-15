@@ -37,10 +37,6 @@ func Run() {
 	updater.ApplyPendingUpdate()
 
 	mygo.App.SetName("小玉工具箱")
-	// 启动时先找一次游戏数据：找到就静默写进设置，找不到保持离线模式，不阻塞窗口。
-	if _, err := probeDataSource(true); err != nil {
-		log.Printf("数据源检测失败: %v", err)
-	}
 	// 置顶是窗口自己的状态，必须在 NewWindow 之前读出来，否则启动那一下要先被别的窗口压住。
 	pinned := readAlwaysOnTop()
 
@@ -79,6 +75,12 @@ func Run() {
 			log.Printf("应用程序图标失败: %v", err)
 		}
 		application.startSplashWarmup()
+		// 后台静默探测游戏数据源并写入配置，避免在窗口弹出前重复解析快照或扫描多盘符目录。
+		go func() {
+			if _, err := probeDataSource(true); err != nil {
+				log.Printf("数据源检测失败: %v", err)
+			}
+		}()
 		application.initStartupUpdateCheck()
 		application.initStartupPluginUpdateCheck()
 		// 旧版按哈希分目录的安装先迁到固定目录，采集桥和游戏注入都跟着换过去。

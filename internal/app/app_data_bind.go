@@ -48,12 +48,22 @@ func (a *nativeApp) loadLocalData() {
 		a.mirrorCustomSig.Set(a.settings.GitHubMirrorCustom)
 	}
 	// 只要存在上次成功采集的插件快照，即使插件暂时停用或已卸载也优先保留，避免调试重装或退回更旧的本地 JSON 时丢数据。
+	// 将快照读取与内置静态核心表并发执行，把静态表解压耗时藏进快照反序列化时间内。
 	var pluginCache *petPluginSnapshot
 	var pluginCacheAt time.Time
+	var cacheDone chan struct{}
 	if !keepPlugin {
-		if snapshot, savedAt, ok := readPetPluginCache(); ok {
-			pluginCache, pluginCacheAt = snapshot, savedAt
-		}
+		cacheDone = make(chan struct{})
+		go func() {
+			defer close(cacheDone)
+			if snapshot, savedAt, ok := readPetPluginCache(); ok {
+				pluginCache, pluginCacheAt = snapshot, savedAt
+			}
+		}()
+	}
+	core := loadStaticCoreData()
+	if cacheDone != nil {
+		<-cacheDone
 	}
 	if page, ok := parseNativePageKey(a.settings.LastPage); ok {
 		a.page.Set(page)
@@ -90,7 +100,6 @@ func (a *nativeApp) loadLocalData() {
 	}
 	a.syncCookPlotsFromInventory()
 	a.syncRareKiboBaselines(time.Now())
-	core := loadStaticCoreData()
 	a.crafting, a.craftingErr = core.crafting, core.craftingErr
 	a.catalog, a.catalogErr = core.catalog, core.catalogErr
 	a.homestead, a.homesteadErr = core.homestead, core.homesteadErr
