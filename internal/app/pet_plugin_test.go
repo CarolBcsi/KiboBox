@@ -910,3 +910,33 @@ func TestCloudSyncSettingsPersistenceAndUI(t *testing.T) {
 		t.Fatal("settingsCloudSyncPage did not render cloud sync push button")
 	}
 }
+
+func TestCloudSyncEdgeGuards(t *testing.T) {
+	app := newNativeApp(buildInfo{Version: "0.5.5", Display: "0.5.5"}, false)
+	app.settings = UserSettings{
+		CloudSyncEnabled:  true,
+		CloudSyncEndpoint: "https://sync.example.workers.dev",
+		CloudSyncToken:    "demo-bearer-token",
+	}
+
+	// 上传进行中收到防抖触发的自动同步，应记为 pending 待当前请求结束后补发。
+	app.cloudSyncBusy = true
+	app.runCloudSync(false)
+	if !app.cloudSyncPending {
+		t.Fatal("expected cloudSyncPending=true when auto sync arrives while busy")
+	}
+
+	// 停止定时器（如关闭开关/退出）时应一并清掉 pending，避免尾随补发。
+	app.stopCloudSyncTimer()
+	if app.cloudSyncPending {
+		t.Fatal("expected stopCloudSyncTimer to clear cloudSyncPending")
+	}
+
+	// 关闭开关后踩中已入队的自动同步回调，不应再置 pending 或触发推送。
+	app.settings.CloudSyncEnabled = false
+	app.cloudSyncBusy = true
+	app.runCloudSync(false)
+	if app.cloudSyncPending {
+		t.Fatal("expected cloudSyncPending=false when cloud sync is disabled")
+	}
+}

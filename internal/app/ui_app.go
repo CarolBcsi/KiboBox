@@ -313,6 +313,7 @@ type pluginSyncDomain struct {
 	petBridgeExternal       bool
 	cloudSyncTimer          *time.Timer
 	cloudSyncBusy           bool
+	cloudSyncPending        bool
 	cloudSyncLastHash       string
 	cloudSyncLastAt         time.Time
 	cloudSyncLastSize       int

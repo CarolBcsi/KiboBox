@@ -1410,6 +1410,7 @@ func (a *nativeApp) stopCloudSyncTimer() {
 		a.cloudSyncTimer.Stop()
 		a.cloudSyncTimer = nil
 	}
+	a.cloudSyncPending = false
 }
 
 func (a *nativeApp) scheduleCloudSync() {
@@ -1434,15 +1435,22 @@ func (a *nativeApp) scheduleCloudSync() {
 }
 
 func (a *nativeApp) runCloudSync(manual bool) {
-	if a.cloudSyncBusy {
-		return
-	}
 	// 在 UI 线程按值拷贝配置与去重摘要，严禁在后台 goroutine 读取 a.settings。
 	cfg := cloudSyncConfig{
 		Enabled:   a.settings.CloudSyncEnabled,
 		Endpoint:  strings.TrimSpace(a.settings.CloudSyncEndpoint),
 		Token:     strings.TrimSpace(a.settings.CloudSyncToken),
 		UserAgent: "KogyokuBox/" + a.build.Version,
+	}
+	if !manual && (!cfg.Enabled || cfg.Endpoint == "" || cfg.Token == "") {
+		a.cloudSyncPending = false
+		return
+	}
+	if a.cloudSyncBusy {
+		if !manual {
+			a.cloudSyncPending = true
+		}
+		return
 	}
 	lastHash := a.cloudSyncLastHash
 	if manual {
@@ -1453,6 +1461,7 @@ func (a *nativeApp) runCloudSync(manual bool) {
 		return
 	}
 	a.cloudSyncBusy = true
+	a.cloudSyncPending = false
 	a.cloudSyncErr = ""
 	a.invalidate()
 
@@ -1470,25 +1479,28 @@ func (a *nativeApp) runCloudSync(manual bool) {
 						Subtitle: err.Error(),
 					})
 				}
-				a.invalidate()
-				return
-			}
-			a.cloudSyncErr = ""
-			if res.Hash != "" {
-				a.cloudSyncLastHash = res.Hash
-			}
-			if !res.Skipped {
-				a.cloudSyncLastAt = res.SyncedAt
-				a.cloudSyncLastSize = res.Bytes
-			}
-			if manual {
-				a.pushToast(ToastItem{
-					Key:   "cloud-sync",
-					Level: ToastSuccess,
-					Title: "云同步成功（" + formatCloudSyncBytes(res.Bytes) + "）",
-				})
+			} else {
+				a.cloudSyncErr = ""
+				if res.Hash != "" {
+					a.cloudSyncLastHash = res.Hash
+				}
+				if !res.Skipped {
+					a.cloudSyncLastAt = res.SyncedAt
+					a.cloudSyncLastSize = res.Bytes
+				}
+				if manual {
+					a.pushToast(ToastItem{
+						Key:   "cloud-sync",
+						Level: ToastSuccess,
+						Title: "云同步成功（" + formatCloudSyncBytes(res.Bytes) + "）",
+					})
+				}
 			}
 			a.invalidate()
+			if a.cloudSyncPending {
+				a.cloudSyncPending = false
+				a.runCloudSync(false)
+			}
 		})
 	}()
 }
