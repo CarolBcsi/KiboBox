@@ -36,6 +36,7 @@ const (
 	settingsPageShortcuts  = "shortcuts"
 	settingsPageAbout      = "about"
 	settingsPagePlugins    = "plugins"
+	settingsPageCloudSync  = "cloud-sync"
 	settingsPanelWidth     = 920
 	settingsPanelHeight    = 640
 )
@@ -49,6 +50,7 @@ var settingsTabs = []struct {
 	{settingsPageAppearance, "外观"},
 	{settingsPageShortcuts, "快捷键"},
 	{settingsPagePlugins, "插件（实验性）"},
+	{settingsPageCloudSync, "云同步"},
 	{settingsPageAbout, "关于与更新"},
 }
 
@@ -373,6 +375,8 @@ func (a *nativeApp) settingsPages() {
 		a.settingsAboutPage("关于与更新", spotlight)
 	case settingsPagePlugins:
 		a.settingsPluginsPage()
+	case settingsPageCloudSync:
+		a.settingsCloudSyncPage()
 	}
 }
 

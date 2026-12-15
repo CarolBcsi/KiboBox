@@ -194,8 +194,6 @@ func (a *nativeApp) settingsPluginsPage() {
 			}
 		})
 	}
-	ui.Box().Style(s.Height(10))
-	a.cloudSyncSettingsCard()
 }
 
 func (a *nativeApp) pluginModSectionHeader(title string, count int, collapsed bool, onToggle, right func()) {
@@ -1503,6 +1501,11 @@ func formatCloudSyncBytes(n int) string {
 		return fmt.Sprintf("%d KB", (n+512)/1024)
 	}
 	return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
+}
+
+func (a *nativeApp) settingsCloudSyncPage() {
+	a.settingsPageTitle("云同步")
+	a.cloudSyncSettingsCard()
 }
 
 func (a *nativeApp) cloudSyncSettingsCard() {

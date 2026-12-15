@@ -885,17 +885,28 @@ func TestCloudSyncSettingsPersistenceAndUI(t *testing.T) {
 		t.Fatalf("loaded cloud sync settings mismatch: got=%+v want=%+v", got, want)
 	}
 
+	hasCloudTab := false
+	for _, tab := range settingsTabs {
+		if tab.key == settingsPageCloudSync && tab.label == "云同步" {
+			hasCloudTab = true
+			break
+		}
+	}
+	if !hasCloudTab {
+		t.Fatalf("settingsTabs missing cloud sync tab: %+v", settingsTabs)
+	}
+
 	app := newNativeApp(buildInfo{Version: "0.5.5", Display: "0.5.5"}, false)
 	app.settings = got
 	tt := ui.NewTester(func() {
-		app.settingsPluginsPage()
+		app.settingsCloudSyncPage()
 	}, 960, 860)
 	tt.Frame()
 
 	if _, ok := tt.Find("云同步（iOS / 副设备）"); !ok {
-		t.Fatal("settingsPluginsPage did not render cloud sync card title")
+		t.Fatal("settingsCloudSyncPage did not render cloud sync card title")
 	}
 	if _, ok := tt.Find("立即推送云同步"); !ok {
-		t.Fatal("settingsPluginsPage did not render cloud sync push button")
+		t.Fatal("settingsCloudSyncPage did not render cloud sync push button")
 	}
 }
