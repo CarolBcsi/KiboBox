@@ -851,7 +851,7 @@ func TestPreview(t *testing.T) {
 		tt = ui.NewTester(app.desktopWidgetView, desktopWidgetW, float32(m.height()))
 		tt.Frame()
 		if app.dark {
-			tt.Hover("锁定位置")
+			tt.Hover("切换显示层级")
 			tt.Frame()
 		}
 	case "settings-data":

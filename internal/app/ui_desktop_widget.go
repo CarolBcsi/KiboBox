@@ -128,7 +128,7 @@ func (a *nativeApp) placeDesktopWidget() {
 	}
 	cx, cy := d.win.Position()
 	px, py := a.settings.DesktopWidgetX, a.settings.DesktopWidgetY
-	if d.moved && !a.settings.DesktopWidgetLocked {
+	if d.moved {
 		px, py = &cx, &cy
 	}
 	d.moved = false
@@ -144,15 +144,6 @@ func (a *nativeApp) placeDesktopWidget() {
 		a.settings.DesktopWidgetX, a.settings.DesktopWidgetY = &x, &y
 		a.saveDesktopWidgetSettings()
 	}
-}
-
-func (a *nativeApp) resetDesktopWidgetPosition() {
-	a.settings.DesktopWidgetX, a.settings.DesktopWidgetY = nil, nil
-	if d := a.desktopWidget; d != nil {
-		d.moved = false
-		a.placeDesktopWidget()
-	}
-	a.saveDesktopWidgetSettings()
 }
 
 func (a *nativeApp) closeDesktopWidget() {

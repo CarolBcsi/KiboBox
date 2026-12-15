@@ -27,7 +27,7 @@ type widgetItem struct {
 }
 
 type desktopWidgetModel struct {
-	dark, locked       bool
+	dark               bool
 	opacity            int
 	current, maximum   int
 	fullAt, countdown  string
@@ -58,13 +58,13 @@ func (m desktopWidgetModel) height() int {
 }
 
 func sameDesktopWidget(a, b desktopWidgetModel) bool {
-	return a.dark == b.dark && a.locked == b.locked && a.opacity == b.opacity &&
+	return a.dark == b.dark && a.opacity == b.opacity &&
 		a.current == b.current && a.maximum == b.maximum && a.fullAt == b.fullAt && a.countdown == b.countdown &&
 		a.droplets == b.droplets && a.expiry == b.expiry && slices.Equal(a.weekly, b.weekly) && slices.Equal(a.currencies, b.currencies)
 }
 
 func (a *nativeApp) desktopWidgetModelAt(now time.Time, st staminaViewState) desktopWidgetModel {
-	m := desktopWidgetModel{dark: a.hudIsDark(), locked: a.settings.DesktopWidgetLocked, opacity: a.desktopWidgetOpacity()}
+	m := desktopWidgetModel{dark: a.hudIsDark(), opacity: a.desktopWidgetOpacity()}
 	if a.inventory == nil || st.Max == 0 {
 		return m
 	}

@@ -30,7 +30,7 @@ func TestDesktopWidgetLegacySettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Theme != "dark" || cfg.DesktopWidgetEnabled || cfg.DesktopWidgetLocked || cfg.DesktopWidgetPinTop || cfg.DesktopWidgetX != nil || cfg.DesktopWidgetY != nil || cfg.CloseToTrayOnClose {
+	if cfg.Theme != "dark" || cfg.DesktopWidgetEnabled || cfg.DesktopWidgetPinTop || cfg.DesktopWidgetX != nil || cfg.DesktopWidgetY != nil || cfg.CloseToTrayOnClose {
 		t.Fatal("旧配置应保留主题，且未启用小组件或指定位置")
 	}
 	for value, want := range map[int]int{0: 86, -1: 65, 1: 65, 65: 65, 67: 67, 100: 100, 101: 100} {
@@ -54,7 +54,7 @@ func TestDesktopWidgetSettingsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	x, y, on, off := -900, 0, true, false
-	cfg.DesktopWidgetEnabled, cfg.DesktopWidgetLocked, cfg.DesktopWidgetPinTop = true, true, true
+	cfg.DesktopWidgetEnabled, cfg.DesktopWidgetPinTop = true, true
 	cfg.CloseToTrayOnClose = true
 	cfg.DesktopWidgetX, cfg.DesktopWidgetY = &x, &y
 	cfg.DesktopWidgetShowDroplet, cfg.DesktopWidgetShowWeekly, cfg.DesktopWidgetShowCurrencies = &off, &off, &on

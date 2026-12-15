@@ -131,6 +131,7 @@ func TestDesktopWidgetControls(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	a, now := widgetFixture()
 	a.inventory.Stamina.Current = 300
+	a.settings.DesktopWidgetEnabled = true
 	m := widgetModelAt(a, now)
 	a.desktopWidget = &desktopWidgetWindow{model: ui.NewSignalFunc(m, sameDesktopWidget)}
 	tt := ui.NewTester(a.desktopWidgetView, desktopWidgetW, float32(m.height()))
@@ -141,23 +142,26 @@ func TestDesktopWidgetControls(t *testing.T) {
 		t.Fatal("满体力提示或拖动区域异常")
 	}
 	before := cloneRGBA(tt.Image())
-	if err := tt.Hover("锁定位置"); err != nil {
+	if err := tt.Hover("切换显示层级"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if sameImage(before, tt.Image()) {
 		t.Fatal("悬停时没有显示按钮")
 	}
-	if err := tt.Click("锁定位置"); err != nil || !a.settings.DesktopWidgetLocked {
-		t.Fatalf("锁定按钮未生效：%v", err)
+	for _, label := range []string{"切换显示层级", "打开主界面", "关闭小组件"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatalf("未找到小组件按钮 %q", label)
+		}
 	}
-	a.desktopWidget.model.Set(widgetModelAt(a, now))
-	tt.Frame()
-	if tt.DragRegionAt(header.Center()) || tt.WindowDrags() != 0 {
-		t.Fatal("锁定后仍可拖动，或点击按钮引起了拖动")
+	if err := tt.Click("切换显示层级"); err != nil || !a.settings.DesktopWidgetPinTop {
+		t.Fatalf("显示层级按钮未生效：%v", err)
 	}
-	if err := tt.Click("解锁位置"); err != nil || a.settings.DesktopWidgetLocked {
-		t.Fatalf("解锁按钮未生效：%v", err)
+	if !tt.DragRegionAt(header.Center()) {
+		t.Fatal("移除锁定后小组件不可拖动")
+	}
+	if err := tt.Click("关闭小组件"); err != nil || a.settings.DesktopWidgetEnabled {
+		t.Fatalf("关闭小组件按钮未生效：%v", err)
 	}
 }
 

@@ -8,8 +8,7 @@ import (
 )
 
 var (
-	widgetOpenIcon   = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M14 3h7v7M21 3 10 14"/></svg>`))
-	widgetUnlockIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M8 10V6a4 4 0 0 1 8 0M12 15v2"/></svg>`))
+	widgetOpenIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M14 3h7v7M21 3 10 14"/></svg>`))
 )
 
 func (a *nativeApp) desktopWidgetView() {
@@ -30,9 +29,7 @@ func (a *nativeApp) desktopWidgetView() {
 				s.Padding(widgetPadding), s.Gap(widgetGap), s.Radius(22),
 				ui.GradientFill(ui.LinearGradient{From: mixColor(pal.accentSoft, pal.paper, .62), To: pal.paper, Angle: 145, End: .66}),
 				s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, .18)}))
-			if !m.locked {
-				card.DragWindow()
-			}
+			card.DragWindow()
 			card.Children(func() {
 				a.widgetHeader(m, pal)
 				if m.maximum == 0 {
@@ -83,15 +80,15 @@ func (a *nativeApp) widgetHeader(m desktopWidgetModel, pal nativePalette) {
 					ui.Icon(icon).Style(s.Width(15), s.Height(15), s.TextColor(pal.ink))
 				})
 			}
-			label, icon := "锁定位置", widgetUnlockIcon
-			if m.locked {
-				label, icon = "解锁位置", iconLock
-			}
-			button(label, icon, func() {
-				a.settings.DesktopWidgetLocked = !a.settings.DesktopWidgetLocked
+			button("切换显示层级", iconPin, func() {
+				a.settings.DesktopWidgetPinTop = !a.settings.DesktopWidgetPinTop
 				a.desktopWidgetSettingsChanged()
 			})
-			button("呼出主窗口", widgetOpenIcon, a.showMainFromWidget)
+			button("打开主界面", widgetOpenIcon, a.showMainFromWidget)
+			button("关闭小组件", iconClose, func() {
+				a.settings.DesktopWidgetEnabled = false
+				a.desktopWidgetSettingsChanged()
+			})
 		})
 	})
 }

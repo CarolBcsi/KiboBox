@@ -111,14 +111,6 @@ func (a *nativeApp) settingsDesktopWidgetPage(spotlight string) {
 				})
 			})
 		}},
-		{label: "锁定位置", build: func(first bool) {
-			a.settingsRow(first, func() {
-				a.settingsLabel("锁定位置")
-				ui.Box().Style(s.Grow(1))
-				a.settingsAction("重置到默认位置", a.resetDesktopWidgetPosition)
-				a.desktopWidgetSwitch("锁定位置", a.settings.DesktopWidgetLocked, func(on bool) { a.settings.DesktopWidgetLocked = on })
-			})
-		}},
 		{label: "卡片不透明度", build: a.desktopWidgetOpacityRow},
 	}
 	content := []petOptRow{
