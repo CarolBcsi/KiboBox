@@ -103,10 +103,11 @@ type UserSettings struct {
 	GuideLaborOrder []int    `json:"guideLaborOrder,omitempty"`
 	GuideRanchOrder []string `json:"guideRanchOrder,omitempty"`
 
-	// 云同步（推送快照给 iOS 端等副设备，配置仅保存在本机 settings.json）
-	CloudSyncEnabled  bool   `json:"cloudSyncEnabled,omitempty"`
+	// 云同步（推送加密快照给 iOS 端等副设备，配置仅保存在本机 settings.json）
+	CloudSyncEnabled    bool   `json:"cloudSyncEnabled,omitempty"`
+	CloudSyncPassphrase string `json:"cloudSyncPassphrase,omitempty"`
+	// CloudSyncEndpoint 为空时默认使用内置官方节点；仅用户在「高级设置」中填写时覆盖。
 	CloudSyncEndpoint string `json:"cloudSyncEndpoint,omitempty"`
-	CloudSyncToken    string `json:"cloudSyncToken,omitempty"`
 }
 
 type SettingsService struct{}

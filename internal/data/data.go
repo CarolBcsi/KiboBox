@@ -9,6 +9,7 @@ import (
 // nativeInventory is the part of the game export the native pages need.
 // New exports wrap it in an "inventory" field, old exports are flat.
 type nativeInventory struct {
+	PlayerUID          string                      `json:"player_uid,omitempty"`
 	PlayerName         string                      `json:"player_name"`
 	PlayerLV           int                         `json:"player_lv"`
 	HomeLV             int                         `json:"home_lv"`

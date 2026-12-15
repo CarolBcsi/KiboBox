@@ -99,7 +99,22 @@ func mergePartialInventory(base, partial *nativeInventory) map[string]any {
 
 type cloudSyncConfig = plugin.CloudSyncConfig
 type cloudSyncResult = plugin.CloudSyncResult
+type cloudSyncCredentials = plugin.CloudSyncCredentials
+
+const cloudSyncMinPassphrase = plugin.CloudSyncMinPassphrase
 
 func uploadPetPluginCache(client *http.Client, cfg cloudSyncConfig, lastHash string) (cloudSyncResult, error) {
 	return plugin.UploadPetPluginCache(client, cfg, lastHash)
+}
+
+func deriveCloudSyncCredentials(uid, passphrase string) (cloudSyncCredentials, error) {
+	return plugin.DeriveCloudSyncCredentials(uid, passphrase)
+}
+
+func generateCloudSyncPassphrase() (string, error) {
+	return plugin.GenerateCloudSyncPassphrase()
+}
+
+func readCachedPlayerUID() string {
+	return plugin.ReadCachedPlayerUID()
 }

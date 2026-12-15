@@ -50,8 +50,8 @@ func (a *nativeApp) loadLocalData() {
 	if a.cloudSyncURLSig != nil {
 		a.cloudSyncURLSig.Set(a.settings.CloudSyncEndpoint)
 	}
-	if a.cloudSyncTokenSig != nil {
-		a.cloudSyncTokenSig.Set(a.settings.CloudSyncToken)
+	if a.cloudSyncPassphraseSig != nil {
+		a.cloudSyncPassphraseSig.Set(a.settings.CloudSyncPassphrase)
 	}
 	// 只要存在上次成功采集的插件快照，即使插件暂时停用或已卸载也优先保留，避免调试重装或退回更旧的本地 JSON 时丢数据。
 	// 将快照读取与内置静态核心表并发执行，把静态表解压耗时藏进快照反序列化时间内。

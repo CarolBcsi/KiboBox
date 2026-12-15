@@ -870,9 +870,9 @@ func TestCloudSyncSettingsPersistenceAndUI(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 
 	want := UserSettings{
-		CloudSyncEnabled:  true,
-		CloudSyncEndpoint: "https://sync.example.workers.dev",
-		CloudSyncToken:    "demo-bearer-token",
+		CloudSyncEnabled:    true,
+		CloudSyncPassphrase: "K7M9-P4X2",
+		CloudSyncEndpoint:   "",
 	}
 	if err := (SettingsService{}).Save(want); err != nil {
 		t.Fatalf("SettingsService.Save failed: %v", err)
@@ -881,7 +881,7 @@ func TestCloudSyncSettingsPersistenceAndUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SettingsService.Load failed: %v", err)
 	}
-	if !got.CloudSyncEnabled || got.CloudSyncEndpoint != want.CloudSyncEndpoint || got.CloudSyncToken != want.CloudSyncToken {
+	if !got.CloudSyncEnabled || got.CloudSyncPassphrase != want.CloudSyncPassphrase || got.CloudSyncEndpoint != "" {
 		t.Fatalf("loaded cloud sync settings mismatch: got=%+v want=%+v", got, want)
 	}
 
@@ -898,28 +898,63 @@ func TestCloudSyncSettingsPersistenceAndUI(t *testing.T) {
 
 	app := newNativeApp(buildInfo{Version: "0.5.5", Display: "0.5.5"}, false)
 	app.settings = got
+	app.inventory = &nativeInventory{PlayerUID: "14682748123"}
 	tt := ui.NewTester(func() {
-		app.settingsCloudSyncPage()
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			ui.Column().Children(func() {
+				app.settingsCloudSyncPage()
+			})
+		})
 	}, 960, 860)
 	tt.Frame()
 
-	if _, ok := tt.Find("云同步（iOS / 副设备）"); !ok {
-		t.Fatal("settingsCloudSyncPage did not render cloud sync card title")
+	for _, wantLabel := range []string{"开启云同步", "UID: 14682748123", "随机生成", "复制配对信息", "立即同步", "高级设置"} {
+		if _, ok := tt.Find(wantLabel); !ok {
+			t.Fatalf("settingsCloudSyncPage did not render %q", wantLabel)
+		}
 	}
-	if _, ok := tt.Find("立即推送云同步"); !ok {
-		t.Fatal("settingsCloudSyncPage did not render cloud sync push button")
+	if _, ok := tt.Find("自定义同步服务器"); ok {
+		t.Fatal("advanced server setting should be collapsed by default")
+	}
+
+	// 展开高级设置后应显示自定义服务器与恢复默认按钮
+	if err := tt.Click("高级设置"); err != nil {
+		t.Fatalf("click 高级设置 failed: %v", err)
+	}
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if !app.cloudSyncAdvancedOpen {
+		el, _ := tt.Find("高级设置")
+		t.Fatalf("cloudSyncAdvancedOpen still false after click; el=%+v", el)
+	}
+	if _, ok := tt.Find("自定义同步服务器"); !ok {
+		t.Fatal("expanding 高级设置 did not show 自定义同步服务器")
+	}
+	if _, ok := tt.Find("恢复默认"); !ok {
+		t.Fatal("expanding 高级设置 did not show 恢复默认 button")
+	}
+
+	// 点击随机生成应更新并持久化新口令
+	if err := tt.Click("随机生成"); err != nil {
+		t.Fatalf("click 随机生成 failed: %v", err)
+	}
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if len(app.settings.CloudSyncPassphrase) != 9 || app.settings.CloudSyncPassphrase[4] != '-' {
+		t.Fatalf("unexpected generated passphrase: %q", app.settings.CloudSyncPassphrase)
 	}
 }
 
 func TestCloudSyncEdgeGuards(t *testing.T) {
 	app := newNativeApp(buildInfo{Version: "0.5.5", Display: "0.5.5"}, false)
 	app.settings = UserSettings{
-		CloudSyncEnabled:  true,
-		CloudSyncEndpoint: "https://sync.example.workers.dev",
-		CloudSyncToken:    "demo-bearer-token",
+		CloudSyncEnabled:    true,
+		CloudSyncPassphrase: "K7M9-P4X2",
+		CloudSyncEndpoint:   "",
 	}
 
-	// 上传进行中收到防抖触发的自动同步，应记为 pending 待当前请求结束后补发。
+	// 上传进行中收到防抖触发的自动同步，应记为 pending 待当前请求结束后补发（空 Endpoint 允许回落官方节点）。
 	app.cloudSyncBusy = true
 	app.runCloudSync(false)
 	if !app.cloudSyncPending {
