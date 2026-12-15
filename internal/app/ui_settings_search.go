@@ -33,7 +33,7 @@ var settingsSearchItems = []settingsSearchItem{
 	{settingsPageAppearance, "", "程序图标", "青华幼狐 绮华灵狐 梦华九尾 应用图标"},
 	{settingsPageDesktopWidget, "", "开启桌面小组件", "桌面小组件 小组件 widget 挂件"},
 	{settingsPageDesktopWidget, "", "关闭到系统托盘", "系统托盘 托盘 关闭到托盘 关闭软件 后台运行"},
-	{settingsPageDesktopWidget, "", "显示层级", "贴在桌面 置底 置顶悬浮"},
+	{settingsPageDesktopWidget, "", "显示层级", "普通层级 非置顶 置顶悬浮"},
 	{settingsPageDesktopWidget, "", "卡片不透明度", "透明度 透明"},
 	{settingsPageDesktopWidget, "", "原初之流（体力）", "体力 回满"},
 	{settingsPageDesktopWidget, "", "临期水滴倒计时", "凝萃原初水滴 过期提醒"},

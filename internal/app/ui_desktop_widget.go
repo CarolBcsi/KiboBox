@@ -50,7 +50,7 @@ func (a *nativeApp) openDesktopWidget(m desktopWidgetModel) {
 		Title: "小玉桌面小组件", Panel: true, Hidden: true,
 		Width: desktopWidgetW, Height: m.height(), Position: &mygo.Point{X: x, Y: y},
 		Frameless: true, Transparent: true, DisableShadow: true,
-		DisableResize: true, DisableFocus: true, DisableMinimize: true, DisableMaximize: true,
+		DisableResize: true, DisableMinimize: true, DisableMaximize: true,
 		AlwaysOnTop: a.settings.DesktopWidgetPinTop, BackgroundColor: "transparent",
 		Content: ui.View(a.desktopWidgetView),
 	})

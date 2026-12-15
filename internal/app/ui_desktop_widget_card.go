@@ -8,7 +8,8 @@ import (
 )
 
 var (
-	widgetOpenIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M14 3h7v7M21 3 10 14"/></svg>`))
+	widgetNormalLayerIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7 20h14V8"/></svg>`))
+	widgetOpenIcon        = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M14 3h7v7M21 3 10 14"/></svg>`))
 )
 
 func (a *nativeApp) desktopWidgetView() {
@@ -80,7 +81,11 @@ func (a *nativeApp) widgetHeader(m desktopWidgetModel, pal nativePalette) {
 					ui.Icon(icon).Style(s.Width(15), s.Height(15), s.TextColor(pal.ink))
 				})
 			}
-			button("切换显示层级", iconPin, func() {
+			layerIcon := widgetNormalLayerIcon
+			if m.pinned {
+				layerIcon = iconPin
+			}
+			button("切换显示层级", layerIcon, func() {
 				a.settings.DesktopWidgetPinTop = !a.settings.DesktopWidgetPinTop
 				a.desktopWidgetSettingsChanged()
 			})

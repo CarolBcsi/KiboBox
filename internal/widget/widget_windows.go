@@ -34,45 +34,35 @@ var (
 )
 
 const (
-	wmSize              = 0x0005
-	wmShowWindow        = 0x0018
-	wmSettingChange     = 0x001a
-	wmMouseActivate     = 0x0021
-	wmWindowPosChanging = 0x0046
-	wmDisplayChange     = 0x007e
-	wmNCDestroy         = 0x0082
-	wmSysCommand        = 0x0112
-	wmEnterSizeMove     = 0x0231
-	wmExitSizeMove      = 0x0232
-	wmDPIChanged        = 0x02e0
-	wmRefreshWidget     = 0x8000 + 0x479 // 本窗口的 WM_APP 私有消息
-	scMinimize          = 0xf020
-	sizeMinimized       = 1
-	spiSetWorkArea      = 0x002f
-	maNoActivate        = 3
-	swShowNoActivate    = 4
-	eventForeground     = 3
-	gwHwndPrev          = 3
-	gwlExStyle          = 0xffffffec
-	wsExTopmost         = 0x00000008
-	wsExToolWindow      = 0x00000080
-	wsExAppWindow       = 0x00040000
-	wsExNoActivate      = 0x08000000
-	hwndBottom          = 1
-	swpNoSize           = 0x0001
-	swpNoMove           = 0x0002
-	swpNoZOrder         = 0x0004
-	swpNoActivate       = 0x0010
-	swpNoOwnerZOrder    = 0x0200
-	positionFlags       = swpNoSize | swpNoMove | swpNoActivate | swpNoOwnerZOrder
-	swpFrameChanged     = 0x0020
+	wmSize           = 0x0005
+	wmShowWindow     = 0x0018
+	wmSettingChange  = 0x001a
+	wmDisplayChange  = 0x007e
+	wmNCDestroy      = 0x0082
+	wmSysCommand     = 0x0112
+	wmEnterSizeMove  = 0x0231
+	wmExitSizeMove   = 0x0232
+	wmDPIChanged     = 0x02e0
+	wmRefreshWidget  = 0x8000 + 0x479 // 本窗口的 WM_APP 私有消息
+	scMinimize       = 0xf020
+	sizeMinimized    = 1
+	spiSetWorkArea   = 0x002f
+	swShowNoActivate = 4
+	eventForeground  = 3
+	gwHwndPrev       = 3
+	gwlExStyle       = 0xffffffec
+	wsExTopmost      = 0x00000008
+	wsExToolWindow   = 0x00000080
+	wsExAppWindow    = 0x00040000
+	wsExNoActivate   = 0x08000000
+	swpNoSize        = 0x0001
+	swpNoMove        = 0x0002
+	swpNoZOrder      = 0x0004
+	swpNoActivate    = 0x0010
+	swpNoOwnerZOrder = 0x0200
+	positionFlags    = swpNoSize | swpNoMove | swpNoActivate | swpNoOwnerZOrder
+	swpFrameChanged  = 0x0020
 )
-
-type windowPos struct {
-	hwnd, after uintptr
-	x, y, w, h  int32
-	flags       uint32
-}
 
 // 每种原生回调只注册一次。Windows 仅保存整数标识；所有状态均留在 Go 侧，
 // 映射的锁不会跨越可能同步重入的 Win32 调用。
@@ -118,7 +108,7 @@ func Attach(hwnd uintptr, onDisplayChange func()) *Controller {
 		return nil
 	}
 	ex, _, _ := getWindowLong.Call(hwnd, gwlExStyle)
-	if want := ex&^wsExAppWindow | wsExToolWindow | wsExNoActivate; ex != want {
+	if want := ex&^(wsExAppWindow|wsExNoActivate) | wsExToolWindow; ex != want {
 		setWindowLong.Call(hwnd, gwlExStyle, want)
 		// 动态修改扩展样式后通知窗口管理器重新计算非客户区，确保
 		// 任务栏与 Alt+Tab 的归类立即应用到已经创建的窗口。
@@ -135,18 +125,15 @@ func (c *Controller) SetPinned(pinned bool) {
 		return
 	}
 	c.pinned = pinned
-	c.raised = false
+	c.unhook()
 	if pinned {
-		c.unhook()
 		return
 	}
-	// WINEVENT_OUTOFCONTEXT：只接收前台窗口变化，在本线程异步投递；
-	// 不注入其他进程，不拦截按键，也不要求桌面窗口成为小组件的父窗口。
+	// 桌面成为前台时，小组件回到普通窗口组最前面，不进入置顶窗口组。
 	c.hook, _, _ = setWinEventHook.Call(eventForeground, eventForeground, 0, foreground, 0, 0, 0)
 	if c.hook != 0 {
 		hooks.Store(c.hook, c)
 	}
-	setWindowPos.Call(c.hwnd, hwndBottom, 0, 0, 0, 0, positionFlags)
 	c.post(refreshLayer)
 }
 
@@ -202,30 +189,16 @@ func windowProc(hwnd, msg, wp, lp, id, data uintptr) uintptr {
 		switch msg {
 		case wmNCDestroy:
 			c.Close()
-		case wmMouseActivate:
-			return maNoActivate
 		case wmSysCommand:
 			if !c.pinned && wp&0xfff0 == scMinimize {
 				return 0
 			}
-		case wmWindowPosChanging:
-			if lp != 0 && !c.pinned {
-				// lParam 仅在本次消息中指向系统所有的 WINDOWPOS。
-				pos := *(**windowPos)(unsafe.Pointer(&lp))
-				pos.flags |= swpNoActivate
-				if !c.refreshing && pos.flags&swpNoZOrder == 0 {
-					pos.after = hwndBottom
-					if c.raised {
-						c.post(refreshLayer)
-					}
-				}
-			}
 		case wmShowWindow:
 			if wp != 0 {
 				c.shown = true
-			}
-			if !c.pinned && c.shown {
-				c.post(refreshLayer)
+				if !c.pinned {
+					c.post(refreshLayer)
+				}
 			}
 		case wmSize:
 			if !c.pinned && wp == sizeMinimized {
@@ -281,37 +254,17 @@ func (c *Controller) refresh() {
 	if flags&refreshBounds != 0 && !c.moving && c.onDisplayChange != nil {
 		c.onDisplayChange()
 	}
-	if flags&refreshLayer == 0 || c.hwnd == 0 || c.pinned || !c.shown {
+	if flags&refreshLayer == 0 || c.hwnd == 0 || c.pinned || !c.shown || foregroundDesktop() == 0 {
 		return
 	}
-	c.refreshing = true
-	defer func() { c.refreshing = false }()
-	desktop := foregroundDesktop()
 	iconic, _, _ := isIconic.Call(c.hwnd)
 	visible, _, _ := isWindowVisible.Call(c.hwnd)
-	restore := iconic != 0 || visible == 0 && desktop != 0
-	if restore {
+	if iconic != 0 || visible == 0 {
 		showWindow.Call(c.hwnd, swShowNoActivate)
 		if c.hwnd == 0 || c.pinned {
 			return
 		}
 	}
-	// 部分 Win+D 路径只把桌面移到普通窗口上方。紧贴在它前一位，
-	// 不改动桌面或其他窗口；离开桌面立即回到底层，不进入置顶窗口组。
-	after := uintptr(hwndBottom)
-	if desktop != 0 {
-		c.raised = true
-		after, _, _ = getWindow.Call(desktop, gwHwndPrev)
-		if after == c.hwnd {
-			return
-		}
-		if ex, _, _ := getWindowLong.Call(after, gwlExStyle); ex&wsExTopmost != 0 {
-			after = 0 // HWND_TOP，仅在非置顶组内排到最前
-		}
-	} else if !c.raised && !restore {
-		return
-	} else {
-		c.raised = false
-	}
-	setWindowPos.Call(c.hwnd, after, 0, 0, 0, 0, positionFlags)
+	// 只提升到普通窗口组最前方。游戏或其他应用成为前台时，仍由 Windows 自然覆盖。
+	setWindowPos.Call(c.hwnd, 0, 0, 0, 0, 0, positionFlags)
 }

@@ -88,7 +88,7 @@ type UserSettings struct {
 	HUDX       *int   `json:"hudX,omitempty"`
 	HUDY       *int   `json:"hudY,omitempty"`
 
-	// 桌面小组件默认关闭、贴在桌面，坐标为空时由窗口按主屏工作区定位。
+	// 桌面小组件默认关闭且不置顶，坐标为空时由窗口按主屏工作区定位。
 	DesktopWidgetEnabled        bool     `json:"desktopWidgetEnabled,omitempty"`
 	DesktopWidgetPinTop         bool     `json:"desktopWidgetPinTop,omitempty"`
 	DesktopWidgetOpacity        int      `json:"desktopWidgetOpacity,omitempty"`

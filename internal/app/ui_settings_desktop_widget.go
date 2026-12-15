@@ -105,7 +105,7 @@ func (a *nativeApp) settingsDesktopWidgetPage(spotlight string) {
 				if a.settings.DesktopWidgetPinTop {
 					layer = "top"
 				}
-				a.settingsSegmented([]string{"贴在桌面", "置顶悬浮"}, []string{"desktop", "top"}, &layer, func(value string) {
+				a.settingsSegmented([]string{"普通层级", "置顶悬浮"}, []string{"desktop", "top"}, &layer, func(value string) {
 					a.settings.DesktopWidgetPinTop = value == "top"
 					a.desktopWidgetSettingsChanged()
 				})

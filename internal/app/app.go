@@ -51,6 +51,7 @@ func Run() {
 		application.quitting = false
 	})
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		application.shutdownHUDAndPlugins()
 		application.destroySystemTray()
 	})
 
