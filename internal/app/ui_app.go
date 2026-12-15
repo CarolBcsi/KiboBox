@@ -321,6 +321,8 @@ type pluginSyncDomain struct {
 	cloudSyncURLSig         *ui.Signal[string]
 	cloudSyncPassphraseSig  *ui.Signal[string]
 	cloudSyncAdvancedOpen   bool
+	cloudSyncCachedUID      string
+	cloudSyncUIDLoaded      bool
 }
 
 // topPopoverDomain 收拢顶栏体力与周常浮层的信号、锚点与自适应定时器状态。

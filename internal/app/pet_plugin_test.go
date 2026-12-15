@@ -974,4 +974,13 @@ func TestCloudSyncEdgeGuards(t *testing.T) {
 	if app.cloudSyncPending {
 		t.Fatal("expected cloudSyncPending=false when cloud sync is disabled")
 	}
+
+	// 口令不足 6 位时，自动同步不应置 pending 或触发后台推送。
+	app.settings.CloudSyncEnabled = true
+	app.settings.CloudSyncPassphrase = "12345"
+	app.cloudSyncBusy = true
+	app.runCloudSync(false)
+	if app.cloudSyncPending {
+		t.Fatal("expected cloudSyncPending=false when passphrase is shorter than 6 runes")
+	}
 }

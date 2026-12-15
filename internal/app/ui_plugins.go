@@ -1393,6 +1393,8 @@ func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 		a.petAutoSyncLastMode = "状态更新"
 	}
 	if err := writePetPluginCache(snapshot, now); err == nil {
+		a.cloudSyncCachedUID = ""
+		a.cloudSyncUIDLoaded = false
 		a.scheduleCloudSync()
 	}
 	a.recordPetPluginRead()
@@ -1416,7 +1418,7 @@ func (a *nativeApp) stopCloudSyncTimer() {
 
 func (a *nativeApp) scheduleCloudSync() {
 	if !a.settings.CloudSyncEnabled ||
-		strings.TrimSpace(a.settings.CloudSyncPassphrase) == "" {
+		utf8.RuneCountInString(strings.TrimSpace(a.settings.CloudSyncPassphrase)) < cloudSyncMinPassphrase {
 		return
 	}
 	if a.cloudSyncTimer != nil {
@@ -1442,7 +1444,7 @@ func (a *nativeApp) runCloudSync(manual bool) {
 		Passphrase: strings.TrimSpace(a.settings.CloudSyncPassphrase),
 		UserAgent:  "KogyokuBox/" + a.build.Version,
 	}
-	if !manual && (!cfg.Enabled || cfg.Passphrase == "") {
+	if !manual && (!cfg.Enabled || utf8.RuneCountInString(cfg.Passphrase) < cloudSyncMinPassphrase) {
 		a.cloudSyncPending = false
 		return
 	}
@@ -1510,10 +1512,16 @@ func (a *nativeApp) runCloudSync(manual bool) {
 func (a *nativeApp) cloudSyncPlayerUID() string {
 	if a.inventory != nil {
 		if uid := strings.TrimSpace(a.inventory.PlayerUID); uid != "" {
+			a.cloudSyncCachedUID = uid
+			a.cloudSyncUIDLoaded = true
 			return uid
 		}
 	}
-	return readCachedPlayerUID()
+	if !a.cloudSyncUIDLoaded {
+		a.cloudSyncCachedUID = readCachedPlayerUID()
+		a.cloudSyncUIDLoaded = true
+	}
+	return a.cloudSyncCachedUID
 }
 
 func formatCloudSyncBytes(n int) string {
@@ -1563,7 +1571,7 @@ func (a *nativeApp) cloudSyncSettingsCard() {
 				a.cloudSyncErr = ""
 				if !on {
 					a.stopCloudSyncTimer()
-				} else if a.petPluginSnapshot && strings.TrimSpace(next.CloudSyncPassphrase) != "" {
+				} else if a.petPluginSnapshot && utf8.RuneCountInString(strings.TrimSpace(next.CloudSyncPassphrase)) >= cloudSyncMinPassphrase {
 					a.scheduleCloudSync()
 				}
 				a.invalidate()
@@ -1600,10 +1608,14 @@ func (a *nativeApp) cloudSyncSettingsCard() {
 						}
 						next := a.settings
 						next.CloudSyncPassphrase = val
-						if err := (SettingsService{}).Save(next); err == nil {
-							a.settings = next
-							a.cloudSyncLastHash = ""
+						if err := (SettingsService{}).Save(next); err != nil {
+							a.cloudSyncErr = "保存同步口令失败：" + err.Error()
+							a.invalidate()
+							return
 						}
+						a.settings = next
+						a.cloudSyncErr = ""
+						a.cloudSyncLastHash = ""
 					})
 				})
 
@@ -1642,7 +1654,26 @@ func (a *nativeApp) cloudSyncSettingsCard() {
 					ui.Text("复制配对信息").Style(s.FontSize(12), s.TextColor(a.pal.ink), s.NoWrap(true))
 				}).OnClick(func() {
 					curUID := a.cloudSyncPlayerUID()
-					curPass := strings.TrimSpace(a.cloudSyncPassphraseSig.Peek())
+					curPass := strings.TrimSpace(a.settings.CloudSyncPassphrase)
+					if sigPass := strings.TrimSpace(a.cloudSyncPassphraseSig.Peek()); sigPass != curPass {
+						next := a.settings
+						next.CloudSyncPassphrase = sigPass
+						if err := (SettingsService{}).Save(next); err != nil {
+							a.cloudSyncErr = "保存同步口令失败：" + err.Error()
+							a.invalidate()
+							a.pushToast(ToastItem{
+								Key:      "cloud-sync-copy",
+								Level:    ToastError,
+								Title:    "保存同步口令失败",
+								Subtitle: err.Error(),
+							})
+							return
+						}
+						a.settings = next
+						a.cloudSyncErr = ""
+						a.cloudSyncLastHash = ""
+						curPass = sigPass
+					}
 					if curUID == "" {
 						a.pushToast(ToastItem{
 							Key:      "cloud-sync-copy",
@@ -1755,10 +1786,14 @@ func (a *nativeApp) cloudSyncSettingsCard() {
 							}
 							next := a.settings
 							next.CloudSyncEndpoint = val
-							if err := (SettingsService{}).Save(next); err == nil {
-								a.settings = next
-								a.cloudSyncLastHash = ""
+							if err := (SettingsService{}).Save(next); err != nil {
+								a.cloudSyncErr = "保存同步服务器失败：" + err.Error()
+								a.invalidate()
+								return
 							}
+							a.settings = next
+							a.cloudSyncErr = ""
+							a.cloudSyncLastHash = ""
 						})
 					})
 
