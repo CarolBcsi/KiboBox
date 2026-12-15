@@ -311,6 +311,14 @@ type pluginSyncDomain struct {
 	petBridgeDone           chan struct{}
 	petBridgeReady          bool
 	petBridgeExternal       bool
+	cloudSyncTimer          *time.Timer
+	cloudSyncBusy           bool
+	cloudSyncLastHash       string
+	cloudSyncLastAt         time.Time
+	cloudSyncLastSize       int
+	cloudSyncErr            string
+	cloudSyncURLSig         *ui.Signal[string]
+	cloudSyncTokenSig       *ui.Signal[string]
 }
 
 // topPopoverDomain 收拢顶栏体力与周常浮层的信号、锚点与自适应定时器状态。

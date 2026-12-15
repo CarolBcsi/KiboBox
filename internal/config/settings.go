@@ -102,6 +102,11 @@ type UserSettings struct {
 	// 家园配置卡片自定义排序（按工种 LaborID / 牧场分组 Name 保存）。
 	GuideLaborOrder []int    `json:"guideLaborOrder,omitempty"`
 	GuideRanchOrder []string `json:"guideRanchOrder,omitempty"`
+
+	// 云同步（推送快照给 iOS 端等副设备，配置仅保存在本机 settings.json）
+	CloudSyncEnabled  bool   `json:"cloudSyncEnabled,omitempty"`
+	CloudSyncEndpoint string `json:"cloudSyncEndpoint,omitempty"`
+	CloudSyncToken    string `json:"cloudSyncToken,omitempty"`
 }
 
 type SettingsService struct{}

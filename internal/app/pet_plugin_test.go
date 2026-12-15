@@ -865,3 +865,37 @@ func TestPopoverLayoutPreservesReadyBoundsOnRebuild(t *testing.T) {
 		t.Fatalf("layout overwritten to (%v, %v, %v), want (240, 120, 0.5)", layout.px, layout.py, layout.scale)
 	}
 }
+
+func TestCloudSyncSettingsPersistenceAndUI(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+
+	want := UserSettings{
+		CloudSyncEnabled:  true,
+		CloudSyncEndpoint: "https://sync.example.workers.dev",
+		CloudSyncToken:    "demo-bearer-token",
+	}
+	if err := (SettingsService{}).Save(want); err != nil {
+		t.Fatalf("SettingsService.Save failed: %v", err)
+	}
+	got, err := (SettingsService{}).Load()
+	if err != nil {
+		t.Fatalf("SettingsService.Load failed: %v", err)
+	}
+	if !got.CloudSyncEnabled || got.CloudSyncEndpoint != want.CloudSyncEndpoint || got.CloudSyncToken != want.CloudSyncToken {
+		t.Fatalf("loaded cloud sync settings mismatch: got=%+v want=%+v", got, want)
+	}
+
+	app := newNativeApp(buildInfo{Version: "0.5.5", Display: "0.5.5"}, false)
+	app.settings = got
+	tt := ui.NewTester(func() {
+		app.settingsPluginsPage()
+	}, 960, 860)
+	tt.Frame()
+
+	if _, ok := tt.Find("云同步（iOS / 副设备）"); !ok {
+		t.Fatal("settingsPluginsPage did not render cloud sync card title")
+	}
+	if _, ok := tt.Find("立即推送云同步"); !ok {
+		t.Fatal("settingsPluginsPage did not render cloud sync push button")
+	}
+}

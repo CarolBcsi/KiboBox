@@ -194,6 +194,8 @@ func (a *nativeApp) settingsPluginsPage() {
 			}
 		})
 	}
+	ui.Box().Style(s.Height(10))
+	a.cloudSyncSettingsCard()
 }
 
 func (a *nativeApp) pluginModSectionHeader(title string, count int, collapsed bool, onToggle, right func()) {
@@ -1391,7 +1393,9 @@ func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 	case snapshot.Inventory != nil && snapshot.PartialInventory:
 		a.petAutoSyncLastMode = "状态更新"
 	}
-	_ = writePetPluginCache(snapshot, now)
+	if err := writePetPluginCache(snapshot, now); err == nil {
+		a.scheduleCloudSync()
+	}
 	a.recordPetPluginRead()
 	a.stopLiveWatcher()
 	if snapshot.Pets != nil {
@@ -1399,4 +1403,239 @@ func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 	} else {
 		a.invalidate()
 	}
+}
+
+const cloudSyncDebounce = 5 * time.Second
+
+func (a *nativeApp) stopCloudSyncTimer() {
+	if a.cloudSyncTimer != nil {
+		a.cloudSyncTimer.Stop()
+		a.cloudSyncTimer = nil
+	}
+}
+
+func (a *nativeApp) scheduleCloudSync() {
+	if !a.settings.CloudSyncEnabled ||
+		strings.TrimSpace(a.settings.CloudSyncEndpoint) == "" ||
+		strings.TrimSpace(a.settings.CloudSyncToken) == "" {
+		return
+	}
+	if a.cloudSyncTimer != nil {
+		a.cloudSyncTimer.Stop()
+	}
+	a.cloudSyncTimer = time.AfterFunc(cloudSyncDebounce, func() {
+		w := a.win
+		if w == nil {
+			return
+		}
+		w.Update(func() {
+			a.cloudSyncTimer = nil
+			a.runCloudSync(false)
+		})
+	})
+}
+
+func (a *nativeApp) runCloudSync(manual bool) {
+	if a.cloudSyncBusy {
+		return
+	}
+	// 在 UI 线程按值拷贝配置与去重摘要，严禁在后台 goroutine 读取 a.settings。
+	cfg := cloudSyncConfig{
+		Enabled:   a.settings.CloudSyncEnabled,
+		Endpoint:  strings.TrimSpace(a.settings.CloudSyncEndpoint),
+		Token:     strings.TrimSpace(a.settings.CloudSyncToken),
+		UserAgent: "KogyokuBox/" + a.build.Version,
+	}
+	lastHash := a.cloudSyncLastHash
+	if manual {
+		lastHash = ""
+	}
+	w := a.win
+	if w == nil {
+		return
+	}
+	a.cloudSyncBusy = true
+	a.cloudSyncErr = ""
+	a.invalidate()
+
+	go func() {
+		res, err := uploadPetPluginCache(netproxy.HTTPClient(15*time.Second), cfg, lastHash)
+		w.Update(func() {
+			a.cloudSyncBusy = false
+			if err != nil {
+				a.cloudSyncErr = err.Error()
+				if manual {
+					a.pushToast(ToastItem{
+						Key:      "cloud-sync",
+						Level:    ToastError,
+						Title:    "云同步失败",
+						Subtitle: err.Error(),
+					})
+				}
+				a.invalidate()
+				return
+			}
+			a.cloudSyncErr = ""
+			if res.Hash != "" {
+				a.cloudSyncLastHash = res.Hash
+			}
+			if !res.Skipped {
+				a.cloudSyncLastAt = res.SyncedAt
+				a.cloudSyncLastSize = res.Bytes
+			}
+			if manual {
+				a.pushToast(ToastItem{
+					Key:   "cloud-sync",
+					Level: ToastSuccess,
+					Title: "云同步成功（" + formatCloudSyncBytes(res.Bytes) + "）",
+				})
+			}
+			a.invalidate()
+		})
+	}()
+}
+
+func formatCloudSyncBytes(n int) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	if n < 1024*1024 {
+		return fmt.Sprintf("%d KB", (n+512)/1024)
+	}
+	return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
+}
+
+func (a *nativeApp) cloudSyncSettingsCard() {
+	if a.cloudSyncURLSig == nil {
+		a.cloudSyncURLSig = ui.NewSignal(a.settings.CloudSyncEndpoint)
+	}
+	if a.cloudSyncTokenSig == nil {
+		a.cloudSyncTokenSig = ui.NewSignal(a.settings.CloudSyncToken)
+	}
+	borderColor := s.RGBA(0, 0, 0, 0.1)
+	if a.dark {
+		borderColor = s.RGBA(255, 255, 255, 0.12)
+	}
+
+	a.settingsCard(func() {
+		a.settingsRow(true, func() {
+			ui.Column().Style(s.Grow(1), s.Gap(2), s.Padding(0, 12, 0, 0)).Children(func() {
+				ui.Text("云同步（iOS / 副设备）").Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+				ui.Text("每次同步完成后自动推送快照至自建 Cloudflare Worker + R2，配置仅保存在本机。").Style(
+					s.FontSize(11.5), s.TextColor(a.pal.muted))
+			})
+			a.pluginSwitch("cloud-sync-enabled", a.settings.CloudSyncEnabled, true, func(on bool) {
+				next := a.settings
+				next.CloudSyncEnabled = on
+				if err := (SettingsService{}).Save(next); err != nil {
+					a.cloudSyncErr = "保存云同步设置失败：" + err.Error()
+					a.invalidate()
+					return
+				}
+				a.settings = next
+				a.cloudSyncErr = ""
+				if !on {
+					a.stopCloudSyncTimer()
+				} else if a.petPluginSnapshot &&
+					strings.TrimSpace(next.CloudSyncEndpoint) != "" &&
+					strings.TrimSpace(next.CloudSyncToken) != "" {
+					a.scheduleCloudSync()
+				}
+				a.invalidate()
+			})
+		})
+
+		a.settingsRow(false, func() {
+			a.settingsLabel("Worker 地址")
+			ui.Row().Style(
+				s.Grow(1), s.MinWidth(0), s.Height(30),
+				s.Radius(8), s.Padding(0, 10),
+				s.Align(s.Center), s.Background(a.pal.paper),
+				s.BorderWidth(1), s.BorderColor(borderColor),
+			).Children(func() {
+				inp := ui.TextInput(a.cloudSyncURLSig).Placeholder("https://xxx.workers.dev").Style(
+					s.Grow(1), s.MinWidth(0), s.Height(s.Fill),
+					s.Padding(0), s.BorderWidth(0), s.Background(s.Transparent),
+					s.FontSize(12.5), s.TextColor(a.pal.ink),
+				)
+				inp.OnChange(func() {
+					val := strings.TrimSpace(a.cloudSyncURLSig.Peek())
+					if val == a.settings.CloudSyncEndpoint {
+						return
+					}
+					next := a.settings
+					next.CloudSyncEndpoint = val
+					if err := (SettingsService{}).Save(next); err == nil {
+						a.settings = next
+						a.cloudSyncLastHash = ""
+					}
+				})
+			})
+		})
+
+		a.settingsRow(false, func() {
+			a.settingsLabel("访问令牌")
+			ui.Row().Style(
+				s.Grow(1), s.MinWidth(0), s.Height(30),
+				s.Radius(8), s.Padding(0, 10),
+				s.Align(s.Center), s.Background(a.pal.paper),
+				s.BorderWidth(1), s.BorderColor(borderColor),
+			).Children(func() {
+				inp := ui.TextInput(a.cloudSyncTokenSig).Placeholder("Bearer Token").Style(
+					s.Grow(1), s.MinWidth(0), s.Height(s.Fill),
+					s.Padding(0), s.BorderWidth(0), s.Background(s.Transparent),
+					s.FontSize(12.5), s.TextColor(a.pal.ink),
+				)
+				inp.OnChange(func() {
+					val := strings.TrimSpace(a.cloudSyncTokenSig.Peek())
+					if val == a.settings.CloudSyncToken {
+						return
+					}
+					next := a.settings
+					next.CloudSyncToken = val
+					if err := (SettingsService{}).Save(next); err == nil {
+						a.settings = next
+						a.cloudSyncLastHash = ""
+					}
+				})
+			})
+		})
+
+		a.settingsRow(false, func() {
+			statusText := "未推送"
+			statusColor := a.pal.muted
+			switch {
+			case a.cloudSyncBusy:
+				statusText = "正在推送云同步…"
+			case a.cloudSyncErr != "":
+				statusText = a.cloudSyncErr
+				statusColor = s.Hex("#c0492f")
+			case !a.cloudSyncLastAt.IsZero():
+				statusText = fmt.Sprintf("上次云同步 %s（%s）", a.cloudSyncLastAt.Format("15:04"), formatCloudSyncBytes(a.cloudSyncLastSize))
+			}
+			ui.Text(statusText).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(statusColor))
+
+			btnLabel := "立即推送"
+			if a.cloudSyncBusy {
+				btnLabel = "推送中…"
+			}
+			btnBg := a.pal.paper
+			btnFg := a.pal.ink
+			if a.cloudSyncBusy {
+				btnFg = a.pal.muted
+			}
+			btn := motionButton().Style(
+				s.Height(28), s.Padding(0, 12), s.Radius(8), s.NoShrink(true),
+				s.Background(btnBg), s.BorderWidth(1), s.BorderColor(borderColor),
+				s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
+			).Label("立即推送云同步").Children(func() {
+				ui.Text(btnLabel).Style(s.FontSize(12), s.TextColor(btnFg), s.NoWrap(true))
+			})
+			if !a.cloudSyncBusy {
+				btn.OnClick(func() {
+					a.runCloudSync(true)
+				})
+			}
+		})
+	})
 }

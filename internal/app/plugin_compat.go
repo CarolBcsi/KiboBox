@@ -96,3 +96,10 @@ func readPetPluginCache() (*petPluginSnapshot, time.Time, bool) {
 func mergePartialInventory(base, partial *nativeInventory) map[string]any {
 	return plugin.MergePartialInventory(base, partial)
 }
+
+type cloudSyncConfig = plugin.CloudSyncConfig
+type cloudSyncResult = plugin.CloudSyncResult
+
+func uploadPetPluginCache(client *http.Client, cfg cloudSyncConfig, lastHash string) (cloudSyncResult, error) {
+	return plugin.UploadPetPluginCache(client, cfg, lastHash)
+}
