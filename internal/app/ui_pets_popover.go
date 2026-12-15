@@ -453,7 +453,7 @@ func (a *nativeApp) petSpecialToolbarMenu() {
 	active := len(picked) > 0
 	showConflictHint := selected["星彩"] && selected["异色"] && f.SpecialAll
 	width := petToolbarMenuWidth(summary, false, false)
-	panelWidth := max32(width, 132)
+	panelWidth := max32(width, nativeCatalogMeasureText("任意特殊", 13)+52)
 	// 任意特殊(33) + 分割线(9) + 3 个选项(99) + 分割线(9) + 模式切换(34) + 留白(4)
 	height := float32(33 + 9 + len(petSpecialChoices)*33 + 9 + 34 + 4)
 	if showConflictHint {

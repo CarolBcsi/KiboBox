@@ -197,9 +197,9 @@ func (a *nativeApp) petHouseToolbarMenu() {
 	}
 	width := petToolbarMenuWidth(selectedLabel, false, true)
 	widthSig := a.petToolbarWidthSignal("pet-house", width)
-	panelWidth := max32(width, 224)
+	panelWidth := width
 	for _, entry := range entries {
-		panelWidth = max32(panelWidth, nativeCatalogMeasureText(entry.Label, 13)+nativeCatalogMeasureText(entry.Count, 12)+48)
+		panelWidth = max32(panelWidth, nativeCatalogMeasureText(entry.Label, 13)+nativeCatalogMeasureText(entry.Count, 12)+55)
 	}
 	openSig := a.petToolbarPopoverOpenSignal()
 	open := a.petsState.filterDraft.Open == "pet-house" && openSig.Peek()
