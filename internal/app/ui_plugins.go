@@ -1543,6 +1543,16 @@ func formatCloudSyncBytes(n int) string {
 
 func (a *nativeApp) settingsCloudSyncPage() {
 	a.settingsPageTitle("云同步（实验性）")
+	bannerBg := s.RGBA(a.pal.accent.R, a.pal.accent.G, a.pal.accent.B, 0.08)
+	bannerBorder := s.RGBA(a.pal.accent.R, a.pal.accent.G, a.pal.accent.B, 0.22)
+	ui.Row().Style(
+		s.Width(s.Fill), s.Padding(8, 12), s.Margin(0, 0, 12, 0),
+		s.Radius(10), s.Background(bannerBg),
+		s.BorderWidth(1), s.BorderColor(bannerBorder),
+		s.Align(s.Center),
+	).Children(func() {
+		ui.Text("该功能正处于开发阶段，暂不可用").Style(s.FontSize(12.5), s.TextColor(a.pal.accent))
+	})
 	a.cloudSyncSettingsCard()
 }
 

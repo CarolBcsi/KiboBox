@@ -912,7 +912,7 @@ func TestCloudSyncSettingsPersistenceAndUI(t *testing.T) {
 	}, 960, 860)
 	tt.Frame()
 
-	for _, wantLabel := range []string{"开启云同步", "UID: ***********", "显示 UID", "随机生成", "复制配对信息", "立即同步", "高级设置"} {
+	for _, wantLabel := range []string{"该功能正处于开发阶段，暂不可用", "开启云同步", "UID: ***********", "显示 UID", "随机生成", "复制配对信息", "立即同步", "高级设置"} {
 		if _, ok := tt.Find(wantLabel); !ok {
 			t.Fatalf("settingsCloudSyncPage did not render %q", wantLabel)
 		}
