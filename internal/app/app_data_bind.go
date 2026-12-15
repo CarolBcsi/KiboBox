@@ -138,6 +138,7 @@ func (a *nativeApp) loadLocalData() {
 	a.buildStorageRows()
 	a.buildStorageGroups()
 	a.applyPetsOptions()
+	a.invalidateDesktopWidget()
 }
 
 // applyThemeSetting 把设置里的主题偏好交给框架；auto 跟随系统，

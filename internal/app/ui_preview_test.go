@@ -823,6 +823,37 @@ func TestPreview(t *testing.T) {
 		app.updateOpen.Set(true)
 		app.invalidate()
 		tt.Frame()
+	case "desktop-widget", "desktop-widget-dark", "desktop-widget-empty", "settings-desktop-widget":
+		app, now := widgetFixture()
+		app.settings.DesktopWidgetEnabled = true
+		app.settings.DataSyncNoticeShown = true
+		app.settings.DesktopWidgetShowCurrencies = boolPtr(true)
+		if name == "settings-desktop-widget" {
+			tt = ui.NewTester(app.view, float32(previewWidth()), float32(previewHeight()))
+			tt.Frame()
+			app.openSettings()
+			app.selectSettingsPage(settingsPageDesktopWidget, "", "")
+			tt.Frame()
+			tt.Advance(500 * time.Millisecond)
+			tt.Frame()
+			break
+		}
+		if name == "desktop-widget-dark" {
+			app.dark = true
+			app.settings.DesktopWidgetWeeklyItems = []string{"nebula", "velvet", "weekly_boss", "abyss"}
+			app.settings.DesktopWidgetCurrencyItems = []string{"rainbow_crystal", "star_rainbow", "yuni", "home_coin"}
+		}
+		if name == "desktop-widget-empty" {
+			app.inventory = nil
+		}
+		m := widgetModelAt(app, now)
+		app.desktopWidget = &desktopWidgetWindow{model: ui.NewSignalFunc(m, sameDesktopWidget)}
+		tt = ui.NewTester(app.desktopWidgetView, desktopWidgetW, float32(m.height()))
+		tt.Frame()
+		if app.dark {
+			tt.Hover("锁定位置")
+			tt.Frame()
+		}
 	case "settings-data":
 		app.openSettings()
 		tt.Frame()

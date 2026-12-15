@@ -213,6 +213,7 @@ func (a *nativeApp) ensureStaminaTicker() {
 				now := time.Now()
 				open := (a.staminaOpen != nil && a.staminaOpen.Peek()) || (a.weeklyOpen != nil && a.weeklyOpen.Peek())
 				st, ok := a.currentStaminaState(now)
+				a.updateDesktopWidget(now, st)
 				if !ok {
 					if open && a.staminaTick != nil {
 						a.staminaTick.Set(now.Unix())
@@ -236,7 +237,18 @@ func (a *nativeApp) ensureStaminaTicker() {
 				}
 				lastCur = st.Current
 				lastTier = tier
-				nextDelay <- nextStaminaWakeDelay(open, st, true)
+				delay := nextStaminaWakeDelay(open, st, true)
+				if a.desktopWidget != nil {
+					// 用同一只定时器对齐分钟倒计时和水滴失效，不额外启动轮询。
+					if !st.IsFull {
+						boundary := (st.FullRecoverIn-time.Second)%time.Minute + time.Second
+						delay = min(delay, boundary+150*time.Millisecond)
+					}
+					if a.desktopWidgetShowDroplet() && st.TimedDropletRemain > 0 {
+						delay = min(delay, st.TimedDropletRemain+50*time.Millisecond)
+					}
+				}
+				nextDelay <- delay
 			})
 			delay := <-nextDelay
 			timer.Reset(delay)

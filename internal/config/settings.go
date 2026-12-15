@@ -88,6 +88,19 @@ type UserSettings struct {
 	HUDX       *int   `json:"hudX,omitempty"`
 	HUDY       *int   `json:"hudY,omitempty"`
 
+	// 桌面小组件默认关闭、贴在桌面，坐标为空时由窗口按主屏工作区定位。
+	DesktopWidgetEnabled        bool     `json:"desktopWidgetEnabled,omitempty"`
+	DesktopWidgetLocked         bool     `json:"desktopWidgetLocked,omitempty"`
+	DesktopWidgetPinTop         bool     `json:"desktopWidgetPinTop,omitempty"`
+	DesktopWidgetOpacity        int      `json:"desktopWidgetOpacity,omitempty"`
+	DesktopWidgetX              *int     `json:"desktopWidgetX,omitempty"`
+	DesktopWidgetY              *int     `json:"desktopWidgetY,omitempty"`
+	DesktopWidgetShowDroplet    *bool    `json:"desktopWidgetShowDroplet,omitempty"`
+	DesktopWidgetShowWeekly     *bool    `json:"desktopWidgetShowWeekly,omitempty"`
+	DesktopWidgetWeeklyItems    []string `json:"desktopWidgetWeeklyItems,omitempty"`
+	DesktopWidgetShowCurrencies *bool    `json:"desktopWidgetShowCurrencies,omitempty"`
+	DesktopWidgetCurrencyItems  []string `json:"desktopWidgetCurrencyItems,omitempty"`
+
 	// 窗口内快捷键（为空时回落默认：聚焦搜索 Ctrl+K、刷新数据 Ctrl+R）。
 	ShortcutSearch  string `json:"shortcutSearch,omitempty"`
 	ShortcutRefresh string `json:"shortcutRefresh,omitempty"`
@@ -189,6 +202,7 @@ func (SettingsService) Load() (UserSettings, error) {
 	if loaded.Inventory == nil {
 		loaded.Inventory = map[string]int{}
 	}
+	loaded.normalizeDesktopWidget()
 	return loaded, nil
 }
 
@@ -200,6 +214,7 @@ func (SettingsService) Save(cfg UserSettings) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
+	cfg.normalizeDesktopWidget()
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err

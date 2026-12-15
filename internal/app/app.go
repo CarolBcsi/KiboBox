@@ -97,6 +97,8 @@ func Run() {
 		application.ensurePetGameSide()
 		// 游戏 HUD：游戏进程在就贴在屏幕右上角，F8 只做临时显隐。
 		application.initPluginHUD()
+		// 桌面卡片独立于游戏和采集桥，离线时沿用本地快照。
+		application.invalidateDesktopWidget()
 	})
 
 	if err := mygo.App.Run(); err != nil {

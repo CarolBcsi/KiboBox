@@ -17,6 +17,28 @@ const (
 	weeklyPanelHeight = 320
 )
 
+// 顶栏浮层和桌面小组件共用旧快照的上限回退值，不修改插件原始数据。
+func weeklyWithDefaults(wk nativeWeekly) nativeWeekly {
+	if wk.HomeSellLimit <= 0 {
+		wk.HomeSellLimit = 10000000
+	}
+	if wk.WeeklyBossMax <= 0 {
+		wk.WeeklyBossMax = 3
+	}
+	if wk.CrisisKeyMax <= 0 {
+		wk.CrisisKeyMax = 10
+	}
+	if wk.CrisisBrightKeyMax <= 0 {
+		wk.CrisisBrightKeyMax = 5
+	}
+	if wk.AbyssStarMax <= 0 {
+		wk.AbyssStarMax = 21
+	}
+	wk.HomeSellIncome = max(0, wk.HomeSellIncome)
+	wk.WeeklyBossRemain = max(0, wk.WeeklyBossRemain)
+	return wk
+}
+
 func formatIntWithCommas(v int64) string {
 	neg := v < 0
 	if neg {
@@ -374,14 +396,8 @@ func (a *nativeApp) weeklyProgressBody(innerW float32, cardBG, cardBorder, track
 		}
 
 		// 2. 本周出售硬币
-		limit := wk.HomeSellLimit
-		if limit <= 0 {
-			limit = 10000000
-		}
-		income := wk.HomeSellIncome
-		if income < 0 {
-			income = 0
-		}
+		progress := weeklyWithDefaults(*wk)
+		limit, income := progress.HomeSellLimit, progress.HomeSellIncome
 		remainSell := limit - income
 		if remainSell < 0 {
 			remainSell = 0
@@ -422,14 +438,7 @@ func (a *nativeApp) weeklyProgressBody(innerW float32, cardBG, cardBorder, track
 		})
 
 		// 3. 周本与危机讨伐
-		bossMax := wk.WeeklyBossMax
-		if bossMax <= 0 {
-			bossMax = 3
-		}
-		bossRemain := wk.WeeklyBossRemain
-		if bossRemain < 0 {
-			bossRemain = 0
-		}
+		bossMax, bossRemain := progress.WeeklyBossMax, progress.WeeklyBossRemain
 		ui.Column().Style(
 			s.Width(s.Fill), s.Padding(9, 10), s.Radius(12),
 			s.Background(cardBG), s.BorderWidth(1), s.BorderColor(cardBorder), s.Gap(6),
@@ -460,14 +469,7 @@ func (a *nativeApp) weeklyProgressBody(innerW float32, cardBG, cardBorder, track
 				}
 			})
 			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(cardBorder))
-			crisisKeyMax := wk.CrisisKeyMax
-			if crisisKeyMax <= 0 {
-				crisisKeyMax = 10
-			}
-			crisisBrightMax := wk.CrisisBrightKeyMax
-			if crisisBrightMax <= 0 {
-				crisisBrightMax = 5
-			}
+			crisisKeyMax, crisisBrightMax := progress.CrisisKeyMax, progress.CrisisBrightKeyMax
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Text("危机讨伐 · 晶钥石").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 				ui.Text(fmt.Sprintf("%d/%d", wk.CrisisKey, crisisKeyMax)).
@@ -490,10 +492,7 @@ func (a *nativeApp) weeklyProgressBody(innerW float32, cardBG, cardBorder, track
 				s.Background(cardBG), s.BorderWidth(1), s.BorderColor(cardBorder), s.Gap(6),
 			).Children(func() {
 				endAt := abyssPeriodEnd(wk, now)
-				abyssMax := wk.AbyssStarMax
-				if abyssMax <= 0 {
-					abyssMax = 21
-				}
+				abyssMax := progress.AbyssStarMax
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 					ui.Text("轮换深渊周期").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 					ui.Box().Style(s.Grow(1))

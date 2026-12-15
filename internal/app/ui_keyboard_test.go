@@ -8,8 +8,11 @@ import (
 
 // 标题栏齿轮、对话框 Escape、Tab 轮转都要走真实入口，不能只验证直接改信号。
 func TestSettingsKeyboardAndTitleBar(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
 	app := newNativeApp(buildInfo{Version: "0.4.0", Display: "0.4.0"}, false)
 	app.loadLocalData()
+	// 首次同步说明是独立弹窗，会优先处理 Escape；本用例只验证设置本身。
+	app.settings.DataSyncNoticeShown = true
 	tt := ui.NewTester(app.view, 1260, 900)
 	tt.Frame()
 

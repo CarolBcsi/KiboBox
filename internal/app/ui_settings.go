@@ -30,15 +30,16 @@ var settingsBodyFadeMotion = &ui.Transition{
 }
 
 const (
-	settingsPagePets       = "pets"
-	settingsPageRelease    = "release"
-	settingsPageAppearance = "appearance"
-	settingsPageShortcuts  = "shortcuts"
-	settingsPageAbout      = "about"
-	settingsPagePlugins    = "plugins"
-	settingsPageCloudSync  = "cloud-sync"
-	settingsPanelWidth     = 920
-	settingsPanelHeight    = 640
+	settingsPagePets          = "pets"
+	settingsPageRelease       = "release"
+	settingsPageAppearance    = "appearance"
+	settingsPageDesktopWidget = "desktop-widget"
+	settingsPageShortcuts     = "shortcuts"
+	settingsPageAbout         = "about"
+	settingsPagePlugins       = "plugins"
+	settingsPageCloudSync     = "cloud-sync"
+	settingsPanelWidth        = 920
+	settingsPanelHeight       = 640
 )
 
 var settingsTabs = []struct {
@@ -48,6 +49,7 @@ var settingsTabs = []struct {
 	{settingsPagePets, "我的奇波"},
 	{settingsPageRelease, "放生助手"},
 	{settingsPageAppearance, "外观"},
+	{settingsPageDesktopWidget, "桌面小组件"},
 	{settingsPageShortcuts, "快捷键"},
 	{settingsPagePlugins, "插件"},
 	{settingsPageCloudSync, "云同步（实验性）"},
@@ -369,6 +371,8 @@ func (a *nativeApp) settingsPages() {
 			a.settingsPageTitle("外观")
 		}
 		a.settingsIconPage("程序图标", spotlight)
+	case settingsPageDesktopWidget:
+		a.settingsDesktopWidgetPage(spotlight)
 	case settingsPageShortcuts:
 		a.settingsShortcutsPage("快捷键", spotlight)
 	case settingsPageAbout:

@@ -451,6 +451,8 @@ func (a *nativeApp) restorePetPluginModsOnLaunch() {
 // shutdownHUDAndPlugins 在关闭小玉主窗口或进程退出时执行（幂等）：
 // 立刻关闭 HUD 浮窗与热键、停止采集桥，并将游戏内所有插件模组置为停用。
 func (a *nativeApp) shutdownHUDAndPlugins() {
+	a.shuttingDown = true
+	a.closeDesktopWidget()
 	a.stopCloudSyncTimer()
 	a.stopPetAutoSyncTimer()
 	a.stopPetGameConnectWatcher()

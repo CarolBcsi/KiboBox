@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -56,8 +57,12 @@ func TestLiveWatchDetectsChange(t *testing.T) {
 }
 
 func TestApplyLiveStatDedupesAndGates(t *testing.T) {
-	// 重读成功会把这份临时快照写进 pets-cache.json，不能落到真实的 LOCALAPPDATA。
+	// 等异步缓存写完再恢复 LOCALAPPDATA、清理临时目录。
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	synctest.Test(t, testApplyLiveStatDedupesAndGates)
+}
+
+func testApplyLiveStatDedupesAndGates(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "data.json")
 	payload := `{"pets_export":{"pets":[{"guid":"a","pet_id":1,"name":"小芽狐","lv":10,"grade_rank":2}],"total_pets":1}}`
@@ -136,8 +141,12 @@ func TestSetPetsLiveKeepsDetailDefaults(t *testing.T) {
 }
 
 func TestReloadPetsDropsMissingSelection(t *testing.T) {
-	// 重读成功会写 pets-cache.json；不隔离 LOCALAPPDATA 会把真实缓存写成这份临时快照。
+	// 等异步缓存写完再恢复 LOCALAPPDATA、清理临时目录。
 	t.Setenv("LOCALAPPDATA", t.TempDir())
+	synctest.Test(t, testReloadPetsDropsMissingSelection)
+}
+
+func testReloadPetsDropsMissingSelection(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "data.json")
 	payload := `{"pets_export":{"pets":[{"guid":"a","pet_id":1,"name":"小芽狐","lv":10,"grade_rank":2}],"total_pets":1}}`

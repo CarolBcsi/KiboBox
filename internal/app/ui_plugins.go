@@ -1384,6 +1384,7 @@ func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 	a.petPluginCachedAt = now.Format("01-02 15:04")
 	a.petPluginSavedAt = now
 	a.petAutoSyncLastAt = now
+	a.invalidateDesktopWidget()
 	switch {
 	case snapshot.Inventory != nil && !snapshot.PartialInventory:
 		a.petAutoSyncLastMode = "全量同步"

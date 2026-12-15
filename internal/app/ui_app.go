@@ -420,6 +420,8 @@ type nativeApp struct {
 	pluginPollScheduled bool
 	pluginStatusSig     string
 	hud                 *pluginHUD
+	desktopWidget       *desktopWidgetWindow
+	shuttingDown        bool
 	petsHouseDirNow     int
 	scrolls             map[string]*ui.ScrollState
 	selectOpen          map[string]bool
@@ -800,6 +802,9 @@ func (a *nativeApp) applyCurrentTheme(dark bool) {
 	a.pal = nativePaletteFor(dark)
 	if a.rootCtx != nil {
 		a.rootCtx.SetTheme(nativeTheme(a.pal, dark))
+	}
+	if a.desktopWidget != nil {
+		a.invalidateDesktopWidget()
 	}
 }
 
