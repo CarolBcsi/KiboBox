@@ -1408,6 +1408,13 @@ func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 
 const cloudSyncDebounce = 5 * time.Second
 
+var (
+	cloudSyncEyeOutline = new(ui.Path).Cap(ui.RoundCap).Join(ui.RoundJoin).
+				MoveTo(-6.5, 0).QuadTo(0, -5.2, 6.5, 0).QuadTo(0, 5.2, -6.5, 0).Close()
+	cloudSyncEyePupil = new(ui.Path).Circle(0, 0, 2.0)
+	cloudSyncEyeSlash = new(ui.Path).Cap(ui.RoundCap).MoveTo(-5.5, 5.5).LineTo(5.5, -5.5)
+)
+
 func (a *nativeApp) stopCloudSyncTimer() {
 	if a.cloudSyncTimer != nil {
 		a.cloudSyncTimer.Stop()
@@ -1581,7 +1588,38 @@ func (a *nativeApp) cloudSyncSettingsCard() {
 		a.settingsRow(false, func() {
 			a.settingsLabel("当前同步账号")
 			if uid != "" {
-				ui.Text("UID: "+uid).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12.5), s.TextColor(a.pal.ink))
+				displayUID := "***********"
+				eyeLabel := "显示 UID"
+				if a.cloudSyncUIDVisible {
+					displayUID = uid
+					eyeLabel = "隐藏 UID"
+				}
+				ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text("UID: "+displayUID).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12.5), s.TextColor(a.pal.ink))
+					eyeColor := a.pal.muted
+					if a.cloudSyncUIDVisible {
+						eyeColor = a.pal.ink
+					}
+					visible := a.cloudSyncUIDVisible
+					motionButton().Style(
+						s.Width(28), s.Height(28), s.Radius(8), s.NoShrink(true),
+						s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(borderColor),
+						s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
+					).Label(eyeLabel).Children(func() {
+						ui.Box().Style(s.Width(16), s.Height(16)).Draw(func(p *ui.Painter, r ui.Rect) {
+							p.Transform(ui.Translation(r.X+r.W/2, r.Y+r.H/2), func() {
+								p.StrokePath(cloudSyncEyeOutline, 1.35, eyeColor)
+								p.StrokePath(cloudSyncEyePupil, 1.35, eyeColor)
+								if !visible {
+									p.StrokePath(cloudSyncEyeSlash, 1.35, eyeColor)
+								}
+							})
+						})
+					}).OnClick(func() {
+						a.cloudSyncUIDVisible = !a.cloudSyncUIDVisible
+						a.invalidate()
+					})
+				})
 			} else {
 				ui.Text("请先完成一次全量游戏同步").Style(s.Grow(1), s.MinWidth(0), s.FontSize(12.5), s.TextColor(a.pal.muted))
 			}

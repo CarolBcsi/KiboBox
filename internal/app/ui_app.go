@@ -321,6 +321,7 @@ type pluginSyncDomain struct {
 	cloudSyncURLSig         *ui.Signal[string]
 	cloudSyncPassphraseSig  *ui.Signal[string]
 	cloudSyncAdvancedOpen   bool
+	cloudSyncUIDVisible     bool
 	cloudSyncCachedUID      string
 	cloudSyncUIDLoaded      bool
 }

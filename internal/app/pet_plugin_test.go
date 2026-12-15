@@ -909,10 +909,31 @@ func TestCloudSyncSettingsPersistenceAndUI(t *testing.T) {
 	}, 960, 860)
 	tt.Frame()
 
-	for _, wantLabel := range []string{"开启云同步", "UID: 14682748123", "随机生成", "复制配对信息", "立即同步", "高级设置"} {
+	for _, wantLabel := range []string{"开启云同步", "UID: ***********", "显示 UID", "随机生成", "复制配对信息", "立即同步", "高级设置"} {
 		if _, ok := tt.Find(wantLabel); !ok {
 			t.Fatalf("settingsCloudSyncPage did not render %q", wantLabel)
 		}
+	}
+	if _, ok := tt.Find("UID: 14682748123"); ok {
+		t.Fatal("UID should be masked by default")
+	}
+
+	// 点击眼睛按钮后显示明文 UID，再次点击恢复脱敏
+	if err := tt.Click("显示 UID"); err != nil {
+		t.Fatalf("click 显示 UID failed: %v", err)
+	}
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if _, ok := tt.Find("UID: 14682748123"); !ok {
+		t.Fatal("clicking 显示 UID did not reveal plaintext UID")
+	}
+	if err := tt.Click("隐藏 UID"); err != nil {
+		t.Fatalf("click 隐藏 UID failed: %v", err)
+	}
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if _, ok := tt.Find("UID: ***********"); !ok {
+		t.Fatal("clicking 隐藏 UID did not mask UID again")
 	}
 	if _, ok := tt.Find("自定义同步服务器"); ok {
 		t.Fatal("advanced server setting should be collapsed by default")
