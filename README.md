@@ -5,6 +5,8 @@
 - **下载页面**：[GitHub Releases](https://github.com/kato-megumi-0923/KogyokuBox/releases/latest)
 - **运行环境**：Windows 10 / 11（64 位）
 
+![小玉工具箱界面演示](docs/screens/readme-demo.gif)
+
 ---
 
 ## 下载与启动
