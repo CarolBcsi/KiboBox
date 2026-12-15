@@ -202,16 +202,18 @@ func (a *nativeApp) petHouseToolbarMenu() {
 		panelWidth = max32(panelWidth, nativeCatalogMeasureText(entry.Label, 13)+nativeCatalogMeasureText(entry.Count, 12)+55)
 	}
 	openSig := a.petToolbarPopoverOpenSignal()
-	open := a.petsState.filterDraft.Open == "pet-house" && openSig.Peek()
-	bg := a.pal.paper
-	if open {
-		bg = a.pal.hover
+	pal := a.pal
+	bgFn := func() s.Color {
+		if openSig.Get() && a.petsState.filterDraft.Open == "pet-house" {
+			return pal.hover
+		}
+		return pal.paper
 	}
 	trigger := motionButton().Style(
 		s.Width(widthSig), s.Height(38), s.Padding(0, 11), s.Radius(8),
-		s.Background(bg), s.BorderWidth(1), s.BorderColor(a.pal.line),
+		s.Background(bgFn), s.BorderWidth(1), s.BorderColor(pal.line),
 		s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(9),
-		s.Hover(s.Background(a.pal.hover)),
+		s.Hover(s.Background(pal.hover)),
 	).Children(func() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 			a.petToolbarIcon(iconHouse, false)

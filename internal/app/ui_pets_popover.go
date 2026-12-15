@@ -94,11 +94,19 @@ func (a *nativeApp) petToolbarPopoverHost() {
 func (a *nativeApp) petToolbarPopover(key string, width, panelWidth, height float32, active, disabled bool, onClear func(), summary func(), rows func(float32)) {
 	openSig := a.petToolbarPopoverOpenSignal()
 	open := a.petsState.filterDraft.Open == key && openSig.Peek()
-	bg, border := a.pal.paper, a.pal.line
+	pal := a.pal
+	border := pal.line
 	if active {
-		bg, border = a.pal.accentSoft, a.pal.accent
-	} else if open {
-		bg = a.pal.hover
+		border = pal.accent
+	}
+	bgFn := func() s.Color {
+		if active {
+			return pal.accentSoft
+		}
+		if openSig.Get() && a.petsState.filterDraft.Open == key {
+			return pal.hover
+		}
+		return pal.paper
 	}
 	opacity := float32(1)
 	if disabled {
@@ -119,7 +127,7 @@ func (a *nativeApp) petToolbarPopover(key string, width, panelWidth, height floa
 	}
 	rowAttrs := []s.Attr{
 		s.Width(widthSig), s.Height(38), s.Padding(0, padRight, 0, 11), s.Radius(8),
-		s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+		s.Background(bgFn), s.BorderWidth(1), s.BorderColor(border),
 		s.Align(s.Center), s.Gap(gap), s.Opacity(opacity),
 	}
 	if !disabled && !active {
