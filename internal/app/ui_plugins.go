@@ -21,7 +21,7 @@ import (
 )
 
 func (a *nativeApp) settingsPluginsPage() {
-	a.settingsPageTitle("插件（实验性）")
+	a.settingsPageTitle("插件")
 	digest := a.settings.PetPluginPackage
 	manifest, _, err := installedPetPlugin(configRoot(), digest)
 	taken := a.settings.PetPluginEnabled && a.settings.PetPluginGameInstalled &&
@@ -1542,7 +1542,7 @@ func formatCloudSyncBytes(n int) string {
 }
 
 func (a *nativeApp) settingsCloudSyncPage() {
-	a.settingsPageTitle("云同步")
+	a.settingsPageTitle("云同步（实验性）")
 	a.cloudSyncSettingsCard()
 }
 

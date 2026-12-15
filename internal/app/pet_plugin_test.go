@@ -886,14 +886,17 @@ func TestCloudSyncSettingsPersistenceAndUI(t *testing.T) {
 	}
 
 	hasCloudTab := false
+	hasPluginTab := false
 	for _, tab := range settingsTabs {
-		if tab.key == settingsPageCloudSync && tab.label == "云同步" {
+		if tab.key == settingsPageCloudSync && tab.label == "云同步（实验性）" {
 			hasCloudTab = true
-			break
+		}
+		if tab.key == settingsPagePlugins && tab.label == "插件" {
+			hasPluginTab = true
 		}
 	}
-	if !hasCloudTab {
-		t.Fatalf("settingsTabs missing cloud sync tab: %+v", settingsTabs)
+	if !hasCloudTab || !hasPluginTab {
+		t.Fatalf("settingsTabs mismatch (cloud=%v plugin=%v): %+v", hasCloudTab, hasPluginTab, settingsTabs)
 	}
 
 	app := newNativeApp(buildInfo{Version: "0.5.5", Display: "0.5.5"}, false)

@@ -49,8 +49,8 @@ var settingsTabs = []struct {
 	{settingsPageRelease, "放生助手"},
 	{settingsPageAppearance, "外观"},
 	{settingsPageShortcuts, "快捷键"},
-	{settingsPagePlugins, "插件（实验性）"},
-	{settingsPageCloudSync, "云同步"},
+	{settingsPagePlugins, "插件"},
+	{settingsPageCloudSync, "云同步（实验性）"},
 	{settingsPageAbout, "关于与更新"},
 }
 
@@ -149,7 +149,7 @@ func (a *nativeApp) dataSyncNoticeModal() {
 						a.dataSyncNoticeOpen.Set(false)
 					})
 				})
-				ui.Text("数据与同步现在已经转移至自有插件方式实现，原「数据与同步」设置页已移除。\n\n如需安装、启用或管理数据同步插件，可前往「设置 → 插件（实验性）」。").
+				ui.Text("数据与同步现在已经转移至自有插件方式实现，原「数据与同步」设置页已移除。\n\n如需安装、启用或管理数据同步插件，可前往「设置 → 插件」。").
 					Style(mygostyle.FontSize(13.5), mygostyle.TextColor(a.pal.muted), mygostyle.Width(mygostyle.Fill), mygostyle.LineHeight(1.65))
 				ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Margin(18, 0, 0, 0), mygostyle.Padding(13, 0, 0, 0), mygostyle.BorderWidth(1, 0, 0, 0), mygostyle.BorderColor(a.pal.line), mygostyle.Align(mygostyle.Center), mygostyle.Gap(8)).Children(func() {
 					ui.Box().Style(mygostyle.Grow(1))
