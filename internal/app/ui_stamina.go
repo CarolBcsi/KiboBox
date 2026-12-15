@@ -241,7 +241,7 @@ func (a *nativeApp) ensureStaminaTicker() {
 				if a.desktopWidget != nil {
 					// 用同一只定时器对齐分钟倒计时和水滴失效，不额外启动轮询。
 					if !st.IsFull {
-						boundary := (st.FullRecoverIn-time.Second)%time.Minute + time.Second
+						boundary := staminaMinuteBoundary(st.FullRecoverIn)
 						delay = min(delay, boundary+150*time.Millisecond)
 					}
 					if a.desktopWidgetShowDroplet() && st.TimedDropletRemain > 0 {
@@ -254,6 +254,16 @@ func (a *nativeApp) ensureStaminaTicker() {
 			timer.Reset(delay)
 		}
 	}()
+}
+
+// staminaMinuteBoundary 返回分钟倒计时数字下一次变化前的等待时间。
+// FullRecoverIn 的分钟数按向上取整显示，因此 60.x 秒应在 0.x 秒后变化。
+func staminaMinuteBoundary(fullRecoverIn time.Duration) time.Duration {
+	boundary := fullRecoverIn % time.Minute
+	if boundary == 0 {
+		return time.Minute
+	}
+	return boundary
 }
 
 func formatCountdownShort(d time.Duration) string {

@@ -164,11 +164,5 @@ func (a *nativeApp) closeDesktopWidget() {
 }
 
 func (a *nativeApp) showMainFromWidget() {
-	if win := a.win; win != nil && !a.shuttingDown {
-		if win.IsMinimized() {
-			win.Restore()
-		}
-		win.Show()
-		win.Focus()
-	}
+	a.showMainFromTray()
 }

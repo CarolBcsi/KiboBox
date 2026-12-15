@@ -422,6 +422,8 @@ type nativeApp struct {
 	hud                 *pluginHUD
 	desktopWidget       *desktopWidgetWindow
 	shuttingDown        bool
+	quitting            bool
+	tray                *mygo.Tray
 	petsHouseDirNow     int
 	scrolls             map[string]*ui.ScrollState
 	selectOpen          map[string]bool

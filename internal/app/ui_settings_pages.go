@@ -186,23 +186,31 @@ func (a *nativeApp) currentIconPath() string {
 	return a.iconPath(a.currentIconVariant())
 }
 
-func (a *nativeApp) applySavedIcon() error {
+func (a *nativeApp) currentIconPNG() ([]byte, error) {
 	path := a.currentIconPath()
 	raw, err := assets.ReadFile(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	iconPNG := raw
 	if strings.HasSuffix(strings.ToLower(path), ".webp") {
 		img, _, err := image.Decode(bytes.NewReader(raw))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		var buf bytes.Buffer
 		if err := png.Encode(&buf, img); err != nil {
-			return err
+			return nil, err
 		}
 		iconPNG = buf.Bytes()
+	}
+	return iconPNG, nil
+}
+
+func (a *nativeApp) applySavedIcon() error {
+	iconPNG, err := a.currentIconPNG()
+	if err != nil {
+		return err
 	}
 	if a.win != nil {
 		return a.win.SetIcon(iconPNG)

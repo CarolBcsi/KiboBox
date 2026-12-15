@@ -65,6 +65,21 @@ func TestNextStaminaWakeDelay(t *testing.T) {
 	}
 }
 
+func TestStaminaMinuteBoundary(t *testing.T) {
+	for _, test := range []struct {
+		full time.Duration
+		want time.Duration
+	}{
+		{60*time.Second + 500*time.Millisecond, 500 * time.Millisecond},
+		{60 * time.Second, time.Minute},
+		{120 * time.Second, time.Minute},
+	} {
+		if got := staminaMinuteBoundary(test.full); got != test.want {
+			t.Errorf("staminaMinuteBoundary(%v) = %v, want %v", test.full, got, test.want)
+		}
+	}
+}
+
 func TestGlobalShortcutsAndRefreshTooltip(t *testing.T) {
 	app := newNativeApp(buildInfo{Version: "0.5.3", Display: "0.5.3"}, false)
 	app.loadLocalData()

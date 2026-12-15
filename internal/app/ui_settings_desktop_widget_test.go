@@ -56,6 +56,7 @@ func TestSettingsDesktopWidgetControls(t *testing.T) {
 	find("必选")
 	find("86%")
 	click("切换桌面小组件")
+	click("切换关闭到系统托盘")
 	click("置顶悬浮")
 	click("切换锁定位置")
 	click("重置到默认位置")
@@ -85,7 +86,7 @@ func TestSettingsDesktopWidgetControls(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := &nativeApp{settings: saved}
-	if !saved.DesktopWidgetEnabled || !saved.DesktopWidgetLocked || !saved.DesktopWidgetPinTop || saved.DesktopWidgetX != nil || saved.DesktopWidgetY != nil || b.desktopWidgetOpacity() != 100 {
+	if !saved.DesktopWidgetEnabled || !saved.CloseToTrayOnClose || !saved.DesktopWidgetLocked || !saved.DesktopWidgetPinTop || saved.DesktopWidgetX != nil || saved.DesktopWidgetY != nil || b.desktopWidgetOpacity() != 100 {
 		t.Fatal("基础设置未正确保存")
 	}
 	if b.desktopWidgetShowDroplet() || b.desktopWidgetShowWeekly() || !b.desktopWidgetShowCurrencies() ||

@@ -44,6 +44,15 @@ func Run() {
 	application.animateLaunch = true
 	application.loadLocalData()
 	application.applyThemeSetting()
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+		application.quitting = true
+	})
+	mygo.App.OnQuitCanceled(func() {
+		application.quitting = false
+	})
+	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		application.destroySystemTray()
+	})
 
 	mygo.App.WhenReady(func() {
 		// 新版本能正常跑满 30 秒才删旧 exe，启动即崩时还留有回退余地。
@@ -68,7 +77,12 @@ func Run() {
 				w.Update(func() { application.invalidate() })
 			}
 		})
-		window.OnClose(func(_ *mygo.CloseEvent) {
+		window.OnClose(func(event *mygo.CloseEvent) {
+			if shouldCloseToTray(application.settings.CloseToTrayOnClose, application.quitting) && application.ensureSystemTray() {
+				event.PreventDefault()
+				window.Hide()
+				return
+			}
 			application.shutdownHUDAndPlugins()
 		})
 		if err := application.applySavedIcon(); err != nil {

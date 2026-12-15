@@ -100,6 +100,9 @@ type UserSettings struct {
 	DesktopWidgetWeeklyItems    []string `json:"desktopWidgetWeeklyItems,omitempty"`
 	DesktopWidgetShowCurrencies *bool    `json:"desktopWidgetShowCurrencies,omitempty"`
 	DesktopWidgetCurrencyItems  []string `json:"desktopWidgetCurrencyItems,omitempty"`
+	// CloseToTrayOnClose 控制点击主窗口关闭按钮时是否隐藏到系统托盘。
+	// 默认值为 false，保持旧版本直接退出软件的行为。
+	CloseToTrayOnClose bool `json:"closeToTrayOnClose,omitempty"`
 
 	// 窗口内快捷键（为空时回落默认：聚焦搜索 Ctrl+K、刷新数据 Ctrl+R）。
 	ShortcutSearch  string `json:"shortcutSearch,omitempty"`

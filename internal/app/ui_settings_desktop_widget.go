@@ -90,6 +90,15 @@ func (a *nativeApp) settingsDesktopWidgetPage(spotlight string) {
 				a.desktopWidgetSwitch("桌面小组件", a.settings.DesktopWidgetEnabled, func(on bool) { a.settings.DesktopWidgetEnabled = on })
 			})
 		}},
+		{label: "关闭到系统托盘", tip: "关闭主窗口时隐藏到系统托盘，桌面小组件和后台同步继续运行", build: func(first bool) {
+			a.settingsRow(first, func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					a.settingsLabel("关闭到系统托盘")
+					ui.Text("关闭主窗口后隐藏到系统托盘，桌面小组件和后台同步继续运行").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+				})
+				a.desktopWidgetSwitch("关闭到系统托盘", a.settings.CloseToTrayOnClose, func(on bool) { a.settings.CloseToTrayOnClose = on })
+			})
+		}},
 		{label: "显示层级", build: func(first bool) {
 			a.optRowFrame(first, "显示层级", func() {
 				layer := "desktop"
