@@ -141,7 +141,7 @@ func TestPetFilterSpecialHintRefreshesImmediately(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	if err := tt.Click("同时满足"); err != nil {
+	if err := tt.Click("同时"); err != nil {
 		t.Fatalf("pick special mode: %v", err)
 	}
 	tt.Frame()

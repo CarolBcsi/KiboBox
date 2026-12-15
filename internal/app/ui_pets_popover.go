@@ -443,11 +443,11 @@ func (a *nativeApp) petSpecialToolbarMenu() {
 	active := len(picked) > 0
 	showConflictHint := selected["星彩"] && selected["异色"] && f.SpecialAll
 	width := petToolbarMenuWidth(summary, false, false)
-	panelWidth := max32(width, 192)
+	panelWidth := max32(width, 132)
 	// 任意特殊(33) + 分割线(9) + 3 个选项(99) + 分割线(9) + 模式切换(34) + 留白(4)
 	height := float32(33 + 9 + len(petSpecialChoices)*33 + 9 + 34 + 4)
 	if showConflictHint {
-		height += 30
+		height += 38
 	}
 
 	a.petToolbarPopover("pet-special", width, panelWidth, height, active, false, func() {
@@ -513,8 +513,8 @@ func (a *nativeApp) petSpecialToolbarMenu() {
 				label string
 				all   bool
 			}{
-				{"满足任一", false},
-				{"同时满足", true},
+				{"任一", false},
+				{"同时", true},
 			} {
 				item := item
 				on := f.SpecialAll == item.all
