@@ -1,6 +1,9 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -114,9 +117,42 @@ func TestDisabledOrUninstalledPluginKeepsSnapshot(t *testing.T) {
 		app.petSourceLine()
 	}, 900, 60)
 	tt.Frame()
-	wantText := "数据来源：数据同步插件 · 同步时间：" + app.petPluginCachedAt
-	if !tt.HasExactText(wantText) {
-		t.Fatalf("petSourceLine text mismatch, want %q", wantText)
+	wantClosedText := "数据来源：数据同步插件（已关闭） · 同步时间：" + app.petPluginCachedAt
+	if !tt.HasExactText(wantClosedText) {
+		t.Fatalf("petSourceLine closed text mismatch, want %q", wantClosedText)
+	}
+
+	// 插件启用但采集模组关闭时，也应提示已关闭
+	digest := strings.Repeat("a", 64)
+	pkgDir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modDir := filepath.Join(pkgDir, "runtime", "mods", "kogyoku.petbridge")
+	if err := os.MkdirAll(modDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(modDir, "mod.ini"), []byte("[mod]\nid=kogyoku.petbridge\nname=奇波/家园数据采集\nenabled=true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pkgDir, "runtime", "enabled.ini"), []byte("[mods]\nkogyoku.petbridge=0\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	app.pluginModsReady = false
+	app.invalidate()
+	tt.Frame()
+	if !tt.HasExactText(wantClosedText) {
+		t.Fatalf("petSourceLine mod-disabled text mismatch, want %q", wantClosedText)
+	}
+
+	// 采集模组恢复开启后，应去掉已关闭提示
+	app.setPetPluginModEnabled(digest, "kogyoku.petbridge", true)
+	tt.Frame()
+	wantOpenText := "数据来源：数据同步插件 · 同步时间：" + app.petPluginCachedAt
+	if !tt.HasExactText(wantOpenText) {
+		t.Fatalf("petSourceLine open text mismatch, want %q", wantOpenText)
 	}
 
 	topTester := ui.NewTester(func() {

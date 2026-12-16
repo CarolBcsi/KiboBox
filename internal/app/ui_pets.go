@@ -134,13 +134,29 @@ func maskPetDataPath(path string) string {
 	return path
 }
 
+func (a *nativeApp) petBridgeSyncEnabled() bool {
+	if !a.settings.PetPluginEnabled || a.settings.PetPluginPackage == "" {
+		return false
+	}
+	for _, mod := range a.loadPetPluginMods(a.settings.PetPluginPackage) {
+		if mod.ID == "kogyoku.petbridge" {
+			return mod.Enabled
+		}
+	}
+	return true
+}
+
 func (a *nativeApp) petSourceLine() {
 	if !a.petPluginSnapshot {
 		return
 	}
 	lastSig := a.petPluginLastReadSignal()
 	ui.Dynamic(func() {
+		_ = a.rev.Get()
 		label := "数据来源：数据同步插件"
+		if !a.petBridgeSyncEnabled() {
+			label += "（已关闭）"
+		}
 		syncedAt := lastSig.Get()
 		if syncedAt == "" {
 			syncedAt = a.petPluginCachedAt
