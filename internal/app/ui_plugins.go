@@ -466,6 +466,9 @@ func (a *nativeApp) setPetPluginModEnabled(digest, id string, on bool) {
 					a.pluginRuntimeAt = time.Time{}
 					a.loadPetPluginMods(digest)
 				}
+				a.petBridgeSyncSignal()
+				a.syncPetAutoSyncTimer()
+				a.syncPetGameConnectWatcher()
 				a.invalidate()
 			})
 		}()
@@ -485,9 +488,14 @@ func (a *nativeApp) setPetPluginModEnabled(digest, id string, on bool) {
 			a.setHUDEnabled(false)
 		}
 	}
+	if id == "kogyoku.petbridge" && !on {
+		a.petSyncedGamePID = 0
+	}
 	// 这里不整页重建：开关的滑动动画正靠组件自己的帧循环推进，重建会打断它；
 	// 状态文案由 Signal 立即更新，随后 refreshPluginRuntimeSoon 再校正一次。
 	a.petBridgeSyncSignal()
+	a.syncPetAutoSyncTimer()
+	a.syncPetGameConnectWatcher()
 	a.refreshPluginRuntimeSoon()
 }
 
@@ -907,6 +915,12 @@ func (a *nativeApp) removePetPluginPackage(digest string) {
 }
 
 func (a *nativeApp) refreshMyPets() {
+	if !a.petBridgeSyncEnabled() {
+		a.loadLocalData()
+		a.startLiveWatcher()
+		a.finishRefresh(false, nil)
+		return
+	}
 	a.syncPetBridge()
 	_, entry, err := installedPetPlugin(configRoot(), a.settings.PetPluginPackage)
 	if err != nil {
@@ -1107,7 +1121,7 @@ func (a *nativeApp) markPetPluginUnchanged(mode string, fullChecked bool) {
 }
 
 func (a *nativeApp) syncPetAutoSyncTimer() {
-	if !a.settings.PetPluginEnabled || !a.settings.PetPluginAutoSync || a.win == nil {
+	if !a.petBridgeSyncEnabled() || !a.settings.PetPluginAutoSync || a.win == nil {
 		a.stopPetAutoSyncTimer()
 		return
 	}
@@ -1160,7 +1174,7 @@ func (a *nativeApp) stopPetGameConnectWatcher() {
 // syncPetGameConnectWatcher 在插件启用期间以极低开销监听游戏首次上线（或重启后新进程上线），
 // 首次连上同步模组并进入大世界时主动静默全量同步一次（不做开关、不给关）。
 func (a *nativeApp) syncPetGameConnectWatcher() {
-	if !a.settings.PetPluginEnabled || a.win == nil {
+	if !a.petBridgeSyncEnabled() || a.win == nil {
 		a.stopPetGameConnectWatcher()
 		return
 	}
@@ -1201,7 +1215,7 @@ func (a *nativeApp) syncPetGameConnectWatcher() {
 }
 
 func (a *nativeApp) triggerPetGameConnectSync(pid int) {
-	if a.win == nil || !a.settings.PetPluginEnabled || pid <= 0 || pid == a.petSyncedGamePID {
+	if a.win == nil || !a.petBridgeSyncEnabled() || pid <= 0 || pid == a.petSyncedGamePID {
 		return
 	}
 	if a.refreshBusy || a.petPluginRefreshing || a.petAutoSyncBusy || a.petPluginBusy {
@@ -1236,7 +1250,7 @@ func (a *nativeApp) triggerPetGameConnectSync(pid int) {
 		if snapshot.Unchanged {
 			a.finishRefreshQuiet(false, func() {
 				a.petAutoSyncBusy = false
-				if !a.settings.PetPluginEnabled {
+				if !a.petBridgeSyncEnabled() {
 					return
 				}
 				a.petSyncedGamePID = pid
@@ -1246,7 +1260,7 @@ func (a *nativeApp) triggerPetGameConnectSync(pid int) {
 		}
 		a.finishRefresh(false, func() {
 			a.petAutoSyncBusy = false
-			if !a.settings.PetPluginEnabled {
+			if !a.petBridgeSyncEnabled() {
 				return
 			}
 			a.petSyncedGamePID = pid
@@ -1258,7 +1272,7 @@ func (a *nativeApp) triggerPetGameConnectSync(pid int) {
 // schedulePetStartupSync 在同步桥首次就绪后延迟触发一次静默全量同步：
 // 避开 2.2s 开屏动画与游戏侧 0.5s 重读 enabled.ini 的窗口，不做开关、单次启动只排程一次。
 func (a *nativeApp) schedulePetStartupSync() {
-	if a.petStartupSyncFired || !a.settings.PetPluginEnabled || a.win == nil {
+	if a.petStartupSyncFired || !a.petBridgeSyncEnabled() || a.win == nil {
 		return
 	}
 	a.petStartupSyncFired = true
@@ -1273,7 +1287,7 @@ func (a *nativeApp) schedulePetStartupSync() {
 }
 
 func (a *nativeApp) runPetStartupSync(retryLeft int) {
-	if a.win == nil || !a.settings.PetPluginEnabled {
+	if a.win == nil || !a.petBridgeSyncEnabled() {
 		return
 	}
 	if a.refreshBusy || a.petPluginRefreshing || a.petAutoSyncBusy || a.petPluginBusy {
@@ -1321,7 +1335,7 @@ func (a *nativeApp) runPetStartupSync(retryLeft int) {
 		if snapshot.Unchanged {
 			a.finishRefreshQuiet(false, func() {
 				a.petAutoSyncBusy = false
-				if !a.settings.PetPluginEnabled {
+				if !a.petBridgeSyncEnabled() {
 					return
 				}
 				if pid, ok := readActivePetBridgeGamePID(a.settings.PetPluginPackage); ok && pid > 0 {
@@ -1333,7 +1347,7 @@ func (a *nativeApp) runPetStartupSync(retryLeft int) {
 		}
 		a.finishRefresh(false, func() {
 			a.petAutoSyncBusy = false
-			if !a.settings.PetPluginEnabled {
+			if !a.petBridgeSyncEnabled() {
 				return
 			}
 			if pid, ok := readActivePetBridgeGamePID(a.settings.PetPluginPackage); ok && pid > 0 {
@@ -1345,7 +1359,7 @@ func (a *nativeApp) runPetStartupSync(retryLeft int) {
 }
 
 func (a *nativeApp) triggerPetAutoSync() {
-	if !a.settings.PetPluginEnabled || !a.settings.PetPluginAutoSync {
+	if !a.petBridgeSyncEnabled() || !a.settings.PetPluginAutoSync {
 		return
 	}
 	if a.refreshBusy || a.petPluginRefreshing || a.petAutoSyncBusy || a.petPluginBusy {
@@ -1384,7 +1398,7 @@ func (a *nativeApp) triggerPetAutoSync() {
 		if snapshot.Unchanged {
 			a.finishRefreshQuiet(false, func() {
 				a.petAutoSyncBusy = false
-				if !a.settings.PetPluginEnabled || !a.settings.PetPluginAutoSync {
+				if !a.petBridgeSyncEnabled() || !a.settings.PetPluginAutoSync {
 					return
 				}
 				a.markPetPluginUnchanged("轻量无变化", scope == "full")
@@ -1393,7 +1407,7 @@ func (a *nativeApp) triggerPetAutoSync() {
 		}
 		a.finishRefresh(false, func() {
 			a.petAutoSyncBusy = false
-			if !a.settings.PetPluginEnabled || !a.settings.PetPluginAutoSync {
+			if !a.petBridgeSyncEnabled() || !a.settings.PetPluginAutoSync {
 				return
 			}
 			a.applyPetPluginSnapshot(snapshot)

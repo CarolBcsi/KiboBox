@@ -12,7 +12,7 @@ func (a *nativeApp) refreshData() {
 	a.refreshStarted = time.Now()
 	a.refreshBusy = true
 	a.beginRefreshPhase("loading")
-	if a.settings.PetPluginEnabled {
+	if a.petBridgeSyncEnabled() {
 		a.refreshMyPets()
 		return
 	}

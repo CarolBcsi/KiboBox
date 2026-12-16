@@ -229,3 +229,48 @@ func TestPetAutoSyncDueAndScope(t *testing.T) {
 		t.Fatalf("petAutoSyncLastMode = %q, want 连线同步", app.petAutoSyncLastMode)
 	}
 }
+
+func TestPetSyncSkippedWhenPetBridgeModDisabled(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+
+	digest := strings.Repeat("b", 64)
+	pkgDir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modDir := filepath.Join(pkgDir, "runtime", "mods", "kogyoku.petbridge")
+	if err := os.MkdirAll(modDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(modDir, "mod.ini"), []byte("[mod]\nid=kogyoku.petbridge\nname=奇波/家园数据采集\nenabled=true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pkgDir, "runtime", "enabled.ini"), []byte("[mods]\nkogyoku.petbridge=1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	app.settings.PetPluginAutoSync = true
+	app.petBridgeReady = true
+	app.petSyncedGamePID = 12345
+
+	// 关闭采集模组（总开关保持开启）
+	app.setPetPluginModEnabled(digest, "kogyoku.petbridge", false)
+	if app.petBridgeSyncEnabled() {
+		t.Fatalf("关闭 kogyoku.petbridge 后 petBridgeSyncEnabled 应为 false")
+	}
+	if app.petSyncedGamePID != 0 {
+		t.Fatalf("关闭 kogyoku.petbridge 后应重置 petSyncedGamePID，got %d", app.petSyncedGamePID)
+	}
+
+	app.triggerPetAutoSync()
+	if app.petAutoSyncBusy {
+		t.Fatalf("采集模组关闭时不应触发自动同步")
+	}
+	app.refreshData()
+	if app.petPluginRefreshing {
+		t.Fatalf("采集模组关闭时手动刷新不应触发插件采集请求")
+	}
+}
