@@ -285,6 +285,7 @@ func (a *nativeApp) savePetPlugin(digest string, enabled bool) bool {
 		a.petPluginUpdateAvail = false
 	}
 	if !enabled || previousDigest != digest {
+		a.petSyncedGamePID = 0
 		a.stopPetBridge()
 		a.startLiveWatcher()
 	}
@@ -1158,9 +1159,10 @@ func (a *nativeApp) syncPetAutoSyncTimer() {
 }
 
 const (
-	petStartupSyncDelay      = 2500 * time.Millisecond
-	petStartupSyncRetryDelay = 3 * time.Second
-	petGameConnectPollEvery  = 4 * time.Second
+	petStartupSyncDelay        = 2500 * time.Millisecond
+	petStartupSyncRetryDelay   = 3 * time.Second
+	petGameConnectInitialDelay = 800 * time.Millisecond
+	petGameConnectPollEvery    = 4 * time.Second
 )
 
 func (a *nativeApp) stopPetGameConnectWatcher() {
@@ -1187,6 +1189,34 @@ func (a *nativeApp) syncPetGameConnectWatcher() {
 	a.petGameConnectStop = stop
 	a.petGameConnectDigest = digest
 	go func(pkgDigest string) {
+		probe := func() bool {
+			if a.win == nil {
+				return false
+			}
+			pid, active := readActivePetBridgeGamePID(pkgDigest)
+			if !active || pid <= 0 {
+				return true
+			}
+			a.win.Update(func() {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				a.triggerPetGameConnectSync(pid)
+			})
+			return true
+		}
+		initial := time.NewTimer(petGameConnectInitialDelay)
+		select {
+		case <-stop:
+			initial.Stop()
+			return
+		case <-initial.C:
+			if !probe() {
+				return
+			}
+		}
 		ticker := time.NewTicker(petGameConnectPollEvery)
 		defer ticker.Stop()
 		for {
@@ -1194,21 +1224,9 @@ func (a *nativeApp) syncPetGameConnectWatcher() {
 			case <-stop:
 				return
 			case <-ticker.C:
-				if a.win == nil {
+				if !probe() {
 					return
 				}
-				pid, active := readActivePetBridgeGamePID(pkgDigest)
-				if !active || pid <= 0 {
-					continue
-				}
-				a.win.Update(func() {
-					select {
-					case <-stop:
-						return
-					default:
-					}
-					a.triggerPetGameConnectSync(pid)
-				})
 			}
 		}
 	}(digest)
@@ -1221,7 +1239,7 @@ func (a *nativeApp) triggerPetGameConnectSync(pid int) {
 	if a.refreshBusy || a.petPluginRefreshing || a.petAutoSyncBusy || a.petPluginBusy {
 		return
 	}
-	if !a.petBridgeReady && !a.petBridgeExternal {
+	if !a.petBridgeAvailable() {
 		return
 	}
 	_, entry, err := installedPetPlugin(configRoot(), a.settings.PetPluginPackage)
@@ -1297,7 +1315,7 @@ func (a *nativeApp) runPetStartupSync(retryLeft int) {
 		// 启动等待期间用户已手动完成过全量刷新，直接跳过不重复同步。
 		return
 	}
-	if !a.petBridgeReady && !a.petBridgeExternal {
+	if !a.petBridgeAvailable() {
 		return
 	}
 	_, entry, err := installedPetPlugin(configRoot(), a.settings.PetPluginPackage)
@@ -1365,7 +1383,7 @@ func (a *nativeApp) triggerPetAutoSync() {
 	if a.refreshBusy || a.petPluginRefreshing || a.petAutoSyncBusy || a.petPluginBusy {
 		return
 	}
-	if !a.petBridgeReady && !a.petBridgeExternal {
+	if !a.petBridgeAvailable() {
 		return
 	}
 	now := time.Now()

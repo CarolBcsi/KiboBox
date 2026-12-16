@@ -127,7 +127,7 @@ func (a *nativeApp) startPetBridge(entry string) {
 }
 
 func (a *nativeApp) awaitPetBridgeReady(config string, done <-chan struct{}) {
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
 		if endpoint, ok := readPetRuntimeEndpoint(config); ok && localPortListening(endpoint.Port) {
 			a.applyPetBridgeState(func() {
@@ -142,6 +142,27 @@ func (a *nativeApp) awaitPetBridgeReady(config string, done <-chan struct{}) {
 		case <-time.After(80 * time.Millisecond):
 		}
 	}
+}
+
+// petBridgeAvailable 检查同步桥是否已就绪；若初始探测曾短暂超时但端口现已监听，
+// 则顺手补回就绪标记，避免自动同步与首次连线同步被永久跳过。
+func (a *nativeApp) petBridgeAvailable() bool {
+	if a.petBridgeReady || a.petBridgeExternal {
+		return true
+	}
+	config, err := petRuntimeConfigPath()
+	if err != nil {
+		return false
+	}
+	if endpoint, ok := readPetRuntimeEndpoint(config); ok && localPortListening(endpoint.Port) {
+		if a.petBridge != nil {
+			a.petBridgeReady = true
+		} else {
+			a.petBridgeExternal = true
+		}
+		return true
+	}
+	return false
 }
 
 func (a *nativeApp) onPetBridgeExit(cmd *exec.Cmd, waitErr error, output string) {

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -272,5 +274,49 @@ func TestPetSyncSkippedWhenPetBridgeModDisabled(t *testing.T) {
 	app.refreshData()
 	if app.petPluginRefreshing {
 		t.Fatalf("采集模组关闭时手动刷新不应触发插件采集请求")
+	}
+}
+
+func TestPetBridgeAvailableRecoversAndDisableResetsGamePID(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = strings.Repeat("c", 64)
+	app.settings.PetPluginEnabled = true
+	app.petSyncedGamePID = 27680
+
+	if app.petBridgeAvailable() {
+		t.Fatalf("无 runtime.json 时 petBridgeAvailable 应为 false")
+	}
+
+	// 启动一个本地临时监听器模拟同步桥端口已就绪，但初始 awaitPetBridgeReady 曾超时
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+	cfgPath, err := petRuntimeConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfgPath, []byte(fmt.Sprintf(`{"port":%d,"token":"%s"}`, port, strings.Repeat("d", 64))), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if !app.petBridgeAvailable() {
+		t.Fatalf("本地端口已监听时 petBridgeAvailable 应自愈返回 true")
+	}
+	if !app.petBridgeExternal {
+		t.Fatalf("自愈后应标记 petBridgeExternal=true")
+	}
+
+	// 关闭插件总开关应清零 petSyncedGamePID，保证重新开启时能再次触发首次连线同步
+	app.savePetPlugin(app.settings.PetPluginPackage, false)
+	if app.petSyncedGamePID != 0 {
+		t.Fatalf("关闭插件总开关后应清零 petSyncedGamePID, got %d", app.petSyncedGamePID)
 	}
 }
