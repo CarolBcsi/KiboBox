@@ -146,13 +146,25 @@ func (a *nativeApp) petBridgeSyncEnabled() bool {
 	return true
 }
 
+func (a *nativeApp) petBridgeSyncSignal() *ui.Signal[bool] {
+	cur := a.petBridgeSyncEnabled()
+	if a.petBridgeSyncSig == nil {
+		a.petBridgeSyncSig = ui.NewSignal(cur)
+	} else if a.petBridgeSyncSig.Peek() != cur {
+		a.petBridgeSyncSig.Set(cur)
+	}
+	return a.petBridgeSyncSig
+}
+
 func (a *nativeApp) petSourceLine() {
 	if !a.petPluginSnapshot {
 		return
 	}
 	lastSig := a.petPluginLastReadSignal()
+	syncSig := a.petBridgeSyncSignal()
 	ui.Dynamic(func() {
 		_ = a.rev.Get()
+		_ = syncSig.Get()
 		label := "数据来源：数据同步插件"
 		if !a.petBridgeSyncEnabled() {
 			label += "（已关闭）"

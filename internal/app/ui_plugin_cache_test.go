@@ -166,3 +166,66 @@ func TestDisabledOrUninstalledPluginKeepsSnapshot(t *testing.T) {
 		t.Fatalf("topBar should not render 采集账户 prefix")
 	}
 }
+
+func TestPetAutoSyncDueAndScope(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginEnabled = true
+	app.settings.PetPluginAutoSync = true
+	app.settings.PetPluginSyncInterval = 180
+	app.pets = &nativePetExport{}
+	app.inventory = &nativeInventory{}
+
+	now := time.Date(2026, 12, 16, 14, 50, 0, 0, time.Local)
+	if !app.petAutoSyncDue(now) {
+		t.Fatalf("首次未同步时应允许触发自动同步")
+	}
+
+	app.petAutoSyncLastAt = now.Add(-10 * time.Second)
+	if app.petAutoSyncDue(now) {
+		t.Fatalf("刚完成同步 10 秒内不应再被自动同步撞车")
+	}
+
+	app.petAutoSyncLastAt = now.Add(-179 * time.Second)
+	if !app.petAutoSyncDue(now) {
+		t.Fatalf("接近周期末（含 2s 容差）应允许触发自动同步")
+	}
+
+	// 5 分钟档位：第 10 分钟即使因为同步耗时只过了 9m50s，也应按全量同步
+	app.settings.PetPluginSyncInterval = 300
+	app.petAutoSyncLastFull = now.Add(-5 * time.Minute)
+	if got := app.nextPetAutoSyncScope(now); got != "pets" {
+		t.Fatalf("5 分钟时应走轻量同步, got %q", got)
+	}
+	app.petAutoSyncLastFull = now.Add(-9*time.Minute - 50*time.Second)
+	if got := app.nextPetAutoSyncScope(now); got != "full" {
+		t.Fatalf("接近 10 分钟时应触发全量同步, got %q", got)
+	}
+
+	// 10 分钟档位：每次自动同步都应走 full，不因耗时抖动掉成 pets
+	app.settings.PetPluginSyncInterval = 600
+	app.petAutoSyncLastFull = now.Add(-9*time.Minute - 40*time.Second)
+	if got := app.nextPetAutoSyncScope(now); got != "full" {
+		t.Fatalf("10 分钟同步间隔应始终走 full, got %q", got)
+	}
+
+	// Unchanged 分支行为：连线/启动全量校验应刷新 lastFull；轻量无变化不应刷新 lastFull
+	oldFull := now.Add(-8 * time.Minute)
+	app.petAutoSyncLastFull = oldFull
+	app.markPetPluginUnchanged("轻量无变化", false)
+	if !app.petAutoSyncLastFull.Equal(oldFull) {
+		t.Fatalf("轻量无变化不应刷新 petAutoSyncLastFull")
+	}
+	if app.petAutoSyncLastAt.IsZero() {
+		t.Fatalf("轻量无变化应更新 petAutoSyncLastAt")
+	}
+
+	app.markPetPluginUnchanged("连线同步", true)
+	if !app.petAutoSyncLastFull.After(oldFull) {
+		t.Fatalf("连线同步无变化时也应刷新 petAutoSyncLastFull")
+	}
+	if app.petAutoSyncLastMode != "连线同步" {
+		t.Fatalf("petAutoSyncLastMode = %q, want 连线同步", app.petAutoSyncLastMode)
+	}
+}

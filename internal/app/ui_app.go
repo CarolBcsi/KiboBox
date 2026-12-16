@@ -307,6 +307,7 @@ type pluginSyncDomain struct {
 	petPluginCachedAt       string
 	petPluginSavedAt        time.Time
 	petPluginLastReadSig    *ui.Signal[string]
+	petBridgeSyncSig        *ui.Signal[bool]
 	petPluginMessage        string
 	petBridge               *exec.Cmd
 	petBridgeInput          io.WriteCloser

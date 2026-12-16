@@ -292,6 +292,7 @@ func (a *nativeApp) savePetPlugin(digest string, enabled bool) bool {
 	a.syncPetAutoSyncTimer()
 	a.syncPetGameConnectWatcher()
 	a.applyPetGameSide(enabled, digest, previousDigest)
+	a.petBridgeSyncSignal()
 	a.invalidate()
 	return true
 }
@@ -486,6 +487,7 @@ func (a *nativeApp) setPetPluginModEnabled(digest, id string, on bool) {
 	}
 	// 这里不整页重建：开关的滑动动画正靠组件自己的帧循环推进，重建会打断它；
 	// 状态文案由 Signal 立即更新，随后 refreshPluginRuntimeSoon 再校正一次。
+	a.petBridgeSyncSignal()
 	a.refreshPluginRuntimeSoon()
 }
 
@@ -954,6 +956,12 @@ func (a *nativeApp) refreshMyPets() {
 			})
 			return
 		}
+		if snapshot.Unchanged {
+			a.finishRefresh(false, func() {
+				a.markPetPluginUnchanged("", true)
+			})
+			return
+		}
 		a.finishRefresh(false, func() {
 			a.applyPetPluginSnapshot(snapshot)
 		})
@@ -1050,6 +1058,52 @@ func (a *nativeApp) stopPetAutoSyncTimer() {
 		a.petAutoSyncStop = nil
 	}
 	a.petAutoSyncInterval = 0
+}
+
+func (a *nativeApp) resetPetAutoSyncTimer() {
+	a.stopPetAutoSyncTimer()
+	a.syncPetAutoSyncTimer()
+}
+
+const (
+	petAutoFullSyncInterval = 10 * time.Minute
+	petAutoFullSyncSlack    = 15 * time.Second
+	petAutoSyncMinGapSlack  = 2 * time.Second
+)
+
+func (a *nativeApp) petAutoSyncDue(now time.Time) bool {
+	if a.petAutoSyncLastAt.IsZero() {
+		return true
+	}
+	interval := time.Duration(a.petPluginSyncIntervalSec()) * time.Second
+	return now.Sub(a.petAutoSyncLastAt) >= interval-petAutoSyncMinGapSlack
+}
+
+func (a *nativeApp) nextPetAutoSyncScope(now time.Time) string {
+	if a.pets == nil || a.inventory == nil || a.petAutoSyncLastFull.IsZero() {
+		return "full"
+	}
+	interval := time.Duration(a.petPluginSyncIntervalSec()) * time.Second
+	if interval >= petAutoFullSyncInterval {
+		return "full"
+	}
+	if now.Sub(a.petAutoSyncLastFull) >= petAutoFullSyncInterval-petAutoFullSyncSlack {
+		return "full"
+	}
+	return "pets"
+}
+
+func (a *nativeApp) markPetPluginUnchanged(mode string, fullChecked bool) {
+	now := time.Now()
+	a.petAutoSyncLastAt = now
+	if fullChecked {
+		a.petAutoSyncLastFull = now
+	}
+	if mode != "" {
+		a.petAutoSyncLastMode = mode
+	}
+	a.recordPetPluginRead()
+	a.resetPetAutoSyncTimer()
 }
 
 func (a *nativeApp) syncPetAutoSyncTimer() {
@@ -1186,9 +1240,7 @@ func (a *nativeApp) triggerPetGameConnectSync(pid int) {
 					return
 				}
 				a.petSyncedGamePID = pid
-				a.petAutoSyncLastAt = time.Now()
-				a.petAutoSyncLastMode = "连线同步"
-				a.recordPetPluginRead()
+				a.markPetPluginUnchanged("连线同步", true)
 			})
 			return
 		}
@@ -1275,9 +1327,7 @@ func (a *nativeApp) runPetStartupSync(retryLeft int) {
 				if pid, ok := readActivePetBridgeGamePID(a.settings.PetPluginPackage); ok && pid > 0 {
 					a.petSyncedGamePID = pid
 				}
-				a.petAutoSyncLastAt = time.Now()
-				a.petAutoSyncLastMode = "启动同步"
-				a.recordPetPluginRead()
+				a.markPetPluginUnchanged("启动同步", true)
 			})
 			return
 		}
@@ -1304,14 +1354,15 @@ func (a *nativeApp) triggerPetAutoSync() {
 	if !a.petBridgeReady && !a.petBridgeExternal {
 		return
 	}
+	now := time.Now()
+	if !a.petAutoSyncDue(now) {
+		return
+	}
 	_, entry, err := installedPetPlugin(configRoot(), a.settings.PetPluginPackage)
 	if err != nil {
 		return
 	}
-	scope := "pets"
-	if a.pets == nil || a.inventory == nil || a.petAutoSyncLastFull.IsZero() || time.Since(a.petAutoSyncLastFull) >= 10*time.Minute {
-		scope = "full"
-	}
+	scope := a.nextPetAutoSyncScope(now)
 	a.refreshStarted = time.Now()
 	a.petAutoSyncBusy = true
 	a.beginRefreshPhase("loading")
@@ -1336,9 +1387,7 @@ func (a *nativeApp) triggerPetAutoSync() {
 				if !a.settings.PetPluginEnabled || !a.settings.PetPluginAutoSync {
 					return
 				}
-				a.petAutoSyncLastAt = time.Now()
-				a.petAutoSyncLastMode = "轻量无变化"
-				a.recordPetPluginRead()
+				a.markPetPluginUnchanged("轻量无变化", scope == "full")
 			})
 			return
 		}
@@ -1399,6 +1448,7 @@ func (a *nativeApp) applyPetPluginSnapshot(snapshot *petPluginSnapshot) {
 		a.scheduleCloudSync()
 	}
 	a.recordPetPluginRead()
+	a.resetPetAutoSyncTimer()
 	a.stopLiveWatcher()
 	if snapshot.Pets != nil {
 		a.refreshPetSnapshot()
