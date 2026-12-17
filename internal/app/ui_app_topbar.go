@@ -29,6 +29,7 @@ func (a *nativeApp) topBar() {
 			a.topTab("烹饪", nativePageHome)
 			a.topTab("加工", nativePageCraft)
 			a.topTab("仓库", nativePageStorage)
+			a.topTab("抽卡", nativePageGacha)
 		})
 		ui.Box().Style(s.Grow(1), s.MinWidth(0))
 		ui.Row().Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
@@ -135,6 +136,8 @@ func nativePageKey(page nativePage) string {
 		return "storage"
 	case nativePageHeroes:
 		return "heroes"
+	case nativePageGacha:
+		return "gacha"
 	}
 	return ""
 }
@@ -153,6 +156,8 @@ func parseNativePageKey(name string) (nativePage, bool) {
 		return nativePageStorage, true
 	case "heroes":
 		return nativePageHeroes, true
+	case "gacha":
+		return nativePageGacha, true
 	}
 	return nativePagePets, false
 }

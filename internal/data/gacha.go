@@ -1,0 +1,569 @@
+package data
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"kogyokubox/assets"
+)
+
+// GachaCatalogItem 是静态抽卡目录中的单条角色或灵子元数据。
+type GachaCatalogItem struct {
+	Name  string `json:"name"`
+	Stars int    `json:"stars"`
+	Kind  string `json:"kind"` // "hero" | "soul"
+}
+
+// GachaCatalogPool 是单个卡池的静态元数据。
+type GachaCatalogPool struct {
+	Name     string   `json:"name"`
+	Category int      `json:"category"`
+	UPIDs    []string `json:"up_ids,omitempty"`
+}
+
+// GachaCategoryMeta 描述一个卡池大类的名称、保底上限与排序。
+type GachaCategoryMeta struct {
+	ID      int    `json:"id"`
+	Name    string `json:"name"`
+	Pity5   int    `json:"pity5"`
+	Pity4   int    `json:"pity4"`
+	PityID5 int    `json:"pity_id5"`
+	Order   int    `json:"order"`
+}
+
+// GachaCatalog 是内置抽卡静态映射目录。
+type GachaCatalog struct {
+	Items      map[string]GachaCatalogItem  `json:"items"`
+	Pools      map[string]GachaCatalogPool  `json:"pools"`
+	Categories map[string]GachaCategoryMeta `json:"categories"`
+}
+
+var (
+	gachaCatalogOnce sync.Once
+	gachaCatalogVal  *GachaCatalog
+	gachaCatalogErr  error
+)
+
+// LoadGachaCatalog 读取并缓存 assets/data/gacha-catalog.json.gz。
+func LoadGachaCatalog() (*GachaCatalog, error) {
+	gachaCatalogOnce.Do(func() {
+		raw, err := assets.ReadFile("data/gacha-catalog.json")
+		if err != nil {
+			gachaCatalogErr = err
+			return
+		}
+		var cat GachaCatalog
+		if err := json.Unmarshal(raw, &cat); err != nil {
+			gachaCatalogErr = err
+			return
+		}
+		gachaCatalogVal = &cat
+	})
+	return gachaCatalogVal, gachaCatalogErr
+}
+
+// ItemKey 返回 itemType:itemID 格式键。
+func GachaItemKey(itemType, itemID int) string {
+	return fmt.Sprintf("%d:%d", itemType, itemID)
+}
+
+// LookupItem 查询抽卡产物的名称、星级与类型；未命中时返回安全兜底值。
+func (c *GachaCatalog) LookupItem(itemType, itemID int) GachaCatalogItem {
+	if c != nil {
+		if it, ok := c.Items[GachaItemKey(itemType, itemID)]; ok {
+			return it
+		}
+	}
+	kind := "soul"
+	prefix := "灵子"
+	if itemType == 1 {
+		kind = "hero"
+		prefix = "角色"
+	}
+	return GachaCatalogItem{
+		Name:  fmt.Sprintf("%s #%d", prefix, itemID),
+		Stars: 3,
+		Kind:  kind,
+	}
+}
+
+// PoolName 返回卡池名称；未知卡池回落到其大类名称或编号。
+func (c *GachaCatalog) PoolName(poolID, gachaType int) string {
+	if c != nil {
+		if p, ok := c.Pools[strconv.Itoa(poolID)]; ok && p.Name != "" {
+			return p.Name
+		}
+		if cat, ok := c.Categories[strconv.Itoa(gachaType)]; ok && cat.Name != "" {
+			return fmt.Sprintf("%s #%d", cat.Name, poolID)
+		}
+	}
+	return fmt.Sprintf("卡池 #%d", poolID)
+}
+
+// CategoryMeta 返回卡池大类的元数据。
+func (c *GachaCatalog) CategoryMeta(gachaType int) GachaCategoryMeta {
+	if c != nil {
+		if cat, ok := c.Categories[strconv.Itoa(gachaType)]; ok {
+			return cat
+		}
+	}
+	return GachaCategoryMeta{ID: gachaType, Name: fmt.Sprintf("卡池 %d", gachaType), Pity5: 90, Pity4: 10, Order: 99}
+}
+
+// OrderedCategories 按展示顺序返回全部卡池大类。
+func (c *GachaCatalog) OrderedCategories() []GachaCategoryMeta {
+	if c == nil || len(c.Categories) == 0 {
+		return nil
+	}
+	list := make([]GachaCategoryMeta, 0, len(c.Categories))
+	for _, m := range c.Categories {
+		list = append(list, m)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Order != list[j].Order {
+			return list[i].Order < list[j].Order
+		}
+		return list[i].ID < list[j].ID
+	})
+	return list
+}
+
+// IsPoolUP 判断物品是否为指定限定池的当期 UP 产物。
+// 返回 (isUP, known)：仅当该卡池配置了 up_ids 时 known 为 true。
+func (c *GachaCatalog) IsPoolUP(poolID, itemType, itemID int) (bool, bool) {
+	if c == nil {
+		return false, false
+	}
+	p, ok := c.Pools[strconv.Itoa(poolID)]
+	if !ok || len(p.UPIDs) == 0 {
+		return false, false
+	}
+	key := GachaItemKey(itemType, itemID)
+	for _, up := range p.UPIDs {
+		if up == key {
+			return true, true
+		}
+	}
+	return false, true
+}
+
+// GachaPity 是服务端下发的卡池保底计数。
+type GachaPity struct {
+	PityID      int  `json:"pity_id"`
+	PityCount   int  `json:"pity_count"`
+	IsCompleted bool `json:"is_completed"`
+}
+
+// GachaPoolStatus 是活跃卡池的实时计数快照。
+type GachaPoolStatus struct {
+	PoolID        int         `json:"pool_id"`
+	DrawCount     int         `json:"draw_count"`
+	LastGachaTime int64       `json:"last_gacha_time"`
+	UPCount       int         `json:"up_count,omitempty"`
+	Pities        []GachaPity `json:"pities,omitempty"`
+}
+
+// GachaRecord 是单次抽卡记录（十连拆分为 10 条，按 sub_index=0..9 从旧到新编号）。
+type GachaRecord struct {
+	RecordID  int64 `json:"record_id"`
+	SubIndex  int   `json:"sub_index"`
+	PoolID    int   `json:"pool_id"`
+	GachaType int   `json:"gacha_type"`
+	ItemType  int   `json:"item_type"`
+	ItemID    int   `json:"item_id"`
+	ItemNum   int   `json:"item_num"`
+	GachaTime int64 `json:"gacha_time"`
+}
+
+// UniqueKey 返回用于增量合并去重的稳定主键。
+func (r GachaRecord) UniqueKey() string {
+	if r.RecordID != 0 {
+		return fmt.Sprintf("%d:%d:%d", r.GachaType, r.RecordID, r.SubIndex)
+	}
+	return fmt.Sprintf("%d:t%d:%d:%d:%d", r.GachaType, r.GachaTime, r.SubIndex, r.ItemType, r.ItemID)
+}
+
+// GachaArchive 是单个玩家 UID 的永久本地抽卡存档。
+type GachaArchive struct {
+	Schema     int               `json:"schema"`
+	PlayerUID  string            `json:"player_uid"`
+	PlayerName string            `json:"player_name"`
+	UpdatedAt  string            `json:"updated_at"`
+	Pools      []GachaPoolStatus `json:"pools,omitempty"`
+	Records    []GachaRecord     `json:"records"`
+}
+
+// MergeGachaArchive 把新采集或导入的抽卡记录增量合并到现有存档中，返回合并后存档与新增条数。
+func MergeGachaArchive(base, incoming GachaArchive) (GachaArchive, int) {
+	out := GachaArchive{
+		Schema:     1,
+		PlayerUID:  strings.TrimSpace(base.PlayerUID),
+		PlayerName: strings.TrimSpace(base.PlayerName),
+		UpdatedAt:  time.Now().Format(time.RFC3339),
+	}
+	if u := strings.TrimSpace(incoming.PlayerUID); u != "" {
+		out.PlayerUID = u
+	}
+	if n := strings.TrimSpace(incoming.PlayerName); n != "" {
+		out.PlayerName = n
+	}
+	if len(incoming.Pools) > 0 {
+		out.Pools = append([]GachaPoolStatus(nil), incoming.Pools...)
+	} else if len(base.Pools) > 0 {
+		out.Pools = append([]GachaPoolStatus(nil), base.Pools...)
+	}
+
+	seen := make(map[string]struct{}, len(base.Records)+len(incoming.Records))
+	merged := make([]GachaRecord, 0, len(base.Records)+len(incoming.Records))
+	for _, r := range base.Records {
+		if r.ItemID <= 0 {
+			continue
+		}
+		k := r.UniqueKey()
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		merged = append(merged, r)
+	}
+	added := 0
+	for _, r := range incoming.Records {
+		if r.ItemID <= 0 {
+			continue
+		}
+		k := r.UniqueKey()
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		merged = append(merged, r)
+		added++
+	}
+
+	sort.Slice(merged, func(i, j int) bool {
+		if merged[i].GachaTime != merged[j].GachaTime {
+			return merged[i].GachaTime < merged[j].GachaTime
+		}
+		if merged[i].RecordID != merged[j].RecordID {
+			return merged[i].RecordID < merged[j].RecordID
+		}
+		return merged[i].SubIndex < merged[j].SubIndex
+	})
+	out.Records = merged
+	return out, added
+}
+
+// ParseGachaImportJSON 解析本工具导出或插件原始返回的抽卡 JSON。
+func ParseGachaImportJSON(raw []byte) (GachaArchive, error) {
+	var wrapper struct {
+		GachaExport *GachaArchive `json:"gacha_export"`
+	}
+	if err := json.Unmarshal(raw, &wrapper); err == nil && wrapper.GachaExport != nil && (len(wrapper.GachaExport.Records) > 0 || len(wrapper.GachaExport.Pools) > 0) {
+		return *wrapper.GachaExport, nil
+	}
+	var direct GachaArchive
+	if err := json.Unmarshal(raw, &direct); err != nil {
+		return GachaArchive{}, fmt.Errorf("解析抽卡 JSON 失败：%w", err)
+	}
+	if len(direct.Records) == 0 && len(direct.Pools) == 0 {
+		return GachaArchive{}, errors.New("文件中未找到有效的抽卡记录")
+	}
+	return direct, nil
+}
+
+// GachaArchiveDir 返回本地抽卡存档目录（%LOCALAPPDATA%\KogyokuBox\gacha）。
+func GachaArchiveDir() (string, error) {
+	root := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+	if root == "" {
+		return "", errors.New("无法定位 LOCALAPPDATA 目录")
+	}
+	return filepath.Join(root, "KogyokuBox", "gacha"), nil
+}
+
+func sanitizeArchiveUID(uid string) string {
+	uid = strings.TrimSpace(uid)
+	if uid == "" {
+		return "default"
+	}
+	var b strings.Builder
+	for _, r := range uid {
+		if (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r == '-' || r == '_' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "default"
+	}
+	return b.String()
+}
+
+// SaveGachaArchive 原子保存玩家抽卡存档。
+func SaveGachaArchive(archive GachaArchive) error {
+	dir, err := GachaArchiveDir()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	dst := filepath.Join(dir, sanitizeArchiveUID(archive.PlayerUID)+".json")
+	raw, err := json.MarshalIndent(archive, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := dst + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
+
+// LoadGachaArchive 读取指定 UID 的抽卡存档；若 uid 为空则读取最近更新的一份存档。
+func LoadGachaArchive(uid string) (GachaArchive, bool, error) {
+	dir, err := GachaArchiveDir()
+	if err != nil {
+		return GachaArchive{}, false, err
+	}
+	if strings.TrimSpace(uid) != "" {
+		path := filepath.Join(dir, sanitizeArchiveUID(uid)+".json")
+		raw, err := os.ReadFile(path)
+		if errors.Is(err, os.ErrNotExist) {
+			return GachaArchive{}, false, nil
+		}
+		if err != nil {
+			return GachaArchive{}, false, err
+		}
+		var a GachaArchive
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return GachaArchive{}, false, err
+		}
+		return a, true, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return GachaArchive{}, false, nil
+	}
+	if err != nil {
+		return GachaArchive{}, false, err
+	}
+	var latestPath string
+	var latestMod time.Time
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".json") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if latestPath == "" || info.ModTime().After(latestMod) {
+			latestPath = filepath.Join(dir, e.Name())
+			latestMod = info.ModTime()
+		}
+	}
+	if latestPath == "" {
+		return GachaArchive{}, false, nil
+	}
+	raw, err := os.ReadFile(latestPath)
+	if err != nil {
+		return GachaArchive{}, false, err
+	}
+	var a GachaArchive
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return GachaArchive{}, false, err
+	}
+	return a, true, nil
+}
+
+// GachaFiveStar 是单个 5★ 出金记录的统计条目。
+type GachaFiveStar struct {
+	Record     GachaRecord
+	Name       string
+	Kind       string // "hero" | "soul"
+	PoolName   string
+	PityUsed   int  // 距离上一个 5★ 用了多少抽
+	UPKnown    bool // 该池是否明确区分 UP / 歪
+	IsUP       bool
+}
+
+// GachaResolvedRecord 是附带展示元数据的单条记录（按时间从新到旧排序供明细页展示）。
+type GachaResolvedRecord struct {
+	Record   GachaRecord
+	Name     string
+	Stars    int
+	Kind     string
+	PoolName string
+	PullNo   int // 该卡池大类内从旧到新的第几抽
+}
+
+// GachaCategoryStats 是单个卡池大类的完整统计结果。
+type GachaCategoryStats struct {
+	Meta         GachaCategoryMeta
+	TotalPulls   int
+	Count5       int
+	Count4       int
+	Count3       int
+	Rate5        float64
+	Rate4        float64
+	AvgPity5     float64
+	CurrentPity5 int // 距上次出金已垫抽数
+	ServerPity5  int // 服务端实时保底计数（-1 表示未返回）
+	FiveStars    []GachaFiveStar // 按出金时间从新到旧排序
+	Records      []GachaResolvedRecord // 按时间从新到旧排序
+}
+
+// GachaSummary 是整个账号的抽卡统计总览。
+type GachaSummary struct {
+	TotalPulls int
+	Total5     int
+	Total4     int
+	Total3     int
+	Rate5      float64
+	AvgPity5   float64
+	Categories []GachaCategoryStats
+	ByType     map[int]*GachaCategoryStats
+}
+
+// AnalyzeGacha 对抽卡存档做分卡池与全局统计分析。
+func AnalyzeGacha(archive GachaArchive, cat *GachaCatalog) GachaSummary {
+	summary := GachaSummary{
+		ByType: make(map[int]*GachaCategoryStats),
+	}
+
+	// 收集服务端实时保底计数（按 pity_id 索引）
+	serverPityByID := make(map[int]int)
+	for _, p := range archive.Pools {
+		for _, py := range p.Pities {
+			if py.PityID > 0 {
+				serverPityByID[py.PityID] = py.PityCount
+			}
+		}
+	}
+
+	// 按卡池大类分桶（保持原存档中由旧到新的顺序）
+	buckets := make(map[int][]GachaRecord)
+	for _, r := range archive.Records {
+		gt := r.GachaType
+		if gt == 0 && cat != nil {
+			if p, ok := cat.Pools[strconv.Itoa(r.PoolID)]; ok {
+				gt = p.Category
+			}
+		}
+		buckets[gt] = append(buckets[gt], r)
+	}
+
+	// 确定要展示的大类顺序（内置大类优先，再加上可能出现的新大类）
+	ordered := cat.OrderedCategories()
+	seenType := make(map[int]bool, len(ordered))
+	for _, m := range ordered {
+		seenType[m.ID] = true
+	}
+	for gt := range buckets {
+		if !seenType[gt] {
+			ordered = append(ordered, cat.CategoryMeta(gt))
+			seenType[gt] = true
+		}
+	}
+
+	totalPitySum := 0
+	totalPityCount := 0
+
+	for _, meta := range ordered {
+		recs := buckets[meta.ID]
+		st := GachaCategoryStats{
+			Meta:        meta,
+			TotalPulls:  len(recs),
+			ServerPity5: -1,
+		}
+		if meta.PityID5 > 0 {
+			if sp, ok := serverPityByID[meta.PityID5]; ok {
+				st.ServerPity5 = sp
+			}
+		}
+
+		pity := 0
+		pitySum := 0
+		resolved := make([]GachaResolvedRecord, len(recs))
+		fiveAsc := make([]GachaFiveStar, 0)
+
+		for idx, r := range recs {
+			pity++
+			item := cat.LookupItem(r.ItemType, r.ItemID)
+			poolName := cat.PoolName(r.PoolID, meta.ID)
+			switch item.Stars {
+			case 5:
+				st.Count5++
+				isUP, known := cat.IsPoolUP(r.PoolID, r.ItemType, r.ItemID)
+				fiveAsc = append(fiveAsc, GachaFiveStar{
+					Record:   r,
+					Name:     item.Name,
+					Kind:     item.Kind,
+					PoolName: poolName,
+					PityUsed: pity,
+					UPKnown:  known,
+					IsUP:     isUP,
+				})
+				pitySum += pity
+				totalPitySum += pity
+				totalPityCount++
+				pity = 0
+			case 4:
+				st.Count4++
+			default:
+				st.Count3++
+			}
+			resolved[idx] = GachaResolvedRecord{
+				Record:   r,
+				Name:     item.Name,
+				Stars:    item.Stars,
+				Kind:     item.Kind,
+				PoolName: poolName,
+				PullNo:   idx + 1,
+			}
+		}
+
+		st.CurrentPity5 = pity
+		if st.TotalPulls > 0 {
+			st.Rate5 = float64(st.Count5) * 100 / float64(st.TotalPulls)
+			st.Rate4 = float64(st.Count4) * 100 / float64(st.TotalPulls)
+		}
+		if st.Count5 > 0 {
+			st.AvgPity5 = float64(pitySum) / float64(st.Count5)
+		}
+
+		// 翻转为从新到旧，方便界面展示最近出金与最近记录
+		for i, j := 0, len(fiveAsc)-1; i < j; i, j = i+1, j-1 {
+			fiveAsc[i], fiveAsc[j] = fiveAsc[j], fiveAsc[i]
+		}
+		for i, j := 0, len(resolved)-1; i < j; i, j = i+1, j-1 {
+			resolved[i], resolved[j] = resolved[j], resolved[i]
+		}
+		st.FiveStars = fiveAsc
+		st.Records = resolved
+
+		summary.TotalPulls += st.TotalPulls
+		summary.Total5 += st.Count5
+		summary.Total4 += st.Count4
+		summary.Total3 += st.Count3
+		summary.Categories = append(summary.Categories, st)
+	}
+
+	if summary.TotalPulls > 0 {
+		summary.Rate5 = float64(summary.Total5) * 100 / float64(summary.TotalPulls)
+	}
+	if totalPityCount > 0 {
+		summary.AvgPity5 = float64(totalPitySum) / float64(totalPityCount)
+	}
+	for i := range summary.Categories {
+		summary.ByType[summary.Categories[i].Meta.ID] = &summary.Categories[i]
+	}
+	return summary
+}
