@@ -59,6 +59,31 @@ var petPluginModExtLimits = map[string]int64{
 	".json": 64 << 10,
 	".md":   64 << 10,
 	".txt":  64 << 10,
+	".png":  8 << 20,
+	".jpg":  8 << 20,
+	".jpeg": 8 << 20,
+	".webp": 8 << 20,
+	".gif":  8 << 20,
+}
+
+var petPluginModDocNames = map[string]int64{
+	"LICENSE":   64 << 10,
+	"NOTICE":    64 << 10,
+	"README":    64 << 10,
+	"CHANGELOG": 64 << 10,
+	"AUTHORS":   64 << 10,
+	"COPYING":   64 << 10,
+}
+
+func petPluginModEntryLimit(rel string) int64 {
+	ext := strings.ToLower(path.Ext(rel))
+	if limit := petPluginModExtLimits[ext]; limit > 0 {
+		return limit
+	}
+	if ext == "" {
+		return petPluginModDocNames[strings.ToUpper(path.Base(rel))]
+	}
+	return 0
 }
 
 func isValidPetPluginModID(id string) bool {
@@ -94,7 +119,7 @@ func petPluginModFileLimit(name string) int64 {
 	if !isValidPetPluginModID(parts[0]) {
 		return 0
 	}
-	return petPluginModExtLimits[strings.ToLower(path.Ext(name))]
+	return petPluginModEntryLimit(strings.Join(parts[1:], "/"))
 }
 
 func petPluginFileLimit(name string) int64 {
@@ -864,7 +889,7 @@ func InstallPetPluginModZip(raw []byte, liveDir string) (string, error) {
 			}
 		}
 		ext := strings.ToLower(path.Ext(rel))
-		limit := petPluginModExtLimits[ext]
+		limit := petPluginModEntryLimit(rel)
 		if limit == 0 || seen[rel] {
 			return "", fmt.Errorf("模组包含有无效文件")
 		}

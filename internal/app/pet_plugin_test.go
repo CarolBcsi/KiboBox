@@ -618,6 +618,71 @@ func TestInstallPetPluginModZipPreservesOptions(t *testing.T) {
 	}
 }
 
+func TestInstallPetPluginModZipAllowsImagesAndLicense(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	rtRaw := buildTestPetPluginZip(t, nil)
+	rtPath := filepath.Join(t.TempDir(), "runtime.zip")
+	if err := os.WriteFile(rtPath, rtRaw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, digest, err := installPetPluginLocalAuto(rtPath, configRoot(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	buildModZip := func(files map[string][]byte) string {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		for name, data := range files {
+			f, err := zw.Create(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.Write(data); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(t.TempDir(), "mod.zip")
+		if err := os.WriteFile(p, buf.Bytes(), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	okZip := buildModZip(map[string][]byte{
+		"kibo.eggmaster/mod.ini":                []byte("[mod]\nid=kibo.eggmaster\nentry=main.lua\n"),
+		"kibo.eggmaster/main.lua":               []byte("return {}\n"),
+		"kibo.eggmaster/config.ui.json":         []byte(`{"schema":1}`),
+		"kibo.eggmaster/LICENSE":                []byte("MIT License\n"),
+		"kibo.eggmaster/images/egg-example.png": []byte("\x89PNG\r\n\x1a\n"),
+	})
+	isMod, modID, err := installPetPluginLocalAuto(okZip, configRoot(), digest)
+	if err != nil || !isMod || modID != "kibo.eggmaster" {
+		t.Fatalf("expected mod with LICENSE and png to install, got isMod=%v modID=%q err=%v", isMod, modID, err)
+	}
+	for _, rel := range []string{"LICENSE", filepath.Join("images", "egg-example.png")} {
+		if _, err := os.Stat(filepath.Join(dest, "runtime", "mods", "kibo.eggmaster", rel)); err != nil {
+			t.Fatalf("expected %s to exist after install: %v", rel, err)
+		}
+	}
+
+	badZip := buildModZip(map[string][]byte{
+		"kibo.bad/mod.ini":  []byte("[mod]\nid=kibo.bad\nentry=main.lua\n"),
+		"kibo.bad/main.lua": []byte("return {}\n"),
+		"kibo.bad/evil.exe": []byte("MZ"),
+	})
+	if _, _, err := installPetPluginLocalAuto(badZip, configRoot(), digest); err == nil {
+		t.Fatalf("expected error when mod zip contains .exe")
+	}
+}
+
 func TestUpdateEnabledModEntryPreservesComments(t *testing.T) {
 	iniPath := filepath.Join(t.TempDir(), "enabled.ini")
 	orig := "; header comment\r\n[mods]\r\nkogyoku.petbridge=1\r\n; keep me\r\nkibo.eggprobe=1\r\n"
