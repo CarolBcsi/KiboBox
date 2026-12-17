@@ -1,8 +1,10 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"sort"
+	"strings"
 )
 
 func (a *nativeApp) classifyCookItem(item *nativeHomesteadItem) string {
@@ -42,8 +44,52 @@ func (a *nativeApp) recRarityAllowed(food *nativeFood) bool {
 	}
 }
 
+func (a *nativeApp) recommendCacheKey(analysis *cookAnalysis) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "p=%d|h=%.2f|s=%t|sh=%t|ax=%t|bo=%t|y=%.4f|sf=%.4f|r=%s|m=%d:%.3f:%d",
+		analysis.TotalPlots, a.homeState.planHours,
+		a.homeState.planUseStock, a.homeState.planShopSeeds,
+		a.homeState.planAllowAux, a.homeState.planBoosted,
+		a.cookOutputMultiplier(), a.seedCostFactor(),
+		strings.Join(a.settings.RecRarities, ","),
+		a.homeState.marketMode, a.homeState.marketMult, len(a.homeState.onlinePrices),
+	)
+	if len(a.settings.MarketBoosts) > 0 {
+		keys := make([]string, 0, len(a.settings.MarketBoosts))
+		for k := range a.settings.MarketBoosts {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(&b, "|mb:%s=%.3f", k, a.settings.MarketBoosts[k])
+		}
+	}
+	// 用库存哈希快速感知库存变化（避免每次排序大字符串）
+	var stockHash uint64
+	stockCount := 0
+	for id, qty := range a.cookStock {
+		if qty <= 0 {
+			continue
+		}
+		stockCount++
+		var h uint64 = 14695981039346656037
+		for i := 0; i < len(id); i++ {
+			h ^= uint64(id[i])
+			h *= 1099511628211
+		}
+		h ^= math.Float64bits(qty)
+		stockHash ^= h
+	}
+	fmt.Fprintf(&b, "|st=%d:%x", stockCount, stockHash)
+	return b.String()
+}
+
 func (a *nativeApp) recommend() *cookPlan {
 	analysis := a.analyzeCook()
+	cacheKey := a.recommendCacheKey(analysis)
+	if a.homeState.planCache != nil && a.homeState.planCacheKey == cacheKey {
+		return a.homeState.planCache
+	}
 	totalPlots := analysis.TotalPlots
 	planHours := a.homeState.planHours
 	if planHours <= 0 {
@@ -298,12 +344,13 @@ func (a *nativeApp) recommend() *cookPlan {
 
 	truncated := false
 	const maxIters = 15000
+	activeCandidates := candidates
 	for iter := 0; iter < maxIters; iter++ {
 		var best *cookSim
-		var viable []*cookSim
-		for _, candidate := range candidates {
+		nextActive := make([]*cookFoodRow, 0, len(activeCandidates))
+		for _, candidate := range activeCandidates {
 			if sim := trySim(candidate); sim != nil {
-				viable = append(viable, sim)
+				nextActive = append(nextActive, candidate)
 				if best == nil || sim.score > best.score {
 					best = sim
 				}
@@ -317,48 +364,44 @@ func (a *nativeApp) recommend() *cookPlan {
 		for _, delta := range best.deltaInit {
 			if delta > 1e-9 {
 				hasLeftover = true
+				break
 			}
 		}
-		for _, delta := range best.deltaGrown {
-			if delta > 1e-9 {
-				hasLeftover = true
-			}
-		}
-		if !best.usesFarm && !hasLeftover {
-			var consumed []string
-			for id, delta := range best.deltaInit {
-				if delta < -1e-9 {
-					consumed = append(consumed, id)
-				}
-			}
-			contention := false
-			for _, other := range viable {
-				if other == best {
-					continue
-				}
-				for _, id := range consumed {
-					if other.queriedInit[id] {
-						contention = true
-						break
-					}
-				}
-				if contention {
+		if !hasLeftover {
+			for _, delta := range best.deltaGrown {
+				if delta > 1e-9 {
+					hasLeftover = true
 					break
 				}
 			}
-			if !contention && len(consumed) > 0 {
-				cap := math.Inf(1)
-				for _, id := range consumed {
-					cap = math.Min(cap, math.Floor(remInit[id]/(-best.deltaInit[id])))
+		}
+		// 纯库存且无剩余副产物时，best 的单位得分与剩余库存量无关，在任一消耗原料耗尽前永远稳居第一，可直接批量扣完。
+		if !best.usesFarm && !hasLeftover {
+			cap := math.Inf(1)
+			for id, delta := range best.deltaInit {
+				if delta < -1e-9 {
+					cap = math.Min(cap, math.Floor(remInit[id]/(-delta)))
 				}
-				if !math.IsInf(cap, 1) && cap > 1 {
-					batch = cap
+			}
+			for id, delta := range best.deltaGrown {
+				if delta < -1e-9 {
+					cap = math.Min(cap, math.Floor(remGrown[id]/(-delta)))
 				}
+			}
+			if !math.IsInf(cap, 1) && cap > 1 {
+				batch = cap
 			}
 		}
 		commit(best, batch)
+		if hasLeftover {
+			// 产生了加工/种植剩余副产物，可能解锁之前缺料的候选，恢复全量扫描
+			activeCandidates = candidates
+		} else {
+			// 资源单调递减，本轮不可行的候选后续也不可能可行，直接收缩候选集
+			activeCandidates = nextActive
+		}
 		if iter == maxIters-1 {
-			for _, candidate := range candidates {
+			for _, candidate := range activeCandidates {
 				if trySim(candidate) != nil {
 					truncated = true
 					break
@@ -370,18 +413,16 @@ func (a *nativeApp) recommend() *cookPlan {
 	plan := &cookPlan{BudgetPlotHours: budget, UsedPlotHours: budget - remPlotHours, Truncated: truncated}
 	totalDishes := 0.0
 	if len(analysis.Foods) == 0 {
+		a.homeState.planCacheKey = cacheKey
+		a.homeState.planCache = plan
 		return plan
 	}
+	foodByID := make(map[string]*cookFoodRow, len(analysis.Foods))
+	for _, candidate := range analysis.Foods {
+		foodByID[candidate.Food.ID] = candidate
+	}
 	for id, crafts := range dishCrafts {
-		row := analysis.Foods[0]
-		found := false
-		for _, candidate := range analysis.Foods {
-			if candidate.Food.ID == id {
-				row = candidate
-				found = true
-				break
-			}
-		}
+		row, found := foodByID[id]
 		if !found {
 			continue
 		}
@@ -431,5 +472,7 @@ func (a *nativeApp) recommend() *cookPlan {
 	sort.SliceStable(plan.Plants, func(i, j int) bool {
 		return plotHoursBySeed[plan.Plants[i].Seed.Seed.ID] > plotHoursBySeed[plan.Plants[j].Seed.Seed.ID]
 	})
+	a.homeState.planCacheKey = cacheKey
+	a.homeState.planCache = plan
 	return plan
 }

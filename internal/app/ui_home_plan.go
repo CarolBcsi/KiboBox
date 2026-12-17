@@ -101,6 +101,8 @@ func (a *nativeApp) planHead(plan *cookPlan) {
 					ui.Text("重算").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")))
 				})
 			recalc.OnClick(func() {
+				a.homeState.planCacheKey = ""
+				a.homeState.planCache = nil
 				a.invalidate()
 			})
 		})

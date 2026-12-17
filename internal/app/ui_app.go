@@ -260,6 +260,8 @@ type nativeHomeState struct {
 	planShopSeeds  bool
 	planAllowAux   bool
 	planBoosted    bool
+	planCacheKey   string
+	planCache      *cookPlan
 	marketMode     int
 	marketMult     float64
 	marketSyncing  bool
