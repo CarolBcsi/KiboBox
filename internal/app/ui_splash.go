@@ -39,6 +39,14 @@ func (a *nativeApp) splashOverlay() {
 		if a.splashDone.Get() {
 			return
 		}
+		// 启动过渡期间顺带以极小透明节点预热 Liquid Glass / Shadow GPU 着色器管线，
+		// 避免首次打开设置等大毛玻璃弹窗时因同步编译着色器而掉帧；splash 结束后自动卸载。
+		warmup := ui.Box().PassThrough(true).Style(
+			s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(8), s.Height(8),
+			s.Opacity(0.01), s.ZIndex(998),
+		)
+		a.applyGlassDialogSurface(warmup, 4)
+
 		ui.Box().PassThrough(true).Style(
 			s.Position(s.Absolute),
 			s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
