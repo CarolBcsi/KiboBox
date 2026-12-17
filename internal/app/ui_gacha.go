@@ -388,23 +388,28 @@ func (a *nativeApp) gachaPage() {
 					ui.Text(sub).Style(s.FontSize(12), s.TextColor(a.pal.muted))
 				})
 				ui.Box().Style(s.Grow(1))
-				// 视图切换：卡池总览 / 历史明细
-				ui.Row().Style(s.Background(a.pal.surface), s.Radius(10), s.Padding(3), s.Gap(3)).Children(func() {
+				// 视图切换：卡池总览 / 历史明细（带滑动药丸动画）
+				ui.Row().Style(s.Background(a.pal.surface), s.Radius(10), s.Padding(3), s.Gap(2)).Children(func() {
 					modes := []string{"卡池总览", "历史明细"}
 					for i, label := range modes {
 						idx := i
 						active := a.gachaState.viewMode == idx
-						mbg := s.RGBA(0, 0, 0, 0)
 						mfg := a.pal.muted
 						if active {
-							mbg = a.pal.paper
 							mfg = a.pal.ink
 						}
-						b := motionButton().Style(
+						b := ui.ButtonBase().Style(
 							s.Height(28), s.Padding(0, 12), s.Radius(8),
-							s.Background(mbg), s.Align(s.Center),
+							s.Position(s.Relative), s.Align(s.Center), s.Justify(s.Center),
 						).Children(func() {
-							ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(mfg), s.NoWrap(true))
+							if active {
+								a.selectionPill("gacha-view-mode", 8, a.pal.paper, selectionPillMotion,
+									s.ZIndex(0), s.Shadow(pillIndicatorShadow)).Key("pill")
+							}
+							ui.Text(label).Style(
+								s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(mfg),
+								s.NoWrap(true), s.Position(s.Relative), s.ZIndex(1),
+							)
 						})
 						b.OnClick(func() {
 							if a.gachaState.viewMode != idx {
@@ -798,21 +803,27 @@ func (a *nativeApp) gachaDetailView(sum *data.GachaSummary) {
 }
 
 func (a *nativeApp) gachaFilterChip(label string, count int, active bool, onClick func()) {
-	bg := a.pal.paper
 	fg := a.pal.ink
-	bd := a.pal.line
 	if active {
-		bg = a.pal.accentSoft
 		fg = a.pal.accent
-		bd = a.pal.accent
 	}
 	btn := motionButton().Style(
 		s.Height(32), s.Padding(0, 12), s.Radius(9),
-		s.Background(bg), s.BorderColor(bd), s.BorderWidth(1),
-		s.Align(s.Center), s.Gap(6),
+		s.Background(a.pal.paper), s.BorderColor(a.pal.line), s.BorderWidth(1),
+		s.Position(s.Relative), s.Align(s.Center), s.Gap(6),
 	).Children(func() {
-		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(fg), s.NoWrap(true))
-		ui.Text(fmt.Sprintf("%d", count)).Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
+		if active {
+			a.selectionPill("gacha-pool-tab", 9, a.pal.accentSoft, selectionPillMotion,
+				s.ZIndex(0), s.BorderWidth(1), s.BorderColor(a.pal.accent)).Key("pill")
+		}
+		ui.Text(label).Style(
+			s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(fg),
+			s.NoWrap(true), s.Position(s.Relative), s.ZIndex(1),
+		)
+		ui.Text(fmt.Sprintf("%d", count)).Style(
+			s.FontSize(11), s.TextColor(a.pal.muted),
+			s.NoWrap(true), s.Position(s.Relative), s.ZIndex(1),
+		)
 	})
 	if onClick != nil {
 		btn.OnClick(onClick)
@@ -853,26 +864,38 @@ func (a *nativeApp) gachaDetailTableRecords(records []data.GachaResolvedRecord) 
 				val   int
 				label string
 			}{{0, "全部"}, {5, "5★"}, {4, "4★"}, {3, "3★"}}
-			for _, sf := range stars {
-				v := sf.val
-				active := a.gachaState.starFilter == v
-				bg := a.pal.surface
-				fg := a.pal.muted
-				if active {
-					bg = a.pal.accentSoft
-					fg = a.pal.accent
-				}
-				b := motionButton().Style(s.Height(26), s.Padding(0, 10), s.Radius(8), s.Background(bg), s.Align(s.Center)).Children(func() {
-					ui.Text(sf.label).Style(s.FontSize(12), s.TextColor(fg), s.NoWrap(true))
-				})
-				b.OnClick(func() {
-					if a.gachaState.starFilter != v {
-						a.gachaState.starFilter = v
-						a.gachaState.pageIndex = 0
-						a.invalidate()
+			ui.Row().Style(s.Background(a.pal.surface), s.Radius(9), s.Padding(2), s.Gap(2)).Children(func() {
+				for _, sf := range stars {
+					v := sf.val
+					active := a.gachaState.starFilter == v
+					fg := a.pal.muted
+					weight := s.Medium
+					if active {
+						fg = a.pal.accent
+						weight = s.Semibold
 					}
-				})
-			}
+					b := ui.ButtonBase().Style(
+						s.Height(24), s.Padding(0, 10), s.Radius(7),
+						s.Position(s.Relative), s.Align(s.Center), s.Justify(s.Center),
+					).Children(func() {
+						if active {
+							a.selectionPill("gacha-star-filter", 7, a.pal.paper, selectionPillMotion,
+								s.ZIndex(0), s.Shadow(pillIndicatorShadow)).Key("pill")
+						}
+						ui.Text(sf.label).Style(
+							s.FontSize(12), s.FontWeight(weight), s.TextColor(fg),
+							s.NoWrap(true), s.Position(s.Relative), s.ZIndex(1),
+						)
+					})
+					b.OnClick(func() {
+						if a.gachaState.starFilter != v {
+							a.gachaState.starFilter = v
+							a.gachaState.pageIndex = 0
+							a.invalidate()
+						}
+					})
+				}
+			})
 			ui.Box().Style(s.Grow(1))
 			ui.Text(fmt.Sprintf("共 %d 条 · 第 %d / %d 页", len(filtered), a.gachaState.pageIndex+1, totalPages)).Style(s.FontSize(11), s.TextColor(a.pal.muted))
 			a.gachaPageButton("上一页", a.gachaState.pageIndex > 0, func() {

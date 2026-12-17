@@ -537,17 +537,22 @@ func (a *nativeApp) gachaStarPill(stars int) {
 }
 
 func (a *nativeApp) gachaRankToggle(label string, active bool, onClick func()) {
-	bg := s.RGBA(0, 0, 0, 0)
 	fg := a.pal.muted
 	if active {
-		bg = a.pal.paper
 		fg = a.pal.ink
 	}
-	b := motionButton().Style(
+	b := ui.ButtonBase().Style(
 		s.Height(22), s.Padding(0, 10), s.Radius(999),
-		s.Background(bg), s.Align(s.Center),
+		s.Position(s.Relative), s.Align(s.Center), s.Justify(s.Center),
 	).Children(func() {
-		ui.Text(label).Style(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(fg), s.NoWrap(true))
+		if active {
+			a.selectionPill("gacha-soul-rank", 999, a.pal.paper, selectionPillMotion,
+				s.ZIndex(0), s.Shadow(pillIndicatorShadow)).Key("pill")
+		}
+		ui.Text(label).Style(
+			s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(fg),
+			s.NoWrap(true), s.Position(s.Relative), s.ZIndex(1),
+		)
 	})
 	if onClick != nil {
 		b.OnClick(onClick)

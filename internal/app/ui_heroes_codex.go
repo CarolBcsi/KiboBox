@@ -149,7 +149,7 @@ func (a *nativeApp) heroConstellationTrack(r heroRow, detail data.HeroDetail, ha
 			}
 			ui.Box().Style(s.Grow(1))
 			if a.heroesState.constFocus > 0 {
-				allBtn := ui.ButtonBase().Style(
+				allBtn := motionButton().Style(
 					s.Padding(2, 7), s.Radius(6), s.Background(a.pal.accentSoft),
 					s.Align(s.Center), s.Justify(s.Center),
 				).Children(func() {
@@ -189,7 +189,7 @@ func (a *nativeApp) heroConstellationTrack(r heroRow, detail data.HeroDetail, ha
 					}
 				}
 
-				btn := ui.ButtonBase().Style(
+				btn := motionButton().Style(
 					s.Width(30), s.Height(30), s.Radius(999), s.NoShrink(true),
 					s.Background(nodeBg), s.BorderWidth(borderW), s.BorderColor(nodeBorder),
 					s.Align(s.Center), s.Justify(s.Center),
@@ -557,7 +557,7 @@ func (a *nativeApp) heroProfileBody(r heroRow) {
 func (a *nativeApp) heroFocusPager(hasPrev, hasNext bool, prevLabel, midLabel, nextLabel string, onPrev, onMid, onNext func()) {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Margin(2, 0, 0, 0)).Children(func() {
 		if hasPrev && prevLabel != "" {
-			b := ui.ButtonBase().Style(
+			b := motionButton().Style(
 				s.Height(26), s.Padding(0, 10), s.Radius(7),
 				s.Background(a.heroGlass(0.76)), s.BorderWidth(1), s.BorderColor(a.pal.line),
 				s.Align(s.Center), s.Justify(s.Center),
@@ -570,7 +570,7 @@ func (a *nativeApp) heroFocusPager(hasPrev, hasNext bool, prevLabel, midLabel, n
 		}
 		ui.Box().Style(s.Grow(1))
 		if onMid != nil {
-			b := ui.ButtonBase().Style(
+			b := motionButton().Style(
 				s.Height(26), s.Padding(0, 10), s.Radius(7),
 				s.Background(a.pal.accentSoft), s.Align(s.Center), s.Justify(s.Center),
 			).Children(func() {
@@ -582,7 +582,7 @@ func (a *nativeApp) heroFocusPager(hasPrev, hasNext bool, prevLabel, midLabel, n
 		}
 		ui.Box().Style(s.Grow(1))
 		if hasNext && nextLabel != "" {
-			b := ui.ButtonBase().Style(
+			b := motionButton().Style(
 				s.Height(26), s.Padding(0, 10), s.Radius(7),
 				s.Background(a.heroGlass(0.76)), s.BorderWidth(1), s.BorderColor(a.pal.line),
 				s.Align(s.Center), s.Justify(s.Center),
