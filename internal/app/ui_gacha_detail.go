@@ -120,7 +120,13 @@ func (a *nativeApp) gachaSoulDetailModalBody() {
 						if sd.BaseDEF > 0 || sd.MaxDEF > 0 {
 							a.gachaRangeStatCell("防御", sd.BaseDEF, sd.MaxDEF)
 						}
-						if sd.BaseSub > 0 || sd.MaxSub > 0 {
+						if sd.SubStatFmt != "" {
+							label := sd.SubStatName
+							if label == "" {
+								label = "副属性"
+							}
+							a.gachaTextStatCell(label, sd.SubStatFmt)
+						} else if sd.BaseSub > 0 || sd.MaxSub > 0 {
 							label := sd.SubStatName
 							if label == "" {
 								label = "副属性"
@@ -367,6 +373,10 @@ func (a *nativeApp) gachaRangeStatCell(label string, baseVal, maxVal int) {
 	if maxVal > 0 && maxVal != baseVal {
 		valText = fmt.Sprintf("%d → %d", baseVal, maxVal)
 	}
+	a.gachaTextStatCell(label, valText)
+}
+
+func (a *nativeApp) gachaTextStatCell(label, valText string) {
 	ui.Column().Style(
 		s.Grow(1), s.Basis(0), s.MinWidth(0),
 		s.Padding(8, 10), s.Radius(10),

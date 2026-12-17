@@ -58,6 +58,7 @@ type SoulDetail struct {
 	MaxDEF       int      `json:"max_def,omitempty"`
 	BaseSub      int      `json:"base_sub,omitempty"`
 	MaxSub       int      `json:"max_sub,omitempty"`
+	SubStatFmt   string   `json:"sub_stat_fmt,omitempty"`
 	SkillName    string   `json:"skill_name,omitempty"`
 	SkillDescMin string   `json:"skill_desc_min,omitempty"`
 	SkillDescMax string   `json:"skill_desc_max,omitempty"`
