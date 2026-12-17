@@ -564,19 +564,11 @@ func (a *nativeApp) heroCard(r heroRow) {
 					}
 				})
 				if boundPet != nil {
-					item := a.catalogItemByID(fmt.Sprint(boundPet.PetID))
-					firstElement := ""
-					if item != nil && len(item.Facets["元素"]) > 0 {
-						firstElement = item.Facets["元素"][0]
-					}
-					tones := elementPalette(firstElement, a.dark)
-					glow := a.petPortraitGlow(tones.tint, true)
 					ui.Box().Style(
-						s.Width(32), s.Height(32), s.Radius(8), s.Overflow(s.Clip), s.NoShrink(true),
-						s.BorderWidth(1), s.BorderColor(a.pal.line),
-						s.Align(s.Center), s.Justify(s.Center), ui.GradientFill(glow),
+						s.Width(32), s.Height(32), s.NoShrink(true),
+						s.Align(s.Center), s.Justify(s.Center),
 					).Children(func() {
-						a.petArtElementFiltered(boundPet, 28, false, false)
+						a.petArtElementFiltered(boundPet, 32, false, false)
 					})
 				}
 			})
