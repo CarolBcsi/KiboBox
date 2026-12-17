@@ -32,10 +32,43 @@ type nativeGachaState struct {
 	viewMode   int    // 0 卡池总览 / 1 历史明细
 	starFilter int    // 明细筛选：0 全部 / 5 / 4 / 3
 	pageIndex  int    // 明细分页（从 0 开始）
-	syncing    bool
-	message    string
-	isError    bool
-	iconCache  map[string]*ui.Bitmap // 游戏内动态缓存图标（未来新版本 0 延迟显示）
+	syncing       bool
+	message       string
+	isError       bool
+	iconCache     map[string]*ui.Bitmap // 游戏内动态缓存图标（未来新版本 0 延迟显示）
+	detailOpen    *ui.Signal[bool]
+	detailKind    string // "hero" | "soul"
+	detailID      int
+	detailName    string
+	detailStars   int
+	detailPity    int
+	detailSoulMax bool
+}
+
+func (a *nativeApp) gachaDetailOpenSignal() *ui.Signal[bool] {
+	if a.gachaState.detailOpen == nil {
+		a.gachaState.detailOpen = ui.NewSignal(false)
+	}
+	return a.gachaState.detailOpen
+}
+
+func (a *nativeApp) openGachaItemDetail(kind string, itemID int, name string, stars, pityUsed int) {
+	if itemID <= 0 {
+		return
+	}
+	a.gachaState.detailKind = kind
+	a.gachaState.detailID = itemID
+	a.gachaState.detailName = name
+	a.gachaState.detailStars = stars
+	a.gachaState.detailPity = pityUsed
+	a.gachaState.detailSoulMax = false
+	a.gachaDetailOpenSignal().Set(true)
+	a.invalidate()
+}
+
+func (a *nativeApp) closeGachaItemDetail() {
+	a.gachaDetailOpenSignal().Set(false)
+	a.invalidate()
 }
 
 const gachaDetailPageSize = 30
@@ -419,6 +452,7 @@ func (a *nativeApp) gachaPage() {
 			}
 		})
 	})
+	a.gachaDetailModal()
 }
 
 // gachaOverviewView 展示顶部精简汇总条 + 2 列多卡池并排分析卡片网格。
@@ -676,9 +710,10 @@ func (a *nativeApp) gachaPoolOverviewCard(st *data.GachaCategoryStats) {
 						barPct = 100
 					}
 					rowCol := gachaPityColor(fs.PityUsed, pityMax)
-					ui.Row().Style(
+					rowBtn := motionButton().Style(
 						s.Width(s.Fill), s.Padding(6, 10), s.Radius(9),
 						s.Background(a.pal.surface), s.Align(s.Center), s.Gap(8),
+						s.Hover(s.Background(a.pal.hover)),
 					).Children(func() {
 						if bmp := a.gachaItemBitmap(fs.Kind, fs.Record.ItemID); bmp != nil {
 							ui.Image(bmp).Fit(ui.Cover).Style(s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true))
@@ -699,6 +734,9 @@ func (a *nativeApp) gachaPoolOverviewCard(st *data.GachaCategoryStats) {
 							dateStr = time.Unix(fs.Record.GachaTime, 0).Local().Format("01-02")
 						}
 						ui.Text(dateStr).Style(s.Width(38), s.NoShrink(true), s.FontSize(10), s.TextColor(a.pal.muted), s.TextAlign(s.End))
+					})
+					rowBtn.OnClick(func() {
+						a.openGachaItemDetail(fs.Kind, fs.Record.ItemID, fs.Name, 5, fs.PityUsed)
 					})
 				}
 			})
@@ -856,7 +894,8 @@ func (a *nativeApp) gachaDetailTableRecords(records []data.GachaResolvedRecord) 
 			ui.Text("当前筛选条件下暂无记录。").Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Padding(12, 0))
 			return
 		}
-		for _, r := range filtered[start:end] {
+		for _, itemRec := range filtered[start:end] {
+			r := itemRec
 			rowColor := a.pal.ink
 			starBg := a.pal.surface
 			starFg := a.pal.muted
@@ -874,10 +913,7 @@ func (a *nativeApp) gachaDetailTableRecords(records []data.GachaResolvedRecord) 
 			if r.Kind == "hero" {
 				kindText = "角色"
 			}
-			ui.Row().Style(
-				s.Width(s.Fill), s.Padding(7, 10), s.Align(s.Center), s.Gap(10),
-				s.BorderColor(a.pal.line), s.BorderWidth(0, 0, 1, 0),
-			).Children(func() {
+			rowRender := func() {
 				ui.Text(fmt.Sprintf("%d", r.PullNo)).Style(s.Width(44), s.FontSize(12), s.TextColor(a.pal.muted))
 				ui.Row().Style(s.Width(44)).Children(func() {
 					ui.Text(fmt.Sprintf("%d★", r.Stars)).Style(
@@ -885,13 +921,35 @@ func (a *nativeApp) gachaDetailTableRecords(records []data.GachaResolvedRecord) 
 						s.Padding(1, 6), s.Radius(6), s.Background(starBg),
 					)
 				})
-				ui.Text(r.Name).Style(s.Grow(1), s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(rowColor), s.NoWrap(true))
+				ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(7), s.MinWidth(0)).Children(func() {
+					if r.Stars >= 4 {
+						if bmp := a.gachaItemBitmap(r.Kind, r.Record.ItemID); bmp != nil {
+							ui.Image(bmp).Fit(ui.Cover).Style(s.Width(22), s.Height(22), s.Radius(5), s.NoShrink(true))
+						}
+					}
+					ui.Text(r.Name).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(rowColor), s.NoWrap(true))
+				})
 				ui.Text(kindText).Style(s.Width(52), s.FontSize(12), s.TextColor(a.pal.muted))
 				ui.Text(r.PoolName).Style(s.Width(130), s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
 				ui.Text(time.Unix(r.Record.GachaTime, 0).Local().Format("2006-01-02 15:04")).Style(
 					s.Width(126), s.FontSize(11), s.TextColor(a.pal.muted), s.TextAlign(s.End),
 				)
-			})
+			}
+			if r.Stars >= 4 {
+				btn := motionButton().Style(
+					s.Width(s.Fill), s.Padding(7, 10), s.Radius(8), s.Align(s.Center), s.Gap(10),
+					s.BorderColor(a.pal.line), s.BorderWidth(0, 0, 1, 0),
+					s.Hover(s.Background(a.pal.surface)),
+				).Children(rowRender)
+				btn.OnClick(func() {
+					a.openGachaItemDetail(r.Kind, r.Record.ItemID, r.Name, r.Stars, 0)
+				})
+			} else {
+				ui.Row().Style(
+					s.Width(s.Fill), s.Padding(7, 10), s.Align(s.Center), s.Gap(10),
+					s.BorderColor(a.pal.line), s.BorderWidth(0, 0, 1, 0),
+				).Children(rowRender)
+			}
 		}
 	})
 }
