@@ -139,14 +139,7 @@ func (a *nativeApp) syncGachaFromPlugin() {
 				return
 			}
 			// 若切换了账号，先尝试加载对应 UID 的已有本地存档再增量合并
-			base := a.gachaState.archive
-			if incoming.PlayerUID != "" && incoming.PlayerUID != base.PlayerUID {
-				if existing, ok, loadErr := data.LoadGachaArchive(incoming.PlayerUID); loadErr == nil && ok {
-					base = existing
-				} else {
-					base = data.GachaArchive{PlayerUID: incoming.PlayerUID, PlayerName: incoming.PlayerName}
-				}
-			}
+			base := a.resolveGachaMergeBase(incoming)
 			merged, added := data.MergeGachaArchive(base, incoming)
 			if saveErr := data.SaveGachaArchive(merged); saveErr != nil {
 				a.gachaState.isError = true
@@ -278,7 +271,8 @@ func (a *nativeApp) importGachaJSON() {
 				a.invalidate()
 				return
 			}
-			merged, added := data.MergeGachaArchive(a.gachaState.archive, incoming)
+			base := a.resolveGachaMergeBase(incoming)
+			merged, added := data.MergeGachaArchive(base, incoming)
 			if saveErr := data.SaveGachaArchive(merged); saveErr != nil {
 				a.gachaState.isError = true
 				a.gachaState.message = "保存合并存档失败：" + saveErr.Error()
@@ -296,6 +290,19 @@ func (a *nativeApp) importGachaJSON() {
 			a.invalidate()
 		})
 	}()
+}
+
+func (a *nativeApp) resolveGachaMergeBase(incoming data.GachaArchive) data.GachaArchive {
+	base := a.gachaState.archive
+	inUID := strings.TrimSpace(incoming.PlayerUID)
+	baseUID := strings.TrimSpace(base.PlayerUID)
+	if inUID != "" && inUID != baseUID {
+		if existing, ok, loadErr := data.LoadGachaArchive(inUID); loadErr == nil && ok {
+			return existing
+		}
+		return data.GachaArchive{PlayerUID: inUID, PlayerName: strings.TrimSpace(incoming.PlayerName)}
+	}
+	return base
 }
 
 func (a *nativeApp) exportGachaJSON() {

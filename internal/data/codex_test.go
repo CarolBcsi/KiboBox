@@ -38,3 +38,15 @@ func TestLoadCodexAndCacheMerge(t *testing.T) {
 		t.Fatalf("expected cached constellation merged for 104001, got %+v", chiyo)
 	}
 }
+
+func TestMergeSoulDetailPreservesSubStatFmt(t *testing.T) {
+	base := SoulDetail{ID: 10164, Name: "斩尽妖影", Stars: 5}
+	inc := SoulDetail{ID: 10164, SubStatName: "暴击伤害", SubStatFmt: "7.5% → 45.75%"}
+	merged := mergeSoulDetail(base, inc)
+	if merged.SubStatFmt != "7.5% → 45.75%" {
+		t.Fatalf("expected SubStatFmt merged, got %q", merged.SubStatFmt)
+	}
+	if merged.SubStatName != "暴击伤害" {
+		t.Fatalf("expected SubStatName merged, got %q", merged.SubStatName)
+	}
+}

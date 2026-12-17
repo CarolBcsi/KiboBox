@@ -269,6 +269,9 @@ func mergeSoulDetail(base, inc SoulDetail) SoulDetail {
 	if inc.MaxSub > 0 {
 		out.MaxSub = inc.MaxSub
 	}
+	if inc.SubStatFmt != "" {
+		out.SubStatFmt = inc.SubStatFmt
+	}
 	if inc.SkillName != "" {
 		out.SkillName = inc.SkillName
 	}

@@ -210,3 +210,37 @@ func TestPersistGachaIcons(t *testing.T) {
 		t.Fatalf("expected icon_png cleared from json archive")
 	}
 }
+
+func TestMergeGachaArchiveKeepsNewerPools(t *testing.T) {
+	base := GachaArchive{
+		PlayerUID: "10001",
+		Pools: []GachaPoolStatus{
+			{PoolID: 1001, DrawCount: 60, LastGachaTime: 2000},
+			{PoolID: 2001, DrawCount: 15, LastGachaTime: 2100},
+		},
+	}
+	olderIncoming := GachaArchive{
+		PlayerUID: "10001",
+		Pools: []GachaPoolStatus{
+			{PoolID: 1001, DrawCount: 25, LastGachaTime: 1500},
+			{PoolID: 3001, DrawCount: 10, LastGachaTime: 1400},
+		},
+	}
+	merged, _ := MergeGachaArchive(base, olderIncoming)
+	byID := map[int]GachaPoolStatus{}
+	for _, p := range merged.Pools {
+		byID[p.PoolID] = p
+	}
+	if len(byID) != 3 {
+		t.Fatalf("expected 3 merged pools, got %d", len(byID))
+	}
+	if byID[1001].DrawCount != 60 || byID[1001].LastGachaTime != 2000 {
+		t.Fatalf("older backup should not rollback pool 1001: got %+v", byID[1001])
+	}
+	if byID[2001].DrawCount != 15 {
+		t.Fatalf("pool 2001 from base should be preserved: got %+v", byID[2001])
+	}
+	if byID[3001].DrawCount != 10 {
+		t.Fatalf("pool 3001 from incoming should be added: got %+v", byID[3001])
+	}
+}

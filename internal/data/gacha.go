@@ -218,11 +218,7 @@ func MergeGachaArchive(base, incoming GachaArchive) (GachaArchive, int) {
 	if n := strings.TrimSpace(incoming.PlayerName); n != "" {
 		out.PlayerName = n
 	}
-	if len(incoming.Pools) > 0 {
-		out.Pools = append([]GachaPoolStatus(nil), incoming.Pools...)
-	} else if len(base.Pools) > 0 {
-		out.Pools = append([]GachaPoolStatus(nil), base.Pools...)
-	}
+	out.Pools = mergeGachaPools(base.Pools, incoming.Pools)
 	if len(base.ItemMeta) > 0 || len(incoming.ItemMeta) > 0 {
 		out.ItemMeta = make(map[string]GachaCatalogItem, len(base.ItemMeta)+len(incoming.ItemMeta))
 		for k, v := range base.ItemMeta {
@@ -273,6 +269,43 @@ func MergeGachaArchive(base, incoming GachaArchive) (GachaArchive, int) {
 	})
 	out.Records = merged
 	return out, added
+}
+
+// mergeGachaPools 按 PoolID 合并卡池状态，优先保留 LastGachaTime 更新、其次 DrawCount 更大的记录，
+// 防止导入旧备份 JSON 时把本地较新的服务端实时保底计数回退覆盖。
+func mergeGachaPools(base, incoming []GachaPoolStatus) []GachaPoolStatus {
+	if len(base) == 0 && len(incoming) == 0 {
+		return nil
+	}
+	byID := make(map[int]GachaPoolStatus, len(base)+len(incoming))
+	for _, p := range base {
+		if p.PoolID <= 0 {
+			continue
+		}
+		byID[p.PoolID] = p
+	}
+	for _, p := range incoming {
+		if p.PoolID <= 0 {
+			continue
+		}
+		cur, exists := byID[p.PoolID]
+		if !exists {
+			byID[p.PoolID] = p
+			continue
+		}
+		if p.LastGachaTime > cur.LastGachaTime ||
+			(p.LastGachaTime == cur.LastGachaTime && p.DrawCount >= cur.DrawCount) {
+			byID[p.PoolID] = p
+		}
+	}
+	out := make([]GachaPoolStatus, 0, len(byID))
+	for _, p := range byID {
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].PoolID < out[j].PoolID
+	})
+	return out
 }
 
 // ParseGachaImportJSON 解析本工具导出或插件原始返回的抽卡 JSON。
