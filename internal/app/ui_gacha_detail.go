@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,16 +15,21 @@ func (a *nativeApp) gachaDetailModal() {
 	openSig := a.gachaDetailOpenSignal()
 	winSize := ui.Current().Size()
 	panelW := func() float32 {
-		if w := winSize.Get().Width; w > 0 {
-			return min32(560, max32(w-64, 380))
+		_ = a.rev.Get()
+		target := float32(436)
+		if a.gachaState.detailKind == "hero" {
+			target = 540
 		}
-		return 560
+		if w := winSize.Get().Width; w > 0 {
+			return min32(target, max32(w-64, 360))
+		}
+		return target
 	}
 	panelMaxH := func() float32 {
 		if h := winSize.Get().Height; h > 0 {
-			return min32(620, max32(h-80, 360))
+			return min32(660, max32(h-72, 360))
 		}
-		return 600
+		return 640
 	}
 
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
@@ -65,94 +71,129 @@ func (a *nativeApp) gachaSoulDetailModalBody() {
 		}
 	}
 
-	// 头部
-	ui.Row().Style(
-		s.Width(s.Fill), s.Padding(18, 20, 14, 20), s.Gap(14), s.Align(s.Center),
+	// 游戏原版风格头部：左侧拍立得相框 + 灵子名称与菱形星级 + 关闭按钮
+	ui.Column().Style(
+		s.Width(s.Fill), s.Padding(18, 20, 14, 20), s.Gap(12),
 		s.BorderColor(a.pal.line), s.BorderWidth(0, 0, 1, 0),
 	).Children(func() {
-		if bmp := a.gachaItemBitmap("soul", a.gachaState.detailID); bmp != nil {
-			ui.Image(bmp).Fit(ui.Cover).Style(s.Width(60), s.Height(60), s.Radius(12), s.NoShrink(true))
-		} else {
-			ui.Box().Style(
-				s.Width(60), s.Height(60), s.Radius(12), s.NoShrink(true),
-				s.Background(s.RGBA(142, 101, 218, 0.14)), s.Align(s.Center), s.Justify(s.Center),
-			).Children(func() {
-				ui.Text("灵").Style(s.FontSize(22), s.FontWeight(s.Bold), s.TextColor(s.RGB(142, 101, 218)))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(13)).Children(func() {
+			if bmp := a.gachaItemBitmap("soul", a.gachaState.detailID); bmp != nil {
+				ui.Image(bmp).Fit(ui.Cover).Style(s.Width(62), s.Height(62), s.Radius(12), s.NoShrink(true))
+			} else {
+				ui.Box().Style(
+					s.Width(62), s.Height(62), s.Radius(12), s.NoShrink(true),
+					s.Background(s.RGBA(142, 101, 218, 0.14)), s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Text("灵").Style(s.FontSize(22), s.FontWeight(s.Bold), s.TextColor(s.RGB(142, 101, 218)))
+				})
+			}
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text(name).Style(s.FontSize(18), s.FontWeight(s.Bold))
+					if a.gachaState.detailPity > 0 {
+						ui.Text(fmt.Sprintf("%d 抽获得", a.gachaState.detailPity)).Style(
+							s.FontSize(10.5), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent),
+							s.Padding(2, 8), s.Radius(999), s.Background(a.pal.accentSoft), s.NoWrap(true),
+						)
+					}
+				})
+				// 菱形星级 + 适配角色
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					a.soulDiamondStars(stars)
+					if has && sd.RelatedHero != "" {
+						ui.Text("适配 "+sd.RelatedHero).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+					}
+				})
+			})
+			a.gachaModalCloseButton()
+		})
+
+		// 等级概览条（复刻游戏 Lv.90 / MAX 节奏）
+		if has && (sd.BaseHP > 0 || sd.MaxHP > 0) {
+			maxTagBg := s.RGBA(77, 146, 231, 0.14)
+			maxTagFg := s.Hex("#2b7cd3")
+			if a.dark {
+				maxTagBg = s.RGBA(96, 165, 250, 0.18)
+				maxTagFg = s.Hex("#60a5fa")
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Text("Lv.1").Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(a.pal.muted))
+				ui.Text("→").Style(s.FontSize(12), s.TextColor(a.pal.muted))
+				ui.Text("Lv.90").Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+				ui.Box().Style(s.Grow(1))
+				ui.Text("MAX 90").Style(
+					s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(maxTagFg),
+					s.Padding(2, 8), s.Radius(6), s.Background(maxTagBg),
+				)
 			})
 		}
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
-				ui.Text(name).Style(s.FontSize(17), s.FontWeight(s.Bold))
-				a.gachaStarPill(stars)
-				if a.gachaState.detailPity > 0 {
-					ui.Text(fmt.Sprintf("%d 抽获得", a.gachaState.detailPity)).Style(
-						s.FontSize(10.5), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent),
-						s.Padding(2, 8), s.Radius(999), s.Background(a.pal.accentSoft),
-					)
-				}
-			})
-			subParts := "灵子"
-			if has && sd.Profession != "" {
-				subParts += " · " + sd.Profession
-			}
-			if has && sd.RelatedHero != "" {
-				subParts += " · 适配 " + sd.RelatedHero
-			}
-			ui.Text(subParts).Style(s.FontSize(12), s.TextColor(a.pal.muted))
-		})
-		a.gachaModalCloseButton()
 	})
 
 	// 内容区
 	ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(16, 20, 20, 20), s.Gap(14)).Children(func() {
-			// 抽卡界面直接并排展示：基础 → 满级（100 级）
-			if has && (sd.BaseHP > 0 || sd.BaseATK > 0 || sd.BaseDEF > 0 || sd.BaseSub > 0) {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Text("基础 → 满级属性").Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(a.pal.muted))
-					ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-						if sd.BaseHP > 0 || sd.MaxHP > 0 {
-							a.gachaRangeStatCell("生命", sd.BaseHP, sd.MaxHP)
+		ui.Column().Style(s.Width(s.Fill), s.Padding(14, 20, 20, 20), s.Gap(14)).Children(func() {
+			// 4 行全宽条纹属性栏（与游戏右侧灵子面板 1:1 对齐）
+			if has && (sd.BaseHP > 0 || sd.BaseATK > 0 || sd.BaseDEF > 0 || sd.BaseSub > 0 || sd.SubStatFmt != "") {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+					rowIdx := 0
+					if sd.BaseHP > 0 || sd.MaxHP > 0 {
+						a.soulStatStrip("生命", fmt.Sprint(sd.BaseHP), fmt.Sprint(sd.MaxHP), rowIdx)
+						rowIdx++
+					}
+					if sd.BaseATK > 0 || sd.MaxATK > 0 {
+						a.soulStatStrip("攻击", fmt.Sprint(sd.BaseATK), fmt.Sprint(sd.MaxATK), rowIdx)
+						rowIdx++
+					}
+					if sd.BaseDEF > 0 || sd.MaxDEF > 0 {
+						a.soulStatStrip("防御", fmt.Sprint(sd.BaseDEF), fmt.Sprint(sd.MaxDEF), rowIdx)
+						rowIdx++
+					}
+					subLabel := sd.SubStatName
+					if subLabel == "" {
+						subLabel = "副属性"
+					}
+					if sd.SubStatFmt != "" {
+						parts := strings.Split(sd.SubStatFmt, "→")
+						if len(parts) == 2 {
+							a.soulStatStrip(subLabel, strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), rowIdx)
+						} else {
+							a.soulStatStrip(subLabel, "", sd.SubStatFmt, rowIdx)
 						}
-						if sd.BaseATK > 0 || sd.MaxATK > 0 {
-							a.gachaRangeStatCell("攻击", sd.BaseATK, sd.MaxATK)
-						}
-						if sd.BaseDEF > 0 || sd.MaxDEF > 0 {
-							a.gachaRangeStatCell("防御", sd.BaseDEF, sd.MaxDEF)
-						}
-						if sd.SubStatFmt != "" {
-							label := sd.SubStatName
-							if label == "" {
-								label = "副属性"
-							}
-							a.gachaTextStatCell(label, sd.SubStatFmt)
-						} else if sd.BaseSub > 0 || sd.MaxSub > 0 {
-							label := sd.SubStatName
-							if label == "" {
-								label = "副属性"
-							}
-							a.gachaRangeStatCell(label, sd.BaseSub, sd.MaxSub)
-						}
-					})
+					} else if sd.BaseSub > 0 || sd.MaxSub > 0 {
+						a.soulStatStrip(subLabel, fmt.Sprint(sd.BaseSub), fmt.Sprint(sd.MaxSub), rowIdx)
+					}
 				})
 			}
 
-			// 灵子技能效果（支持 1 阶 / 满阶切换）
+			// 灵子技能效果区（复刻游戏原版：星标 + 技能名 + Lv.1/满阶 切换 + 职业限定柔绿横条 + 星海蓝数值高亮）
 			if has && (sd.SkillDescMin != "" || sd.SkillDescMax != "") {
-				ui.Column().Style(
-					s.Width(s.Fill), s.Padding(12, 14), s.Radius(12),
-					s.Background(a.pal.surface), s.Gap(8),
-				).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(9)).Children(func() {
+					// 技能抬头行
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7)).Children(func() {
+						starBg := s.Hex("#fef3c7")
+						starFg := s.Hex("#d97706")
+						if a.dark {
+							starBg = s.RGBA(245, 158, 11, 0.20)
+							starFg = s.Hex("#fbbf24")
+						}
+						ui.Box().Style(
+							s.Width(20), s.Height(20), s.Radius(6), s.Background(starBg),
+							s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+						).Children(func() {
+							ui.Text("✦").Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(starFg))
+						})
 						skTitle := sd.SkillName
 						if skTitle == "" {
 							skTitle = "灵子效果"
 						}
-						ui.Text(skTitle).Style(s.FontSize(13), s.FontWeight(s.Bold))
+						ui.Text(skTitle).Style(s.FontSize(14), s.FontWeight(s.Bold))
 						ui.Box().Style(s.Grow(1))
 						if sd.SkillDescMin != "" && sd.SkillDescMax != "" && sd.SkillDescMin != sd.SkillDescMax {
-							ui.Row().Style(s.Background(a.pal.paper), s.Radius(8), s.Padding(2), s.Gap(2)).Children(func() {
-								a.gachaRankToggle("1 阶", !a.gachaState.detailSoulMax, func() {
+							ui.Row().Style(
+								s.Background(a.pal.surface), s.Radius(999), s.Padding(2), s.Gap(2),
+								s.BorderWidth(1), s.BorderColor(a.pal.line),
+							).Children(func() {
+								a.gachaRankToggle("Lv.1", !a.gachaState.detailSoulMax, func() {
 									a.gachaState.detailSoulMax = false
 									a.invalidate()
 								})
@@ -161,8 +202,34 @@ func (a *nativeApp) gachaSoulDetailModalBody() {
 									a.invalidate()
 								})
 							})
+						} else {
+							ui.Text("Lv.1").Style(
+								s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(a.pal.muted),
+								s.Padding(2, 9), s.Radius(999), s.Background(a.pal.surface),
+							)
 						}
 					})
+
+					// 职业限定横条：「以下效果对 [猛攻] 生效」
+					if sd.Profession != "" {
+						profBg := s.Hex("#e7f3ee")
+						profFg := s.Hex("#2d6a52")
+						if a.dark {
+							profBg = s.RGBA(16, 185, 129, 0.16)
+							profFg = s.Hex("#6ee7b7")
+						}
+						ui.Row().Style(
+							s.Width(s.Fill), s.Padding(6, 11), s.Radius(8),
+							s.Background(profBg), s.Align(s.Center), s.Gap(6),
+						).Children(func() {
+							ui.Text("✦").Style(s.FontSize(11), s.TextColor(profFg))
+							ui.Text(fmt.Sprintf("以下效果对 [%s] 生效", sd.Profession)).Style(
+								s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(profFg),
+							)
+						})
+					}
+
+					// 技能正文（游戏同款星海蓝高亮数值倍率）
 					desc := sd.SkillDescMin
 					if a.gachaState.detailSoulMax && sd.SkillDescMax != "" {
 						desc = sd.SkillDescMax
@@ -170,30 +237,90 @@ func (a *nativeApp) gachaSoulDetailModalBody() {
 					if desc == "" {
 						desc = sd.SkillDescMax
 					}
-					a.codexBulletParagraphs(desc, a.pal.ink, 12)
+					numBlue := s.Hex("#2b7cd3")
+					if a.dark {
+						numBlue = s.Hex("#60a5fa")
+					}
+					ui.Box().Style(s.Width(s.Fill), s.Padding(2, 2, 0, 2)).Children(func() {
+						a.codexRichTextColored(desc, a.pal.ink, a.pal.ink, numBlue, 12.5)
+					})
 				})
 			} else {
 				ui.Column().Style(
-					s.Width(s.Fill), s.Padding(12, 14), s.Radius(12),
+					s.Width(s.Fill), s.Padding(12, 14), s.Radius(11),
 					s.Background(a.pal.surface), s.Gap(4),
 				).Children(func() {
 					ui.Text("详细数值与技能待补充").Style(s.FontSize(12), s.FontWeight(s.Semibold))
-					ui.Text("该灵子为最新实装条目，待配表更新后将自动展示完整基础→满级面板与技能描述。").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+					ui.Text("该灵子为最新实装条目，待配表更新后将自动展示完整 Lv.1 → Lv.90 面板与技能描述。").Style(
+						s.FontSize(11.5), s.TextColor(a.pal.muted), s.LineHeight(1.55),
+					)
 				})
 			}
 
-			// 星脉密语
+			// 底部星脉密语：柔和分割线 + 静谧引言，去掉多余嵌套框
 			if has && sd.Desc != "" {
-				ui.Column().Style(
-					s.Width(s.Fill), s.Padding(12, 14), s.Radius(12),
-					s.Background(a.pal.paper), s.BorderColor(a.pal.line), s.BorderWidth(1),
-					s.Gap(4),
-				).Children(func() {
-					ui.Text("星脉密语").Style(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(a.pal.muted))
-					ui.Text(sd.Desc).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.LineHeight(1.6))
-				})
+				ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.line))
+				ui.Text(sd.Desc).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.LineHeight(1.65))
 			}
 		})
+	})
+}
+
+// soulDiamondStars 复刻游戏灵子星级的菱形星标（✦✦✦✦✦）。
+func (a *nativeApp) soulDiamondStars(stars int) {
+	if stars <= 0 {
+		return
+	}
+	col := s.Hex("#8b5cf6")
+	if stars >= 5 {
+		col = s.Hex("#4d92e7")
+		if a.dark {
+			col = s.Hex("#60a5fa")
+		}
+	}
+	ui.Row().Style(s.Align(s.Center), s.Gap(2)).Children(func() {
+		for i := 0; i < stars; i++ {
+			ui.Text("✦").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(col))
+		}
+	})
+}
+
+// soulStatStrip 渲染游戏原版风格的全宽属性条：左侧属性名，右侧 基础 → 满级（Lv.90 加粗高亮）。
+func (a *nativeApp) soulStatStrip(label, baseVal, maxVal string, idx int) {
+	rowBg := s.RGBA(110, 130, 165, 0.08)
+	if idx%2 == 1 {
+		rowBg = s.RGBA(110, 130, 165, 0.04)
+	}
+	if a.dark {
+		rowBg = s.RGBA(255, 255, 255, 0.06)
+		if idx%2 == 1 {
+			rowBg = s.RGBA(255, 255, 255, 0.03)
+		}
+	}
+	dotCol := s.Hex("#7a8da8")
+	if idx == 3 {
+		dotCol = s.Hex("#4d92e7")
+	}
+	ui.Row().Style(
+		s.Width(s.Fill), s.Padding(7, 12), s.Radius(8),
+		s.Background(rowBg), s.Align(s.Center), s.Gap(8),
+	).Children(func() {
+		ui.Box().Style(s.Width(5), s.Height(5), s.Radius(999), s.Background(dotCol), s.NoShrink(true))
+		ui.Text(label).Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(a.pal.ink))
+		ui.Box().Style(s.Grow(1))
+		if baseVal != "" && maxVal != "" && baseVal != maxVal {
+			ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+				ui.Text(baseVal).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
+				ui.Text("→").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
+				ui.Text(maxVal).Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
+			})
+		} else {
+			val := maxVal
+			if val == "" {
+				val = baseVal
+			}
+			ui.Text(val).Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
+		}
 	})
 }
 
@@ -387,25 +514,6 @@ func (a *nativeApp) gachaHeroDetailModalBody() {
 	})
 }
 
-func (a *nativeApp) gachaRangeStatCell(label string, baseVal, maxVal int) {
-	valText := fmt.Sprintf("%d", baseVal)
-	if maxVal > 0 && maxVal != baseVal {
-		valText = fmt.Sprintf("%d → %d", baseVal, maxVal)
-	}
-	a.gachaTextStatCell(label, valText)
-}
-
-func (a *nativeApp) gachaTextStatCell(label, valText string) {
-	ui.Column().Style(
-		s.Grow(1), s.Basis(0), s.MinWidth(0),
-		s.Padding(8, 10), s.Radius(10),
-		s.Background(a.pal.surface), s.Gap(2),
-	).Children(func() {
-		ui.Text(label).Style(s.FontSize(10.5), s.TextColor(a.pal.muted), s.NoWrap(true))
-		ui.Text(valText).Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
-	})
-}
-
 func (a *nativeApp) gachaStarPill(stars int) {
 	if stars <= 0 {
 		return
@@ -426,11 +534,11 @@ func (a *nativeApp) gachaRankToggle(label string, active bool, onClick func()) {
 	bg := s.RGBA(0, 0, 0, 0)
 	fg := a.pal.muted
 	if active {
-		bg = a.pal.accentSoft
-		fg = a.pal.accent
+		bg = a.pal.paper
+		fg = a.pal.ink
 	}
 	b := motionButton().Style(
-		s.Height(24), s.Padding(0, 10), s.Radius(6),
+		s.Height(22), s.Padding(0, 10), s.Radius(999),
 		s.Background(bg), s.Align(s.Center),
 	).Children(func() {
 		ui.Text(label).Style(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(fg), s.NoWrap(true))

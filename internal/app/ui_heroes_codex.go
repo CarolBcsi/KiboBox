@@ -630,12 +630,16 @@ func (a *nativeApp) codexBulletParagraphs(text string, baseColor s.Color, fontSi
 
 // codexRichText 自动高亮文案里的「机制词」和关键数值倍率，配合舒适行高呈现。
 func (a *nativeApp) codexRichText(text string, baseColor s.Color, fontSize float32) {
+	a.codexRichTextColored(text, baseColor, a.pal.accent, a.codexNumberColor(), fontSize)
+}
+
+// codexRichTextColored 支持自定义专有名词与数值颜色（例如灵子技能使用游戏同款星海蓝高亮数值）。
+func (a *nativeApp) codexRichTextColored(text string, baseColor, termColor, numColor s.Color, fontSize float32) {
 	matches := codexHighlightRe.FindAllStringSubmatchIndex(text, -1)
 	if len(matches) == 0 {
-		ui.Text(text).Style(s.FontSize(fontSize), s.TextColor(baseColor), s.LineHeight(1.6))
+		ui.Text(text).Style(s.FontSize(fontSize), s.TextColor(baseColor), s.LineHeight(1.65))
 		return
 	}
-	numColor := a.codexNumberColor()
 	ui.RichText(func() {
 		pos := 0
 		for _, m := range matches {
@@ -645,10 +649,8 @@ func (a *nativeApp) codexRichText(text string, baseColor s.Color, fontSize float
 			}
 			token := text[start:end]
 			if m[2] >= 0 {
-				// 「专有机制词」
-				ui.Text(token).Style(s.FontWeight(s.Semibold), s.TextColor(a.pal.accent))
+				ui.Text(token).Style(s.FontWeight(s.Semibold), s.TextColor(termColor))
 			} else {
-				// 关键数值 / 倍率
 				ui.Text(token).Style(s.FontWeight(s.Bold), s.TextColor(numColor))
 			}
 			pos = end
@@ -656,7 +658,7 @@ func (a *nativeApp) codexRichText(text string, baseColor s.Color, fontSize float
 		if pos < len(text) {
 			ui.Text(text[pos:])
 		}
-	}).Style(s.FontSize(fontSize), s.TextColor(baseColor), s.LineHeight(1.6))
+	}).Style(s.FontSize(fontSize), s.TextColor(baseColor), s.LineHeight(1.65))
 }
 
 type codexStatLine struct {
