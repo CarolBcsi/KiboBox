@@ -193,12 +193,13 @@ func (r GachaRecord) UniqueKey() string {
 
 // GachaArchive 是单个玩家 UID 的永久本地抽卡存档。
 type GachaArchive struct {
-	Schema     int               `json:"schema"`
-	PlayerUID  string            `json:"player_uid"`
-	PlayerName string            `json:"player_name"`
-	UpdatedAt  string            `json:"updated_at"`
-	Pools      []GachaPoolStatus `json:"pools,omitempty"`
-	Records    []GachaRecord     `json:"records"`
+	Schema     int                         `json:"schema"`
+	PlayerUID  string                      `json:"player_uid"`
+	PlayerName string                      `json:"player_name"`
+	UpdatedAt  string                      `json:"updated_at"`
+	Pools      []GachaPoolStatus           `json:"pools,omitempty"`
+	Records    []GachaRecord               `json:"records"`
+	ItemMeta   map[string]GachaCatalogItem `json:"item_meta,omitempty"`
 }
 
 // MergeGachaArchive 把新采集或导入的抽卡记录增量合并到现有存档中，返回合并后存档与新增条数。
@@ -219,6 +220,17 @@ func MergeGachaArchive(base, incoming GachaArchive) (GachaArchive, int) {
 		out.Pools = append([]GachaPoolStatus(nil), incoming.Pools...)
 	} else if len(base.Pools) > 0 {
 		out.Pools = append([]GachaPoolStatus(nil), base.Pools...)
+	}
+	if len(base.ItemMeta) > 0 || len(incoming.ItemMeta) > 0 {
+		out.ItemMeta = make(map[string]GachaCatalogItem, len(base.ItemMeta)+len(incoming.ItemMeta))
+		for k, v := range base.ItemMeta {
+			out.ItemMeta[k] = v
+		}
+		for k, v := range incoming.ItemMeta {
+			if v.Name != "" && v.Stars > 0 {
+				out.ItemMeta[k] = v
+			}
+		}
 	}
 
 	seen := make(map[string]struct{}, len(base.Records)+len(incoming.Records))
@@ -496,7 +508,12 @@ func AnalyzeGacha(archive GachaArchive, cat *GachaCatalog) GachaSummary {
 
 		for idx, r := range recs {
 			pity++
-			item := cat.LookupItem(r.ItemType, r.ItemID)
+			var item GachaCatalogItem
+			if metaItem, ok := archive.ItemMeta[GachaItemKey(r.ItemType, r.ItemID)]; ok && metaItem.Name != "" && metaItem.Stars > 0 {
+				item = metaItem
+			} else {
+				item = cat.LookupItem(r.ItemType, r.ItemID)
+			}
 			poolName := cat.PoolName(r.PoolID, meta.ID)
 			switch item.Stars {
 			case 5:

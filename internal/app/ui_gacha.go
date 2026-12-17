@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 // nativeGachaState 保存「抽卡」页的存档、选中卡池与筛选状态。
 type nativeGachaState struct {
 	loaded     bool
+	loadedUID  string
 	archive    data.GachaArchive
 	activeType int    // 当前选中的卡池大类（默认 1 弦定观测）
 	viewMode   int    // 0 出金统计 / 1 全部明细
@@ -36,20 +38,28 @@ type nativeGachaState struct {
 const gachaDetailPageSize = 30
 
 func (a *nativeApp) ensureGachaLoaded() {
-	if a.gachaState.loaded {
+	wantUID := ""
+	if a.inventory != nil && strings.TrimSpace(a.inventory.PlayerUID) != "" {
+		wantUID = strings.TrimSpace(a.inventory.PlayerUID)
+	}
+	// 已加载且当前账号未切换时直接复用；切号时自动重载新账号的本地存档。
+	if a.gachaState.loaded && (wantUID == "" || wantUID == a.gachaState.loadedUID) {
 		return
 	}
 	a.gachaState.loaded = true
+	a.gachaState.loadedUID = wantUID
+	a.gachaState.pageIndex = 0
 	if a.gachaState.activeType == 0 {
 		a.gachaState.activeType = 1
 	}
-	uid := ""
-	if a.inventory != nil && strings.TrimSpace(a.inventory.PlayerUID) != "" {
-		uid = strings.TrimSpace(a.inventory.PlayerUID)
-	}
-	arch, ok, err := data.LoadGachaArchive(uid)
-	if err == nil && !ok && uid != "" {
-		arch, ok, err = data.LoadGachaArchive("")
+	arch, ok, err := data.LoadGachaArchive(wantUID)
+	if err == nil && !ok && wantUID != "" {
+		// 明确切到新账号且本地尚无存档时，清空旧账号展示，避免串号
+		a.gachaState.archive = data.GachaArchive{PlayerUID: wantUID}
+		if a.inventory != nil {
+			a.gachaState.archive.PlayerName = a.inventory.PlayerName
+		}
+		return
 	}
 	if err != nil {
 		a.gachaState.message = "读取本地抽卡存档失败：" + err.Error()
@@ -58,6 +68,9 @@ func (a *nativeApp) ensureGachaLoaded() {
 	}
 	if ok {
 		a.gachaState.archive = arch
+		if arch.PlayerUID != "" {
+			a.gachaState.loadedUID = arch.PlayerUID
+		}
 	}
 }
 
@@ -104,6 +117,9 @@ func (a *nativeApp) syncGachaFromPlugin() {
 			}
 			a.gachaState.archive = merged
 			a.gachaState.loaded = true
+			if merged.PlayerUID != "" {
+				a.gachaState.loadedUID = merged.PlayerUID
+			}
 			a.gachaState.isError = false
 			if added > 0 {
 				a.gachaState.message = fmt.Sprintf("同步完成：新增 %d 条记录，累计 %d 条", added, len(merged.Records))
@@ -231,6 +247,9 @@ func (a *nativeApp) importGachaJSON() {
 			}
 			a.gachaState.archive = merged
 			a.gachaState.loaded = true
+			if merged.PlayerUID != "" {
+				a.gachaState.loadedUID = merged.PlayerUID
+			}
 			a.gachaState.isError = false
 			a.gachaState.message = fmt.Sprintf("导入完成：新增 %d 条记录，累计 %d 条", added, len(merged.Records))
 			a.invalidate()
@@ -282,7 +301,7 @@ func (a *nativeApp) exportGachaJSON() {
 				return
 			}
 			a.gachaState.isError = false
-			a.gachaState.message = fmt.Sprintf("已导出 %d 条抽卡记录", len(archiveCopy.Records))
+			a.gachaState.message = fmt.Sprintf("已导出 %d 条抽卡记录至 %s", len(archiveCopy.Records), filepath.Base(dst))
 			a.invalidate()
 		})
 	}()

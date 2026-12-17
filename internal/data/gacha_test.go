@@ -98,3 +98,34 @@ func TestGachaArchiveSaveLoad(t *testing.T) {
 		t.Fatalf("LoadGachaArchive('') got ok=%v err=%v latest=%+v", ok, err, latest)
 	}
 }
+
+func TestGachaRuntimeItemMetaOverridesUnknownFutureItem(t *testing.T) {
+	cat, err := LoadGachaCatalog()
+	if err != nil {
+		t.Fatalf("LoadGachaCatalog failed: %v", err)
+	}
+	// 模拟未来 2.0 新 5★ 灵子（9:99999），静态目录中不存在，但插件随存档附带了 item_meta
+	incoming := GachaArchive{
+		PlayerUID: "10001",
+		Records: []GachaRecord{
+			{RecordID: 10, SubIndex: 0, PoolID: 2099, GachaType: 2, ItemType: 9, ItemID: 10014, ItemNum: 1, GachaTime: 1800000001},
+			{RecordID: 10, SubIndex: 1, PoolID: 2099, GachaType: 2, ItemType: 9, ItemID: 99999, ItemNum: 1, GachaTime: 1800000001},
+			{RecordID: 10, SubIndex: 2, PoolID: 2099, GachaType: 2, ItemType: 9, ItemID: 10014, ItemNum: 1, GachaTime: 1800000001},
+		},
+		ItemMeta: map[string]GachaCatalogItem{
+			"9:99999": {Name: "星穹回响", Stars: 5, Kind: "soul"},
+		},
+	}
+	merged, added := MergeGachaArchive(GachaArchive{PlayerUID: "10001"}, incoming)
+	if added != 3 || merged.ItemMeta["9:99999"].Name != "星穹回响" {
+		t.Fatalf("unexpected merged item_meta: added=%d meta=%+v", added, merged.ItemMeta)
+	}
+	sum := AnalyzeGacha(merged, cat)
+	st2 := sum.ByType[2]
+	if st2 == nil || st2.Count5 != 1 || st2.CurrentPity5 != 1 || len(st2.FiveStars) != 1 {
+		t.Fatalf("future 5* item should be recognized via item_meta: %+v", st2)
+	}
+	if st2.FiveStars[0].Name != "星穹回响" || st2.FiveStars[0].PityUsed != 2 {
+		t.Fatalf("unexpected five star: %+v", st2.FiveStars[0])
+	}
+}
