@@ -45,6 +45,7 @@ type nativeGachaState struct {
 	detailSoulMax  bool
 	detailHeroTab  int // 角色弹窗分页：0 定弦 / 1 技能 / 2 档案
 	detailSkillTab int // 角色弹窗技能页选中的技能下标
+	detailGrow     dialogGrowAnchor
 }
 
 func (a *nativeApp) gachaDetailOpenSignal() *ui.Signal[bool] {
@@ -54,7 +55,7 @@ func (a *nativeApp) gachaDetailOpenSignal() *ui.Signal[bool] {
 	return a.gachaState.detailOpen
 }
 
-func (a *nativeApp) openGachaItemDetail(kind string, itemID int, name string, stars, pityUsed int) {
+func (a *nativeApp) openGachaItemDetail(anchor ui.Element, kind string, itemID int, name string, stars, pityUsed int) {
 	if itemID <= 0 {
 		return
 	}
@@ -66,13 +67,14 @@ func (a *nativeApp) openGachaItemDetail(kind string, itemID int, name string, st
 	a.gachaState.detailSoulMax = false
 	a.gachaState.detailHeroTab = 0
 	a.gachaState.detailSkillTab = 0
+	pw, ph := a.gachaDetailPanelSize(kind)
+	a.prepareDialogGrow(&a.gachaState.detailGrow, anchor, pw, ph)
 	a.gachaDetailOpenSignal().Set(true)
 	a.invalidate()
 }
 
 func (a *nativeApp) closeGachaItemDetail() {
 	a.gachaDetailOpenSignal().Set(false)
-	a.invalidate()
 }
 
 const gachaDetailPageSize = 30
@@ -456,7 +458,6 @@ func (a *nativeApp) gachaPage() {
 			}
 		})
 	})
-	a.gachaDetailModal()
 }
 
 // gachaOverviewView 展示顶部精简汇总条 + 2 列多卡池并排分析卡片网格。
@@ -740,7 +741,7 @@ func (a *nativeApp) gachaPoolOverviewCard(st *data.GachaCategoryStats) {
 						ui.Text(dateStr).Style(s.Width(38), s.NoShrink(true), s.FontSize(10), s.TextColor(a.pal.muted), s.TextAlign(s.End))
 					})
 					rowBtn.OnClick(func() {
-						a.openGachaItemDetail(fs.Kind, fs.Record.ItemID, fs.Name, 5, fs.PityUsed)
+						a.openGachaItemDetail(rowBtn, fs.Kind, fs.Record.ItemID, fs.Name, 5, fs.PityUsed)
 					})
 				}
 			})
@@ -946,7 +947,7 @@ func (a *nativeApp) gachaDetailTableRecords(records []data.GachaResolvedRecord) 
 					s.Hover(s.Background(a.pal.surface)),
 				).Children(rowRender)
 				btn.OnClick(func() {
-					a.openGachaItemDetail(r.Kind, r.Record.ItemID, r.Name, r.Stars, 0)
+					a.openGachaItemDetail(btn, r.Kind, r.Record.ItemID, r.Name, r.Stars, 0)
 				})
 			} else {
 				ui.Row().Style(

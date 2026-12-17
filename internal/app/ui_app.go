@@ -782,6 +782,7 @@ func (a *nativeApp) view() {
 	a.settingsModal()
 	a.staminaModal()
 	a.weeklyModal()
+	a.gachaDetailModal()
 	ui.Dynamic(func() {
 		_ = a.rev.Get()
 		a.dataSyncNoticeModal()

@@ -10,12 +10,28 @@ import (
 	"kogyokubox/internal/data"
 )
 
+func (a *nativeApp) gachaDetailPanelSize(kind string) (float32, float32) {
+	targetW, targetH := float32(436), float32(560)
+	if kind == "hero" {
+		targetW, targetH = 540, 620
+	}
+	if a.win != nil {
+		w, h := a.win.ContentSize()
+		if w > 0 {
+			targetW = min32(targetW, max32(float32(w)-64, 360))
+		}
+		if h > 0 {
+			targetH = min32(targetH, max32(float32(h)-72, 360))
+		}
+	}
+	return targetW, targetH
+}
+
 // gachaDetailModal 在抽卡页点击任意 5★/4★ 角色或灵子时弹出详情毛玻璃卡片。
+// 挂在根视图 a.rev 之外并使用 anchoredDialog，实现「从点击行飞出展开、关闭缩回原位」且切阶/切页绝不闪烁。
 func (a *nativeApp) gachaDetailModal() {
-	openSig := a.gachaDetailOpenSignal()
 	winSize := ui.Current().Size()
 	panelW := func() float32 {
-		_ = a.rev.Get()
 		target := float32(436)
 		if a.gachaState.detailKind == "hero" {
 			target = 540
@@ -25,34 +41,24 @@ func (a *nativeApp) gachaDetailModal() {
 		}
 		return target
 	}
-	panelMaxH := func() float32 {
-		if h := winSize.Get().Height; h > 0 {
-			return min32(660, max32(h-72, 360))
+	panelH := func() float32 {
+		target := float32(560)
+		if a.gachaState.detailKind == "hero" {
+			target = 620
 		}
-		return 640
+		if h := winSize.Get().Height; h > 0 {
+			return min32(target, max32(h-72, 360))
+		}
+		return target
 	}
 
-	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
-		a.styleGlassDialogBackdrop(backdrop)
-		panel.Style(
-			s.Width(panelW), s.MaxWidth(560), s.MaxHeight(panelMaxH),
-			s.Padding(0), s.Background(s.RGBA(0, 0, 0, 0)), s.BorderWidth(0),
-		)
-		panel.Children(func() {
-			ui.Dynamic(func() {
-				_ = a.rev.Get()
-				if !openSig.Peek() {
-					return
-				}
-				shell := ui.Column().Style(s.Width(s.Fill), s.MaxHeight(panelMaxH))
-				a.applyGlassDialogSurface(shell, 18).Children(func() {
-					if a.gachaState.detailKind == "hero" {
-						a.gachaHeroDetailModalBody()
-					} else {
-						a.gachaSoulDetailModalBody()
-					}
-				})
-			})
+	a.anchoredDialog(a.gachaDetailOpenSignal(), &a.gachaState.detailGrow, 18, panelW, panelH, func(content ui.Element) {
+		content.Children(func() {
+			if a.gachaState.detailKind == "hero" {
+				a.gachaHeroDetailModalBody()
+			} else {
+				a.gachaSoulDetailModalBody()
+			}
 		})
 	})
 }
