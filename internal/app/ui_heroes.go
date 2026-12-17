@@ -323,28 +323,40 @@ func (a *nativeApp) heroesPage() {
 					fmt.Sprintf("我的角色 %d", ownedCount),
 					fmt.Sprintf("未拥有 %d", len(rows)-ownedCount),
 				}
-				for i, label := range labels {
-					idx, text := i, label
-					active := a.heroesState.filter == idx
-					bg, fg := a.pal.surface, a.pal.muted
-					if active {
-						bg, fg = a.pal.paper, a.pal.ink
-					}
-					b := ui.ButtonBase().Style(
-						s.Height(26), s.Padding(0, 11), s.Radius(8),
-						s.Background(bg), s.Align(s.Center), s.Justify(s.Center),
-						s.BorderWidth(1), s.BorderColor(a.pal.line),
-						s.Hover(s.Background(a.pal.hover)),
-					).Children(func() {
-						ui.Text(text).Style(s.FontSize(12), s.TextColor(fg))
-					})
-					b.OnClick(func() {
-						if a.heroesState.filter != idx {
-							a.heroesState.filter = idx
-							a.invalidate()
+				ui.Row().Style(
+					s.Background(a.pal.surface), s.Radius(10), s.Padding(3), s.Gap(2),
+					s.BorderWidth(1), s.BorderColor(a.pal.line),
+				).Children(func() {
+					for i, label := range labels {
+						idx, text := i, label
+						active := a.heroesState.filter == idx
+						fg := a.pal.muted
+						weight := s.Medium
+						if active {
+							fg = a.pal.ink
+							weight = s.Semibold
 						}
-					})
-				}
+						b := ui.ButtonBase().Style(
+							s.Height(24), s.Padding(0, 11), s.Radius(7),
+							s.Position(s.Relative), s.Align(s.Center), s.Justify(s.Center),
+						).Children(func() {
+							if active {
+								a.selectionPill("heroes-filter", 7, a.pal.paper, selectionPillMotion,
+									s.ZIndex(0), s.Shadow(pillIndicatorShadow)).Key("pill")
+							}
+							ui.Text(text).Style(
+								s.FontSize(12), s.FontWeight(weight), s.TextColor(fg),
+								s.NoWrap(true), s.Position(s.Relative), s.ZIndex(1),
+							)
+						})
+						b.OnClick(func() {
+							if a.heroesState.filter != idx {
+								a.heroesState.filter = idx
+								a.invalidate()
+							}
+						})
+					}
+				})
 			})
 			ui.Box().Style(s.Height(14))
 
@@ -639,7 +651,7 @@ func (a *nativeApp) heroDetailHead(r heroRow) {
 						icon = iconFullMoon
 						fg = a.pal.accent
 					}
-					btn := ui.ButtonBase().Style(
+					btn := motionButton().Style(
 						s.Width(22), s.Height(22), s.Radius(6),
 						s.Align(s.Center), s.Justify(s.Center),
 						s.Hover(s.Background(s.RGBA(128, 128, 128, 0.12))),
@@ -719,42 +731,57 @@ func (a *nativeApp) heroDetailBody(d *data.EquipmentData, r heroRow) {
 		}
 		ui.Text(modeTitle).Style(s.FontSize(11), s.TextColor(a.pal.muted))
 		ui.Box().Style(s.Grow(1))
-		if levels := r.hero.BuildLevels(); len(levels) > 1 {
-			for _, lv := range levels {
-				targetLv := lv
-				active := !graduating && build.Level == targetLv
-				bg, fg, border := a.pal.surface, a.pal.muted, a.pal.line
-				if active {
-					bg, fg, border = a.pal.paper, a.pal.accent, a.pal.accent
-				}
-				b := ui.ButtonBase().Style(
-					s.Height(20), s.Padding(0, 7), s.Radius(6),
-					s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
-					s.Align(s.Center), s.Justify(s.Center),
-					s.Hover(s.Background(a.pal.hover)),
-				).Children(func() {
-					ui.Text(fmt.Sprintf("%d级", targetLv)).Style(s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(fg))
-				})
-				b.OnClick(func() {
-					a.setHeroBuildLevel(r.hero.ID, targetLv)
-				})
-			}
-		}
-		gradBG, gradFG, gradBorder := a.pal.surface, a.pal.muted, a.pal.line
-		if graduating {
-			gradBG, gradFG, gradBorder = a.pal.paper, a.pal.accent, a.pal.accent
-		}
-		gradBtn := ui.ButtonBase().Style(
-			s.Height(20), s.Padding(0, 7), s.Radius(6),
-			s.Background(gradBG), s.BorderWidth(1), s.BorderColor(gradBorder),
-			s.Align(s.Center), s.Justify(s.Center),
-			s.Hover(s.Background(a.pal.hover)),
+		ui.Row().Style(
+			s.Background(a.pal.surface), s.Radius(8), s.Padding(2), s.Gap(2),
+			s.BorderWidth(1), s.BorderColor(a.pal.line), s.Align(s.Center),
 		).Children(func() {
-			ui.Text("毕业").Style(s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(gradFG))
-		})
-		gradBtn.OnClick(func() {
-			a.heroesState.graduation = !a.heroesState.graduation
-			a.invalidate()
+			if levels := r.hero.BuildLevels(); len(levels) > 1 {
+				for _, lv := range levels {
+					targetLv := lv
+					active := !graduating && build.Level == targetLv
+					fg := a.pal.muted
+					if active {
+						fg = a.pal.accent
+					}
+					b := ui.ButtonBase().Style(
+						s.Height(20), s.Padding(0, 7), s.Radius(6),
+						s.Position(s.Relative), s.Align(s.Center), s.Justify(s.Center),
+					).Children(func() {
+						if active {
+							a.selectionPill("hero-build-tier", 6, a.pal.paper, selectionPillMotion,
+								s.ZIndex(0), s.BorderWidth(1), s.BorderColor(a.pal.accent)).Key("pill")
+						}
+						ui.Text(fmt.Sprintf("%d级", targetLv)).Style(
+							s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(fg),
+							s.NoWrap(true), s.Position(s.Relative), s.ZIndex(1),
+						)
+					})
+					b.OnClick(func() {
+						a.setHeroBuildLevel(r.hero.ID, targetLv)
+					})
+				}
+			}
+			gradFG := a.pal.muted
+			if graduating {
+				gradFG = a.pal.accent
+			}
+			gradBtn := ui.ButtonBase().Style(
+				s.Height(20), s.Padding(0, 7), s.Radius(6),
+				s.Position(s.Relative), s.Align(s.Center), s.Justify(s.Center),
+			).Children(func() {
+				if graduating {
+					a.selectionPill("hero-build-tier", 6, a.pal.paper, selectionPillMotion,
+						s.ZIndex(0), s.BorderWidth(1), s.BorderColor(a.pal.accent)).Key("pill")
+				}
+				ui.Text("毕业").Style(
+					s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(gradFG),
+					s.NoWrap(true), s.Position(s.Relative), s.ZIndex(1),
+				)
+			})
+			gradBtn.OnClick(func() {
+				a.heroesState.graduation = !a.heroesState.graduation
+				a.invalidate()
+			})
 		})
 	})
 	ui.Box().Style(s.Height(8))
@@ -896,7 +923,7 @@ func (a *nativeApp) heroLegendTag(key string, piece data.EquipPiece) {
 func (a *nativeApp) heroLegendInfoButton(key string, piece data.EquipPiece) {
 	open := ui.NewSignal(a.heroesState.tip == key)
 	hasRate := piece.LegendPerRun > 0
-	btn := ui.ButtonBase().Style(
+	btn := motionButton().Style(
 		s.Width(13), s.Height(13), s.Radius(7), s.NoShrink(true),
 		s.Background(s.Transparent), s.BorderWidth(1), s.BorderColor(a.pal.muted),
 		s.Align(s.Center), s.Justify(s.Center),
