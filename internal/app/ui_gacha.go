@@ -682,7 +682,11 @@ func (a *nativeApp) gachaPoolOverviewCard(st *data.GachaCategoryStats) {
 								a.gachaSmallBadge("角", s.RGB(205, 134, 24))
 							}
 						} else {
-							a.gachaSmallBadge("灵", s.RGB(142, 101, 218))
+							if bmp := a.assets.bitmap(fmt.Sprintf("souls/%d.webp", fs.Record.ItemID), 64); bmp != nil {
+								ui.Image(bmp).Fit(ui.Cover).Style(s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true))
+							} else {
+								a.gachaSmallBadge("灵", s.RGB(142, 101, 218))
+							}
 						}
 						ui.Text(fs.Name).Style(s.Width(76), s.NoShrink(true), s.FontSize(12), s.FontWeight(s.Semibold), s.NoWrap(true))
 						ui.Box().Style(s.Grow(1), s.Height(8), s.Radius(999), s.Background(a.pal.paper), s.Overflow(s.Clip)).Children(func() {
