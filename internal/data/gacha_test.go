@@ -1,6 +1,7 @@
 package data
 
 import (
+	"os"
 	"testing"
 )
 
@@ -180,5 +181,32 @@ func TestAnalyzeGachaExtendedMetrics(t *testing.T) {
 	}
 	if st1.FirstTime != 1700000060 || st1.LastTime != 1700000000+44*60 {
 		t.Fatalf("unexpected time span: %d..%d", st1.FirstTime, st1.LastTime)
+	}
+}
+
+func TestPersistGachaIcons(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	// 1x1 合法 PNG
+	pngB64 := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+	arch := GachaArchive{
+		PlayerUID: "14682748123",
+		ItemMeta: map[string]GachaCatalogItem{
+			"9:99999": {Name: "新灵子", Stars: 5, Kind: "soul", IconPNG: pngB64},
+		},
+		Records: []GachaRecord{{RecordID: 1, GachaType: 2, PoolID: 2002, ItemType: 9, ItemID: 99999}},
+	}
+	if err := SaveGachaArchive(arch); err != nil {
+		t.Fatalf("SaveGachaArchive: %v", err)
+	}
+	iconPath := GachaIconCachePath("soul", 99999)
+	if _, err := os.Stat(iconPath); err != nil {
+		t.Fatalf("expected cached icon at %s: %v", iconPath, err)
+	}
+	loaded, ok, err := LoadGachaArchive("14682748123")
+	if err != nil || !ok {
+		t.Fatalf("LoadGachaArchive: ok=%v err=%v", ok, err)
+	}
+	if loaded.ItemMeta["9:99999"].IconPNG != "" {
+		t.Fatalf("expected icon_png cleared from json archive")
 	}
 }

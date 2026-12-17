@@ -1,6 +1,7 @@
 package data
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,9 +18,10 @@ import (
 
 // GachaCatalogItem 是静态抽卡目录中的单条角色或灵子元数据。
 type GachaCatalogItem struct {
-	Name  string `json:"name"`
-	Stars int    `json:"stars"`
-	Kind  string `json:"kind"` // "hero" | "soul"
+	Name    string `json:"name"`
+	Stars   int    `json:"stars"`
+	Kind    string `json:"kind"` // "hero" | "soul"
+	IconPNG string `json:"icon_png,omitempty"`
 }
 
 // GachaCatalogPool 是单个卡池的静态元数据。
@@ -300,6 +302,79 @@ func GachaArchiveDir() (string, error) {
 	return filepath.Join(root, "KogyokuBox", "gacha"), nil
 }
 
+// GachaIconDir 返回从游戏内实时导出的 5★ 图标本地缓存目录。
+func GachaIconDir() (string, error) {
+	dir, err := GachaArchiveDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "icons"), nil
+}
+
+// GachaIconCachePath 返回指定角色或灵子动态缓存图标的文件路径。
+func GachaIconCachePath(kind string, itemID int) string {
+	if itemID <= 0 {
+		return ""
+	}
+	dir, err := GachaIconDir()
+	if err != nil {
+		return ""
+	}
+	prefix := "soul"
+	if kind == "hero" {
+		prefix = "hero"
+	}
+	return filepath.Join(dir, fmt.Sprintf("%s_%d.png", prefix, itemID))
+}
+
+// PersistGachaIcons 将游戏内实时采集到的 5★ 图标 Base64 PNG 落盘缓存，并清理内存中的 Base64 字段以保持 JSON 存档轻量。
+func PersistGachaIcons(archive *GachaArchive) {
+	if archive == nil || len(archive.ItemMeta) == 0 {
+		return
+	}
+	dir, err := GachaIconDir()
+	if err != nil {
+		return
+	}
+	var dirReady bool
+	for key, meta := range archive.ItemMeta {
+		if strings.TrimSpace(meta.IconPNG) == "" {
+			continue
+		}
+		raw, decErr := base64.StdEncoding.DecodeString(strings.TrimSpace(meta.IconPNG))
+		meta.IconPNG = ""
+		archive.ItemMeta[key] = meta
+		// 仅接受合法 PNG 头且大小合理（<= 256KB）的图标
+		if decErr != nil || len(raw) < 24 || len(raw) > 256*1024 ||
+			raw[0] != 0x89 || raw[1] != 'P' || raw[2] != 'N' || raw[3] != 'G' {
+			continue
+		}
+		parts := strings.Split(key, ":")
+		if len(parts) != 2 {
+			continue
+		}
+		itemID, idErr := strconv.Atoi(parts[1])
+		if idErr != nil || itemID <= 0 {
+			continue
+		}
+		if !dirReady {
+			if mkErr := os.MkdirAll(dir, 0o700); mkErr != nil {
+				return
+			}
+			dirReady = true
+		}
+		prefix := "soul"
+		if meta.Kind == "hero" || parts[0] == "1" {
+			prefix = "hero"
+		}
+		dst := filepath.Join(dir, fmt.Sprintf("%s_%d.png", prefix, itemID))
+		tmp := dst + ".tmp"
+		if wErr := os.WriteFile(tmp, raw, 0o600); wErr == nil {
+			_ = os.Rename(tmp, dst)
+		}
+	}
+}
+
 func sanitizeArchiveUID(uid string) string {
 	uid = strings.TrimSpace(uid)
 	if uid == "" {
@@ -317,8 +392,9 @@ func sanitizeArchiveUID(uid string) string {
 	return b.String()
 }
 
-// SaveGachaArchive 原子保存玩家抽卡存档。
+// SaveGachaArchive 原子保存玩家抽卡存档（同时落盘动态图标缓存）。
 func SaveGachaArchive(archive GachaArchive) error {
+	PersistGachaIcons(&archive)
 	dir, err := GachaArchiveDir()
 	if err != nil {
 		return err

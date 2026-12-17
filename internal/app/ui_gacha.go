@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/png"
 	"io"
 	"net"
 	"net/http"
@@ -33,6 +35,7 @@ type nativeGachaState struct {
 	syncing    bool
 	message    string
 	isError    bool
+	iconCache  map[string]*ui.Bitmap // 游戏内动态缓存图标（未来新版本 0 延迟显示）
 }
 
 const gachaDetailPageSize = 30
@@ -114,6 +117,7 @@ func (a *nativeApp) syncGachaFromPlugin() {
 			}
 			a.gachaState.archive = merged
 			a.gachaState.loaded = true
+			a.gachaState.iconCache = nil // 重新加载本次新同步落盘的动态图标
 			if merged.PlayerUID != "" {
 				a.gachaState.loadedUID = merged.PlayerUID
 			}
@@ -244,6 +248,7 @@ func (a *nativeApp) importGachaJSON() {
 			}
 			a.gachaState.archive = merged
 			a.gachaState.loaded = true
+			a.gachaState.iconCache = nil // 重新加载本次新同步落盘的动态图标
 			if merged.PlayerUID != "" {
 				a.gachaState.loadedUID = merged.PlayerUID
 			}
@@ -675,18 +680,12 @@ func (a *nativeApp) gachaPoolOverviewCard(st *data.GachaCategoryStats) {
 						s.Width(s.Fill), s.Padding(6, 10), s.Radius(9),
 						s.Background(a.pal.surface), s.Align(s.Center), s.Gap(8),
 					).Children(func() {
-						if fs.Kind == "hero" {
-							if bmp := a.assets.bitmap(fmt.Sprintf("heroes/%d.webp", fs.Record.ItemID), 64); bmp != nil {
-								ui.Image(bmp).Fit(ui.Cover).Style(s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true))
-							} else {
-								a.gachaSmallBadge("角", s.RGB(205, 134, 24))
-							}
+						if bmp := a.gachaItemBitmap(fs.Kind, fs.Record.ItemID); bmp != nil {
+							ui.Image(bmp).Fit(ui.Cover).Style(s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true))
+						} else if fs.Kind == "hero" {
+							a.gachaSmallBadge("角", s.RGB(205, 134, 24))
 						} else {
-							if bmp := a.assets.bitmap(fmt.Sprintf("souls/%d.webp", fs.Record.ItemID), 64); bmp != nil {
-								ui.Image(bmp).Fit(ui.Cover).Style(s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true))
-							} else {
-								a.gachaSmallBadge("灵", s.RGB(142, 101, 218))
-							}
+							a.gachaSmallBadge("灵", s.RGB(142, 101, 218))
 						}
 						ui.Text(fs.Name).Style(s.Width(76), s.NoShrink(true), s.FontSize(12), s.FontWeight(s.Semibold), s.NoWrap(true))
 						ui.Box().Style(s.Grow(1), s.Height(8), s.Radius(999), s.Background(a.pal.paper), s.Overflow(s.Clip)).Children(func() {
@@ -930,6 +929,46 @@ func (a *nativeApp) gachaSmallBadge(label string, col s.Color) {
 	).Children(func() {
 		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(col))
 	})
+}
+
+// gachaItemBitmap 优先加载内置高清图标，未命中时回退读取从游戏内实时缓存的 96x96 PNG 图标。
+func (a *nativeApp) gachaItemBitmap(kind string, itemID int) *ui.Bitmap {
+	if itemID <= 0 {
+		return nil
+	}
+	assetPath := fmt.Sprintf("souls/%d.webp", itemID)
+	if kind == "hero" {
+		assetPath = fmt.Sprintf("heroes/%d.webp", itemID)
+	}
+	if bmp := a.assets.bitmap(assetPath, 64); bmp != nil {
+		return bmp
+	}
+	cacheKey := fmt.Sprintf("%s:%d", kind, itemID)
+	if a.gachaState.iconCache != nil {
+		if bmp, ok := a.gachaState.iconCache[cacheKey]; ok {
+			return bmp
+		}
+	} else {
+		a.gachaState.iconCache = make(map[string]*ui.Bitmap)
+	}
+	diskPath := data.GachaIconCachePath(kind, itemID)
+	if diskPath == "" {
+		a.gachaState.iconCache[cacheKey] = nil
+		return nil
+	}
+	raw, err := os.ReadFile(diskPath)
+	if err != nil {
+		a.gachaState.iconCache[cacheKey] = nil
+		return nil
+	}
+	img, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		a.gachaState.iconCache[cacheKey] = nil
+		return nil
+	}
+	bmp := ui.NewBitmap(img)
+	a.gachaState.iconCache[cacheKey] = bmp
+	return bmp
 }
 
 func gachaCategoryRuleText(meta data.GachaCategoryMeta) string {
