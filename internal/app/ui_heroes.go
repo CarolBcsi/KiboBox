@@ -62,6 +62,7 @@ var heroRomaji = map[int]string{
 	101014: "RANKOSHI",
 	102001: "RIRII",
 	103002: "RUBINA",
+	104001: "MINAMOTO CHIYO",
 	107001: "SHINFORIA",
 	107002: "METSA",
 	107003: "ABII",
