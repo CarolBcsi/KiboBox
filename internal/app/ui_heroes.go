@@ -540,18 +540,46 @@ func (a *nativeApp) heroCard(r heroRow) {
 				})
 				a.rarityTag(r.hero.Rarity)
 			})
-			ui.Text(fmt.Sprintf("%s · %s", r.hero.ElementLabel(), r.hero.Profession)).Style(s.FontSize(11), s.TextColor(a.pal.muted), s.Margin(7, 0, 0, 0))
-			if hasBuild {
-				setName := build.SetName
-				if setName == "" {
-					setName = "散件过渡配装"
-				}
-				line := fmt.Sprintf("%s · %d 个本", setName, len(build.Dungeons))
-				if r.pieceTotal > 0 {
-					line = fmt.Sprintf("%s · 已有 %d/%d", setName, r.ownedPieces, r.pieceTotal)
-				}
-				ui.Text(line).Style(s.FontSize(11), s.TextColor(a.pal.muted), s.Margin(5, 0, 0, 0))
+			var boundPet *nativePet
+			if r.owned {
+				boundPet = a.heroBoundPet(r.hero.ID)
 			}
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(6), s.Margin(7, 0, 0, 0)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+					ui.Text(fmt.Sprintf("%s · %s", r.hero.ElementLabel(), r.hero.Profession)).Style(
+						s.FontSize(11), s.TextColor(a.pal.muted), s.MaxLines(1), s.Ellipsis("…"),
+					)
+					if hasBuild {
+						setName := build.SetName
+						if setName == "" {
+							setName = "散件过渡配装"
+						}
+						line := fmt.Sprintf("%s · %d 个本", setName, len(build.Dungeons))
+						if r.pieceTotal > 0 {
+							line = fmt.Sprintf("%s · 已有 %d/%d", setName, r.ownedPieces, r.pieceTotal)
+						}
+						ui.Text(line).Style(
+							s.FontSize(11), s.TextColor(a.pal.muted), s.MaxLines(1), s.Ellipsis("…"),
+						)
+					}
+				})
+				if boundPet != nil {
+					item := a.catalogItemByID(fmt.Sprint(boundPet.PetID))
+					firstElement := ""
+					if item != nil && len(item.Facets["元素"]) > 0 {
+						firstElement = item.Facets["元素"][0]
+					}
+					tones := elementPalette(firstElement, a.dark)
+					glow := a.petPortraitGlow(tones.tint, true)
+					ui.Box().Style(
+						s.Width(32), s.Height(32), s.Radius(8), s.Overflow(s.Clip), s.NoShrink(true),
+						s.BorderWidth(1), s.BorderColor(a.pal.line),
+						s.Align(s.Center), s.Justify(s.Center), ui.GradientFill(glow),
+					).Children(func() {
+						a.petArtElementFiltered(boundPet, 28, false, false)
+					})
+				}
+			})
 		})
 	})
 	motion.OnClick(func() {
@@ -682,7 +710,140 @@ func (a *nativeApp) heroDetailHead(r heroRow) {
 	})
 }
 
+// heroBoundPet 查找该角色当前编队携带的出战奇波。
+func (a *nativeApp) heroBoundPet(heroID int) *nativePet {
+	if a.pets == nil || heroID <= 0 {
+		return nil
+	}
+	idStr := fmt.Sprint(heroID)
+	for i := range a.pets.Pets {
+		p := &a.pets.Pets[i]
+		hid := petHeroID(p)
+		if hid == "" {
+			continue
+		}
+		if hero, ok := a.pets.HeroNames[hid]; ok && hero.ConfigID == heroID {
+			return p
+		}
+		if hid == idStr {
+			return p
+		}
+	}
+	return nil
+}
+
+// heroBoundPetCard 在角色详情「配装」页顶部展示当前编队出战的奇波，点击可直达「我的奇波」详情。
+func (a *nativeApp) heroBoundPetCard(r heroRow) {
+	if !r.owned || a.pets == nil {
+		return
+	}
+	pet := a.heroBoundPet(r.hero.ID)
+	if pet == nil {
+		ui.Row().Style(
+			s.Width(s.Fill), s.Padding(8, 11), s.Radius(10),
+			s.Background(a.heroGlass(0.60)), s.BorderWidth(1), s.BorderColor(a.pal.line),
+			s.Align(s.Center), s.Gap(8),
+		).Children(func() {
+			ui.Text("出战奇波").Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(a.pal.muted))
+			ui.Box().Style(s.Grow(1))
+			ui.Text("暂未编队").Style(s.FontSize(11), s.TextColor(a.pal.muted))
+		})
+		ui.Box().Style(s.Height(10))
+		return
+	}
+
+	item := a.catalogItemByID(fmt.Sprint(pet.PetID))
+	firstElement := ""
+	if item != nil && len(item.Facets["元素"]) > 0 {
+		firstElement = item.Facets["元素"][0]
+	}
+	tones := elementPalette(firstElement, a.dark)
+	portraitGlow := a.petPortraitGlow(tones.tint, true)
+
+	btn := motionButton().Style(
+		s.Width(s.Fill), s.Padding(9, 11), s.Radius(11),
+		s.Background(a.heroGlass(0.84)), s.BorderWidth(1), s.BorderColor(a.pal.line),
+		s.Align(s.Center), s.Gap(10),
+		s.Hover(s.BorderColor(a.pal.accent), s.Background(a.heroGlass(0.94))),
+	).Children(func() {
+		// 左侧带元素柔光的奇波原画
+		ui.Box().Style(
+			s.Width(46), s.Height(46), s.Radius(10), s.Overflow(s.Clip), s.NoShrink(true),
+			s.Align(s.Center), s.Justify(s.Center), ui.GradientFill(portraitGlow),
+		).Children(func() {
+			a.petArtElementFiltered(pet, 42, false, false)
+		})
+
+		// 中间奇波名称、等级、评级、特殊标记与评分
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(5)).Children(func() {
+				ui.Text("出战").Style(
+					s.FontSize(9.5), s.FontWeight(s.Bold), s.TextColor(a.pal.accent),
+					s.Padding(1, 5), s.Radius(5), s.Background(a.pal.accentSoft), s.NoWrap(true),
+				)
+				name := strings.TrimSpace(pet.Name)
+				if name == "" && item != nil {
+					name = item.Name
+				}
+				if name == "" {
+					name = fmt.Sprintf("奇波 #%d", pet.PetID)
+				}
+				ui.Text(name).Style(
+					s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(a.pal.ink),
+					s.MaxLines(1), s.Ellipsis("…"),
+				)
+				ui.Text(fmt.Sprintf("Lv.%d", pet.Lv)).Style(
+					s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(a.pal.muted), s.NoWrap(true),
+				)
+				if grade := petGradeLetter(pet.GradeRank); grade != "" {
+					letterBG, letterFG := s.Hex("#e8efe4"), s.Hex("#3c6a4f")
+					if a.dark {
+						letterBG, letterFG = s.Hex("#28362c"), s.Hex("#9cd0ad")
+					}
+					if grade == "S" || grade == "SS" || grade == "SSS" {
+						letterBG, letterFG = s.Hex("#f8ecd0"), s.Hex("#815414")
+						if a.dark {
+							letterBG, letterFG = s.Hex("#3d311c"), s.Hex("#f0c476")
+						}
+					}
+					ui.Box().Style(s.Padding(1, 5), s.Radius(4), s.Background(letterBG), s.NoShrink(true)).Children(func() {
+						ui.Text(grade).Style(s.FontSize(9.5), s.FontWeight(s.Bold), s.TextColor(letterFG), s.NoWrap(true))
+					})
+				}
+			})
+
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(5)).Children(func() {
+				meta := fmt.Sprintf("评分 %s", a.fmtCount(pet.Grade))
+				if pet.FavorLV > 0 {
+					meta += fmt.Sprintf(" · 好感 %d", pet.FavorLV)
+				}
+				if pet.Rank > 0 {
+					meta += fmt.Sprintf(" · %d阶", pet.Rank)
+				}
+				ui.Text(meta).Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
+				for _, flag := range petFlags(pet) {
+					a.petFlagBadge(flag, flag == "星彩")
+				}
+			})
+		})
+
+		ui.Text("›").Style(s.FontSize(16), s.TextColor(a.pal.muted), s.NoShrink(true))
+	})
+	petGUID := pet.GUID
+	btn.OnClick(func() {
+		if petGUID == "" {
+			return
+		}
+		a.petsState.box = ""
+		a.pickPet(petGUID)
+		a.setPage(nativePagePets)
+	})
+	ui.Box().Style(s.Height(10))
+}
+
 func (a *nativeApp) heroDetailBody(d *data.EquipmentData, r heroRow) {
+	a.heroBoundPetCard(r)
+
 	graduating := a.heroesState.graduation
 	var (
 		build data.HeroBuild

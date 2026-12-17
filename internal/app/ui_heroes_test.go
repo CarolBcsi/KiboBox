@@ -257,3 +257,23 @@ func TestHeroAdaptiveBuildAndTargetQuality(t *testing.T) {
 		t.Fatalf("199001 ElementLabel = %q, want 无系", got)
 	}
 }
+
+func TestHeroBoundPetMatchesHeroConfigID(t *testing.T) {
+	app := newNativeApp(buildInfo{}, false)
+	app.pets = &nativePetExport{
+		HeroNames: map[string]nativePetHero{
+			"72057596104950611": {ConfigID: 101010, Name: "涂山小玉"},
+		},
+		Pets: []nativePet{
+			{GUID: "pet-1", PetID: 500026, Name: "异色浮蝶", Lv: 73, HeroID: "72057596104950611"},
+			{GUID: "pet-2", PetID: 500027, Name: "未绑定奇波", Lv: 10, HeroID: "0"},
+		},
+	}
+	got := app.heroBoundPet(101010)
+	if got == nil || got.GUID != "pet-1" || got.Name != "异色浮蝶" {
+		t.Fatalf("expected bound pet pet-1 for hero 101010, got %+v", got)
+	}
+	if app.heroBoundPet(104001) != nil {
+		t.Fatalf("expected nil bound pet for hero 104001")
+	}
+}
