@@ -41,8 +41,10 @@ type nativeGachaState struct {
 	detailID      int
 	detailName    string
 	detailStars   int
-	detailPity    int
-	detailSoulMax bool
+	detailPity     int
+	detailSoulMax  bool
+	detailHeroTab  int // 角色弹窗分页：0 定弦 / 1 技能 / 2 档案
+	detailSkillTab int // 角色弹窗技能页选中的技能下标
 }
 
 func (a *nativeApp) gachaDetailOpenSignal() *ui.Signal[bool] {
@@ -62,6 +64,8 @@ func (a *nativeApp) openGachaItemDetail(kind string, itemID int, name string, st
 	a.gachaState.detailStars = stars
 	a.gachaState.detailPity = pityUsed
 	a.gachaState.detailSoulMax = false
+	a.gachaState.detailHeroTab = 0
+	a.gachaState.detailSkillTab = 0
 	a.gachaDetailOpenSignal().Set(true)
 	a.invalidate()
 }

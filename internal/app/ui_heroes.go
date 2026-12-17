@@ -23,7 +23,9 @@ type nativeHeroesState struct {
 	filter      int            // 0 全部 / 1 我的角色 / 2 未拥有
 	tip         string         // 当前展开品质说明的锚点键，同一时刻只开一个
 	graduation  bool           // 是否处于「毕业」传奇品质对比模式
-	detailTab   int            // 右侧详情面板分页：0 配装 / 1 命座与技能 / 2 档案
+	detailTab   int            // 右侧详情面板分页：0 配装 / 1 定弦 / 2 技能 / 3 档案
+	constFocus  int            // 定弦分页当前聚焦的命座序号（0 表示全部 6 命总览，1~6 表示聚焦单命）
+	skillTab    int            // 技能分页当前选中的技能下标
 }
 
 type heroPortraitVariant struct {
@@ -190,6 +192,8 @@ func (a *nativeApp) selectHero(id string) {
 	}
 	a.heroesState.selected = id
 	a.heroesState.tip = ""
+	a.heroesState.constFocus = 0
+	a.heroesState.skillTab = 0
 	a.heroSelectedSignal().Set(id)
 	a.heroBackdropSignal().Set(a.heroBackdropKey())
 }
@@ -607,8 +611,10 @@ func (a *nativeApp) heroDetailPanel(d *data.EquipmentData, rows []heroRow) {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(14, 16, 16, 16)).Children(func() {
 					switch a.heroesState.detailTab {
 					case 1:
-						a.heroConstellationAndSkillBody(*current)
+						a.heroConstellationsBody(*current)
 					case 2:
+						a.heroSkillsBody(*current)
+					case 3:
 						a.heroProfileBody(*current)
 					default:
 						a.heroDetailBody(d, *current)
@@ -661,188 +667,6 @@ func (a *nativeApp) heroDetailHead(r heroRow) {
 			}
 			ui.Text(line).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 		})
-	})
-}
-
-func (a *nativeApp) heroDetailTabs() {
-	tabs := []string{"配装", "命座与技能", "档案"}
-	ui.Row().Style(s.Width(s.Fill), s.Padding(0, 16, 10, 16), s.Gap(6)).Children(func() {
-		for i, label := range tabs {
-			idx := i
-			active := a.heroesState.detailTab == idx
-			bg := a.heroGlass(0.50)
-			fg := a.pal.muted
-			bd := a.pal.line
-			if active {
-				bg = a.pal.accentSoft
-				fg = a.pal.accent
-				bd = a.pal.accent
-			}
-			b := motionButton().Style(
-				s.Grow(1), s.Basis(0), s.MinWidth(0),
-				s.Height(28), s.Radius(8),
-				s.Background(bg), s.BorderWidth(1), s.BorderColor(bd),
-				s.Align(s.Center), s.Justify(s.Center),
-			).Children(func() {
-				ui.Text(label).Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(fg), s.NoWrap(true))
-			})
-			b.OnClick(func() {
-				if a.heroesState.detailTab != idx {
-					a.heroesState.detailTab = idx
-					a.heroesState.tip = ""
-					a.invalidate()
-				}
-			})
-		}
-	})
-}
-
-func (a *nativeApp) heroConstellationAndSkillBody(r heroRow) {
-	codex := data.LoadCodex()
-	detail, ok := codex.Hero(r.hero.ID)
-
-	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-		// 命座（定弦）状态条：按游戏内真实养成数据展示
-		statusText := "未拥有 · 预览全部命座与技能"
-		if r.owned {
-			statusText = fmt.Sprintf("当前 Lv %d · %d 命（已激活 %d / 6）", r.lv, r.grade, r.grade)
-		}
-		ui.Row().Style(
-			s.Width(s.Fill), s.Padding(8, 11), s.Radius(9),
-			s.Background(a.heroGlass(0.82)), s.Align(s.Center), s.Gap(8),
-		).Children(func() {
-			ui.Text("定弦命座").Style(s.FontSize(12), s.FontWeight(s.Semibold))
-			ui.Box().Style(s.Grow(1))
-			ui.Text(statusText).Style(s.FontSize(11), s.TextColor(a.pal.muted))
-		})
-
-		if ok && len(detail.Constellations) > 0 {
-			for _, c := range detail.Constellations {
-				unlocked := r.owned && c.Rank <= r.grade
-				cardBg := a.heroGlass(0.62)
-				badgeBg := a.pal.surface
-				badgeFg := a.pal.muted
-				titleCol := a.pal.muted
-				if unlocked {
-					cardBg = a.heroGlass(0.88)
-					badgeBg = a.pal.accentSoft
-					badgeFg = a.pal.accent
-					titleCol = a.pal.ink
-				}
-				ui.Column().Style(
-					s.Width(s.Fill), s.Padding(10, 12), s.Radius(10),
-					s.Background(cardBg), s.BorderWidth(1), s.BorderColor(a.pal.line),
-					s.Gap(4),
-				).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-						ui.Text(fmt.Sprintf("%d命", c.Rank)).Style(
-							s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(badgeFg),
-							s.Padding(1, 6), s.Radius(999), s.Background(badgeBg),
-						)
-						ui.Text(c.Name).Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(titleCol))
-						ui.Box().Style(s.Grow(1))
-						if unlocked {
-							ui.Text("已激活").Style(s.FontSize(10), s.TextColor(a.pal.accent))
-						}
-					})
-					ui.Text(c.Desc).Style(s.FontSize(11.5), s.TextColor(a.pal.ink))
-				})
-			}
-		} else {
-			ui.Column().Style(
-				s.Width(s.Fill), s.Padding(10, 12), s.Radius(10),
-				s.Background(a.heroGlass(0.70)), s.Gap(3),
-			).Children(func() {
-				ui.Text("1~6 命具体效果待从游戏配表同步").Style(s.FontSize(12), s.FontWeight(s.Semibold))
-				ui.Text("当前已读取你的实际命座等级；进入游戏后同步一次即可自动缓存官方 1~6 命原文。").Style(s.FontSize(11), s.TextColor(a.pal.muted))
-			})
-		}
-
-		// 核心技能列表
-		if ok && len(detail.Skills) > 0 {
-			ui.Text("核心技能").Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.Margin(4, 0, 0, 0))
-			skillLabels := map[int]string{1: "普攻", 2: "星鸣技", 3: "星决技", 4: "星携技", 5: "固有被动", 6: "特性"}
-			for _, sk := range detail.Skills {
-				tag := skillLabels[sk.Index]
-				if tag == "" {
-					tag = fmt.Sprintf("技能 %d", sk.Index)
-				}
-				ui.Column().Style(
-					s.Width(s.Fill), s.Padding(10, 12), s.Radius(10),
-					s.Background(a.heroGlass(0.80)), s.Gap(5),
-				).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-						ui.Text(tag).Style(
-							s.FontSize(10), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent),
-							s.Padding(1, 6), s.Radius(6), s.Background(a.pal.accentSoft),
-						)
-						ui.Text(sk.Name).Style(s.FontSize(12.5), s.FontWeight(s.Semibold))
-					})
-					ui.Text(sk.Desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
-				})
-			}
-		}
-	})
-}
-
-func (a *nativeApp) heroProfileBody(r heroRow) {
-	codex := data.LoadCodex()
-	detail, ok := codex.Hero(r.hero.ID)
-
-	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-		if !ok {
-			ui.Text("暂无该角色的档案介绍。").Style(s.FontSize(12), s.TextColor(a.pal.muted))
-			return
-		}
-		// 基础信息标签格
-		metaRows := []struct{ k, v string }{
-			{"武器", detail.Weapon},
-			{"阵营", detail.Faction},
-			{"种族", detail.Race},
-			{"生日", detail.Birthday},
-			{"战斗定位", detail.RoleTags},
-		}
-		hasMeta := false
-		for _, m := range metaRows {
-			if m.v != "" {
-				hasMeta = true
-				break
-			}
-		}
-		if hasMeta {
-			ui.Column().Style(
-				s.Width(s.Fill), s.Padding(10, 12), s.Radius(10),
-				s.Background(a.heroGlass(0.82)), s.Gap(6),
-			).Children(func() {
-				for _, m := range metaRows {
-					if m.v == "" {
-						continue
-					}
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(8)).Children(func() {
-						ui.Text(m.k).Style(s.Width(58), s.NoShrink(true), s.FontSize(11.5), s.TextColor(a.pal.muted))
-						ui.Text(m.v).Style(s.Grow(1), s.FontSize(11.5), s.FontWeight(s.Semibold))
-					})
-				}
-			})
-		}
-		if detail.Quote != "" {
-			ui.Column().Style(
-				s.Width(s.Fill), s.Padding(10, 12), s.Radius(10),
-				s.Background(a.pal.accentSoft), s.Gap(4),
-			).Children(func() {
-				ui.Text("角色寄语").Style(s.FontSize(10.5), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent))
-				ui.Text("「" + detail.Quote + "」").Style(s.FontSize(11.5), s.TextColor(a.pal.ink))
-			})
-		}
-		if detail.Intro != "" {
-			ui.Column().Style(
-				s.Width(s.Fill), s.Padding(10, 12), s.Radius(10),
-				s.Background(a.heroGlass(0.82)), s.Gap(5),
-			).Children(func() {
-				ui.Text("角色介绍").Style(s.FontSize(12), s.FontWeight(s.Semibold))
-				ui.Text(detail.Intro).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
-			})
-		}
 	})
 }
 

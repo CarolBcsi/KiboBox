@@ -170,7 +170,7 @@ func (a *nativeApp) gachaSoulDetailModalBody() {
 					if desc == "" {
 						desc = sd.SkillDescMax
 					}
-					ui.Text(desc).Style(s.FontSize(12), s.TextColor(a.pal.ink))
+					a.codexBulletParagraphs(desc, a.pal.ink, 12)
 				})
 			} else {
 				ui.Column().Style(
@@ -190,7 +190,7 @@ func (a *nativeApp) gachaSoulDetailModalBody() {
 					s.Gap(4),
 				).Children(func() {
 					ui.Text("星脉密语").Style(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(a.pal.muted))
-					ui.Text(sd.Desc).Style(s.FontSize(12), s.TextColor(a.pal.muted))
+					ui.Text(sd.Desc).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.LineHeight(1.6))
 				})
 			}
 		})
@@ -288,80 +288,99 @@ func (a *nativeApp) gachaHeroDetailModalBody() {
 		a.gachaModalCloseButton()
 	})
 
+	// 弹窗内分页条：定弦 / 技能 / 档案
+	if has {
+		tabs := []string{"定弦", "技能", "档案"}
+		ui.Row().Style(s.Width(s.Fill), s.Padding(12, 20, 0, 20)).Children(func() {
+			ui.Row().Style(
+				s.Width(s.Fill), s.Padding(3), s.Radius(10), s.Gap(2),
+				s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
+			).Children(func() {
+				for i, label := range tabs {
+					idx := i
+					active := a.gachaState.detailHeroTab == idx
+					fg := a.pal.muted
+					weight := s.Medium
+					if active {
+						fg = a.pal.accent
+						weight = s.Semibold
+					}
+					b := ui.ButtonBase().Style(
+						s.Grow(1), s.Basis(0), s.MinWidth(0),
+						s.Height(26), s.Radius(7),
+						s.Position(s.Relative), s.Align(s.Center), s.Justify(s.Center),
+					).Children(func() {
+						if active {
+							a.selectionPill("gacha-hero-tab", 7, a.pal.paper, selectionPillMotion,
+								s.ZIndex(0), s.Shadow(pillIndicatorShadow)).Key("pill")
+						}
+						ui.Text(label).Style(
+							s.FontSize(11.5), s.FontWeight(weight), s.TextColor(fg),
+							s.NoWrap(true), s.Position(s.Relative), s.ZIndex(1),
+						)
+					})
+					b.OnClick(func() {
+						if a.gachaState.detailHeroTab != idx {
+							a.gachaState.detailHeroTab = idx
+							a.invalidate()
+						}
+					})
+				}
+			})
+		})
+	}
+
 	// 内容区
 	ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(16, 20, 20, 20), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(14, 20, 20, 20), s.Gap(11)).Children(func() {
 			if !has {
 				ui.Text("暂未收录该角色的详细档案。").Style(s.FontSize(12), s.TextColor(a.pal.muted))
 				return
 			}
-			if hd.Quote != "" {
-				ui.Column().Style(
-					s.Width(s.Fill), s.Padding(10, 13), s.Radius(11),
-					s.Background(a.pal.accentSoft), s.Gap(3),
-				).Children(func() {
-					ui.Text("「" + hd.Quote + "」").Style(s.FontSize(12), s.TextColor(a.pal.ink))
-				})
-			}
-			if hd.Intro != "" {
-				ui.Column().Style(
-					s.Width(s.Fill), s.Padding(12, 14), s.Radius(11),
-					s.Background(a.pal.surface), s.Gap(4),
-				).Children(func() {
-					ui.Text("角色介绍").Style(s.FontSize(12), s.FontWeight(s.Semibold))
-					ui.Text(hd.Intro).Style(s.FontSize(12), s.TextColor(a.pal.muted))
-				})
-			}
-			if len(hd.Constellations) > 0 {
-				ui.Text("定弦命座（1~6 命）").Style(s.FontSize(12.5), s.FontWeight(s.Semibold))
-				for _, c := range hd.Constellations {
-					unlocked := owned && c.Rank <= grade
-					badgeBg := a.pal.paper
-					badgeFg := a.pal.muted
-					if unlocked {
-						badgeBg = a.pal.accentSoft
-						badgeFg = a.pal.accent
-					}
-					ui.Column().Style(
-						s.Width(s.Fill), s.Padding(10, 12), s.Radius(10),
-						s.Background(a.pal.surface), s.Gap(4),
+			switch a.gachaState.detailHeroTab {
+			case 1:
+				if len(hd.Skills) == 0 {
+					ui.Text("暂未收录该角色的技能说明。").Style(s.FontSize(12), s.TextColor(a.pal.muted))
+					return
+				}
+				skIdx := a.gachaState.detailSkillTab
+				if skIdx < 0 || skIdx >= len(hd.Skills) {
+					skIdx = 0
+				}
+				a.heroSkillSelectorBar(hd.Skills, skIdx, "gacha-hero-skill", func(next int) {
+					a.gachaState.detailSkillTab = next
+					a.invalidate()
+				}, false)
+				a.heroSkillDetailCard(hd.Skills[skIdx], skIdx+1, len(hd.Skills), false)
+			case 2:
+				if hd.Quote != "" {
+					ui.Row().Style(
+						s.Width(s.Fill), s.Radius(11), s.Overflow(s.Clip),
+						s.Background(a.pal.accentSoft), s.Align(s.Stretch),
 					).Children(func() {
-						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-							ui.Text(fmt.Sprintf("%d命", c.Rank)).Style(
-								s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(badgeFg),
-								s.Padding(1, 6), s.Radius(999), s.Background(badgeBg),
-							)
-							ui.Text(c.Name).Style(s.FontSize(12.5), s.FontWeight(s.Semibold))
-							ui.Box().Style(s.Grow(1))
-							if unlocked {
-								ui.Text("已激活").Style(s.FontSize(10), s.TextColor(a.pal.accent))
-							}
+						ui.Box().Style(s.Width(3.5), s.NoShrink(true), s.Background(a.pal.accent))
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(10, 13), s.Gap(3)).Children(func() {
+							ui.Text("角色寄语").Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(a.pal.accent))
+							ui.Text("「"+hd.Quote+"」").Style(s.FontSize(12), s.TextColor(a.pal.ink), s.LineHeight(1.55))
 						})
-						ui.Text(c.Desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 					})
 				}
-			}
-			if len(hd.Skills) > 0 {
-				ui.Text("核心技能").Style(s.FontSize(12.5), s.FontWeight(s.Semibold))
-				skillLabels := map[int]string{1: "普攻", 2: "星鸣技", 3: "星决技", 4: "星携技", 5: "固有被动", 6: "特性"}
-				for _, sk := range hd.Skills {
-					tag := skillLabels[sk.Index]
-					if tag == "" {
-						tag = fmt.Sprintf("技能 %d", sk.Index)
-					}
+				if hd.Intro != "" {
 					ui.Column().Style(
-						s.Width(s.Fill), s.Padding(10, 12), s.Radius(10),
-						s.Background(a.pal.surface), s.Gap(4),
+						s.Width(s.Fill), s.Padding(12, 14), s.Radius(11),
+						s.Background(a.pal.surface), s.Gap(5),
 					).Children(func() {
-						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-							ui.Text(tag).Style(
-								s.FontSize(10), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent),
-								s.Padding(1, 6), s.Radius(6), s.Background(a.pal.accentSoft),
-							)
-							ui.Text(sk.Name).Style(s.FontSize(12.5), s.FontWeight(s.Semibold))
-						})
-						ui.Text(sk.Desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+						ui.Text("角色介绍").Style(s.FontSize(12), s.FontWeight(s.Bold))
+						ui.Text(hd.Intro).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.LineHeight(1.65))
 					})
+				}
+			default:
+				if len(hd.Constellations) == 0 {
+					ui.Text("暂未收录该角色的 1~6 命原文。").Style(s.FontSize(12), s.TextColor(a.pal.muted))
+					return
+				}
+				for _, c := range hd.Constellations {
+					a.heroConstellationCard(c, owned && c.Rank <= grade, false)
 				}
 			}
 		})
