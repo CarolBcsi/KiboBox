@@ -526,12 +526,14 @@ func (a *nativeApp) gachaOverviewView(sum *data.GachaSummary) {
 			right = cats[i+1]
 		}
 		ui.Row().Style(s.Width(s.Fill), s.Gap(14), s.Align(s.Start)).Children(func() {
-			a.gachaPoolOverviewCard(&left)
-			if hasRight {
-				a.gachaPoolOverviewCard(&right)
-			} else {
-				ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
-			}
+			ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				a.gachaPoolOverviewCard(&left)
+			})
+			ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				if hasRight {
+					a.gachaPoolOverviewCard(&right)
+				}
+			})
 		})
 	}
 }
@@ -568,7 +570,7 @@ func (a *nativeApp) gachaPoolOverviewCard(st *data.GachaCategoryStats) {
 	}
 
 	ui.Column().Style(
-		s.Grow(1), s.Basis(0), s.MinWidth(0),
+		s.Width(s.Fill),
 		s.Padding(16, 18), s.Radius(14),
 		s.Background(a.pal.paper), s.BorderColor(a.pal.line), s.BorderWidth(1),
 		s.Gap(12),
