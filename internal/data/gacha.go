@@ -426,22 +426,55 @@ type GachaCategoryStats struct {
 	Rate5        float64
 	Rate4        float64
 	AvgPity5     float64
-	CurrentPity5 int // 距上次出金已垫抽数
-	ServerPity5  int // 服务端实时保底计数（-1 表示未返回）
-	FiveStars    []GachaFiveStar // 按出金时间从新到旧排序
+	AvgPity4     float64
+	MinPity5     int    // 最欧单金抽数（0 表示尚无出金）
+	MaxPity5     int    // 最非单金抽数（0 表示尚无出金）
+	CurrentPity5 int    // 距上次 5★ 已垫抽数
+	CurrentPity4 int    // 距上次 4★/5★ 已垫抽数
+	ServerPity5  int    // 服务端实时保底计数（-1 表示未返回）
+	FirstTime    int64  // 该卡池最早抽卡时间戳
+	LastTime     int64  // 该卡池最近抽卡时间戳
+	LuckLevel    string // 欧非评级文案（欧皇 / 小欧 / 平稳 / 偏非 / 非酋）
+	LuckTag      string // 欧非分档键（lucky / good / normal / unlucky / cursed）
+	FiveStars    []GachaFiveStar       // 按出金时间从新到旧排序
 	Records      []GachaResolvedRecord // 按时间从新到旧排序
 }
 
 // GachaSummary 是整个账号的抽卡统计总览。
 type GachaSummary struct {
-	TotalPulls int
-	Total5     int
-	Total4     int
-	Total3     int
-	Rate5      float64
-	AvgPity5   float64
-	Categories []GachaCategoryStats
-	ByType     map[int]*GachaCategoryStats
+	TotalPulls      int
+	Total5          int
+	Total4          int
+	Total3          int
+	Rate5           float64
+	AvgPity5        float64
+	LimitedPulls    int     // 限定池（弦定+羁点）总抽数
+	Limited5        int     // 限定池总 5★ 数
+	LimitedAvgPity5 float64 // 限定池平均出金抽数
+	MinPity5        int     // 全池最欧单金
+	MaxPity5        int     // 全池最非单金
+	FirstTime       int64   // 全池最早抽卡时间
+	LastTime        int64   // 全池最近抽卡时间
+	LuckLevel       string  // 账号综合欧非评级
+	LuckTag         string  // 账号综合欧非分档键
+	Categories      []GachaCategoryStats
+	ByType          map[int]*GachaCategoryStats
+}
+
+// gachaLuckGrade 按出金均值占该池硬保底上限的比例评定欧非分档。
+func gachaLuckGrade(avgRatio float64) (level, tag string) {
+	switch {
+	case avgRatio <= 0.45:
+		return "欧皇", "lucky"
+	case avgRatio <= 0.62:
+		return "小欧", "good"
+	case avgRatio <= 0.78:
+		return "平稳", "normal"
+	case avgRatio <= 0.88:
+		return "偏非", "unlucky"
+	default:
+		return "非酋", "cursed"
+	}
 }
 
 // AnalyzeGacha 对抽卡存档做分卡池与全局统计分析。
@@ -487,6 +520,8 @@ func AnalyzeGacha(archive GachaArchive, cat *GachaCatalog) GachaSummary {
 
 	totalPitySum := 0
 	totalPityCount := 0
+	totalNormRatioSum := 0.0
+	limitedPitySum := 0
 
 	for _, meta := range ordered {
 		recs := buckets[meta.ID]
@@ -500,14 +535,37 @@ func AnalyzeGacha(archive GachaArchive, cat *GachaCatalog) GachaSummary {
 				st.ServerPity5 = sp
 			}
 		}
+		pityMax := meta.Pity5
+		if pityMax <= 0 {
+			pityMax = 90
+		}
+		isLimited := meta.ID == 1 || meta.ID == 2
 
 		pity := 0
+		pity4 := 0
 		pitySum := 0
+		pity4Sum := 0
+		pity4Count := 0
 		resolved := make([]GachaResolvedRecord, len(recs))
 		fiveAsc := make([]GachaFiveStar, 0)
 
 		for idx, r := range recs {
 			pity++
+			pity4++
+			if r.GachaTime > 0 {
+				if st.FirstTime == 0 || r.GachaTime < st.FirstTime {
+					st.FirstTime = r.GachaTime
+				}
+				if r.GachaTime > st.LastTime {
+					st.LastTime = r.GachaTime
+				}
+				if summary.FirstTime == 0 || r.GachaTime < summary.FirstTime {
+					summary.FirstTime = r.GachaTime
+				}
+				if r.GachaTime > summary.LastTime {
+					summary.LastTime = r.GachaTime
+				}
+			}
 			var item GachaCatalogItem
 			if metaItem, ok := archive.ItemMeta[GachaItemKey(r.ItemType, r.ItemID)]; ok && metaItem.Name != "" && metaItem.Stars > 0 {
 				item = metaItem
@@ -528,12 +586,32 @@ func AnalyzeGacha(archive GachaArchive, cat *GachaCatalog) GachaSummary {
 					UPKnown:  known,
 					IsUP:     isUP,
 				})
+				if st.MinPity5 == 0 || pity < st.MinPity5 {
+					st.MinPity5 = pity
+				}
+				if pity > st.MaxPity5 {
+					st.MaxPity5 = pity
+				}
+				if summary.MinPity5 == 0 || pity < summary.MinPity5 {
+					summary.MinPity5 = pity
+				}
+				if pity > summary.MaxPity5 {
+					summary.MaxPity5 = pity
+				}
 				pitySum += pity
 				totalPitySum += pity
 				totalPityCount++
+				totalNormRatioSum += float64(pity) / float64(pityMax)
+				if isLimited {
+					limitedPitySum += pity
+				}
 				pity = 0
+				pity4 = 0
 			case 4:
 				st.Count4++
+				pity4Sum += pity4
+				pity4Count++
+				pity4 = 0
 			default:
 				st.Count3++
 			}
@@ -548,12 +626,17 @@ func AnalyzeGacha(archive GachaArchive, cat *GachaCatalog) GachaSummary {
 		}
 
 		st.CurrentPity5 = pity
+		st.CurrentPity4 = pity4
 		if st.TotalPulls > 0 {
 			st.Rate5 = float64(st.Count5) * 100 / float64(st.TotalPulls)
 			st.Rate4 = float64(st.Count4) * 100 / float64(st.TotalPulls)
 		}
 		if st.Count5 > 0 {
 			st.AvgPity5 = float64(pitySum) / float64(st.Count5)
+			st.LuckLevel, st.LuckTag = gachaLuckGrade(st.AvgPity5 / float64(pityMax))
+		}
+		if pity4Count > 0 {
+			st.AvgPity4 = float64(pity4Sum) / float64(pity4Count)
 		}
 
 		// 翻转为从新到旧，方便界面展示最近出金与最近记录
@@ -570,6 +653,10 @@ func AnalyzeGacha(archive GachaArchive, cat *GachaCatalog) GachaSummary {
 		summary.Total5 += st.Count5
 		summary.Total4 += st.Count4
 		summary.Total3 += st.Count3
+		if isLimited {
+			summary.LimitedPulls += st.TotalPulls
+			summary.Limited5 += st.Count5
+		}
 		summary.Categories = append(summary.Categories, st)
 	}
 
@@ -578,6 +665,10 @@ func AnalyzeGacha(archive GachaArchive, cat *GachaCatalog) GachaSummary {
 	}
 	if totalPityCount > 0 {
 		summary.AvgPity5 = float64(totalPitySum) / float64(totalPityCount)
+		summary.LuckLevel, summary.LuckTag = gachaLuckGrade(totalNormRatioSum / float64(totalPityCount))
+	}
+	if summary.Limited5 > 0 {
+		summary.LimitedAvgPity5 = float64(limitedPitySum) / float64(summary.Limited5)
 	}
 	for i := range summary.Categories {
 		summary.ByType[summary.Categories[i].Meta.ID] = &summary.Categories[i]

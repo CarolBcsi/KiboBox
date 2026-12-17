@@ -26,8 +26,8 @@ type nativeGachaState struct {
 	loaded     bool
 	loadedUID  string
 	archive    data.GachaArchive
-	activeType int    // 当前选中的卡池大类（默认 1 弦定观测）
-	viewMode   int    // 0 出金统计 / 1 全部明细
+	activeType int    // 明细页选中的卡池大类（0 表示全部）
+	viewMode   int    // 0 卡池总览 / 1 历史明细
 	starFilter int    // 明细筛选：0 全部 / 5 / 4 / 3
 	pageIndex  int    // 明细分页（从 0 开始）
 	syncing    bool
@@ -49,9 +49,6 @@ func (a *nativeApp) ensureGachaLoaded() {
 	a.gachaState.loaded = true
 	a.gachaState.loadedUID = wantUID
 	a.gachaState.pageIndex = 0
-	if a.gachaState.activeType == 0 {
-		a.gachaState.activeType = 1
-	}
 	arch, ok, err := data.LoadGachaArchive(wantUID)
 	if err == nil && !ok && wantUID != "" {
 		// 明确切到新账号且本地尚无存档时，清空旧账号展示，避免串号
@@ -312,19 +309,12 @@ func (a *nativeApp) gachaPage() {
 	cat, _ := data.LoadGachaCatalog()
 	sum := data.AnalyzeGacha(a.gachaState.archive, cat)
 
-	// 确保当前选中的卡池大类有效
-	activeStats := sum.ByType[a.gachaState.activeType]
-	if activeStats == nil && len(sum.Categories) > 0 {
-		a.gachaState.activeType = sum.Categories[0].Meta.ID
-		activeStats = &sum.Categories[0]
-	}
-
 	ui.ScrollView().TrackScroll(a.scrollState("gacha-main")).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(24, 30, 32, 30), s.Gap(16)).Children(func() {
 			// 页头与操作栏
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
 				ui.Column().Style(s.Gap(3)).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 						ui.Text("抽卡分析").Style(s.FontSize(18), s.FontWeight(s.Bold))
 						if a.gachaState.archive.PlayerName != "" {
 							ui.Text(a.gachaState.archive.PlayerName).Style(
@@ -332,18 +322,57 @@ func (a *nativeApp) gachaPage() {
 								s.Padding(2, 8), s.Radius(999), s.Background(a.pal.surface),
 							)
 						}
+						if sum.LuckLevel != "" {
+							fg, bg := gachaLuckColors(sum.LuckTag)
+							ui.Text("综合 · "+sum.LuckLevel).Style(
+								s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(fg),
+								s.Padding(2, 9), s.Radius(999), s.Background(bg),
+							)
+						}
 					})
 					sub := "只读读取游戏内抽卡历史并永久本地增量保存"
 					if a.gachaState.archive.UpdatedAt != "" {
 						if t, err := time.Parse(time.RFC3339, a.gachaState.archive.UpdatedAt); err == nil {
-							sub = fmt.Sprintf("最近同步 %s · 本地永久存档 %d 抽", t.Local().Format("01-02 15:04"), sum.TotalPulls)
+							span := gachaTimeSpanText(sum.FirstTime, sum.LastTime)
+							if span != "" {
+								sub = fmt.Sprintf("最近同步 %s · 本地永久存档 %d 抽 · %s", t.Local().Format("01-02 15:04"), sum.TotalPulls, span)
+							} else {
+								sub = fmt.Sprintf("最近同步 %s · 本地永久存档 %d 抽", t.Local().Format("01-02 15:04"), sum.TotalPulls)
+							}
 						}
 					}
 					ui.Text(sub).Style(s.FontSize(12), s.TextColor(a.pal.muted))
 				})
 				ui.Box().Style(s.Grow(1))
-				a.gachaSecondaryButton("导入 JSON", a.importGachaJSON)
-				a.gachaSecondaryButton("导出 JSON", a.exportGachaJSON)
+				// 视图切换：卡池总览 / 历史明细
+				ui.Row().Style(s.Background(a.pal.surface), s.Radius(10), s.Padding(3), s.Gap(3)).Children(func() {
+					modes := []string{"卡池总览", "历史明细"}
+					for i, label := range modes {
+						idx := i
+						active := a.gachaState.viewMode == idx
+						mbg := s.RGBA(0, 0, 0, 0)
+						mfg := a.pal.muted
+						if active {
+							mbg = a.pal.paper
+							mfg = a.pal.ink
+						}
+						b := motionButton().Style(
+							s.Height(28), s.Padding(0, 12), s.Radius(8),
+							s.Background(mbg), s.Align(s.Center),
+						).Children(func() {
+							ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(mfg), s.NoWrap(true))
+						})
+						b.OnClick(func() {
+							if a.gachaState.viewMode != idx {
+								a.gachaState.viewMode = idx
+								a.gachaState.pageIndex = 0
+								a.invalidate()
+							}
+						})
+					}
+				})
+				a.gachaSecondaryButton("导入", a.importGachaJSON)
+				a.gachaSecondaryButton("导出", a.exportGachaJSON)
 				syncLabel := "同步抽卡记录"
 				if a.gachaState.syncing {
 					syncLabel = "同步中…"
@@ -366,81 +395,6 @@ func (a *nativeApp) gachaPage() {
 				})
 			}
 
-			// 顶部 4 格总览统计卡
-			ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-				a.gachaStatCard("累计总抽数", fmt.Sprintf("%d", sum.TotalPulls), fmt.Sprintf("4★ %d · 3★ %d", sum.Total4, sum.Total3), a.pal.ink)
-				a.gachaStatCard("累计 5★ 数量", fmt.Sprintf("%d", sum.Total5), "含角色与灵子", s.RGB(205, 134, 24))
-				avgText := "—"
-				if sum.Total5 > 0 {
-					avgText = fmt.Sprintf("%.1f 抽", sum.AvgPity5)
-				}
-				a.gachaStatCard("平均出金抽数", avgText, "按已出 5★ 计算", a.pal.ink)
-				rateText := "—"
-				if sum.TotalPulls > 0 {
-					rateText = fmt.Sprintf("%.2f%%", sum.Rate5)
-				}
-				a.gachaStatCard("综合 5★ 出率", rateText, "全部卡池汇总", a.pal.accent)
-			})
-
-			// 卡池大类切换栏
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-				for _, catSt := range sum.Categories {
-					st := catSt
-					active := st.Meta.ID == a.gachaState.activeType
-					bg := a.pal.paper
-					fg := a.pal.ink
-					bd := a.pal.line
-					if active {
-						bg = a.pal.accentSoft
-						fg = a.pal.accent
-						bd = a.pal.accent
-					}
-					btn := motionButton().Style(
-						s.Height(34), s.Padding(0, 14), s.Radius(10),
-						s.Background(bg), s.BorderColor(bd), s.BorderWidth(1),
-						s.Align(s.Center), s.Gap(6),
-					).Children(func() {
-						ui.Text(st.Meta.Name).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(fg), s.NoWrap(true))
-						ui.Text(fmt.Sprintf("%d", st.TotalPulls)).Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
-					})
-					btn.OnClick(func() {
-						if a.gachaState.activeType != st.Meta.ID {
-							a.gachaState.activeType = st.Meta.ID
-							a.gachaState.pageIndex = 0
-							a.invalidate()
-						}
-					})
-				}
-				ui.Box().Style(s.Grow(1))
-				// 视图模式切换：出金统计 / 全部明细
-				ui.Row().Style(s.Background(a.pal.surface), s.Radius(10), s.Padding(3), s.Gap(3)).Children(func() {
-					modes := []string{"出金统计", "全部明细"}
-					for i, label := range modes {
-						idx := i
-						active := a.gachaState.viewMode == idx
-						mbg := s.RGBA(0, 0, 0, 0)
-						mfg := a.pal.muted
-						if active {
-							mbg = a.pal.paper
-							mfg = a.pal.ink
-						}
-						b := motionButton().Style(
-							s.Height(28), s.Padding(0, 12), s.Radius(8),
-							s.Background(mbg), s.Align(s.Center),
-						).Children(func() {
-							ui.Text(label).Style(s.FontSize(12), s.TextColor(mfg), s.NoWrap(true))
-						})
-						b.OnClick(func() {
-							if a.gachaState.viewMode != idx {
-								a.gachaState.viewMode = idx
-								a.gachaState.pageIndex = 0
-								a.invalidate()
-							}
-						})
-					}
-				})
-			})
-
 			if sum.TotalPulls == 0 {
 				ui.Column().Style(
 					s.Width(s.Fill), s.Padding(48, 24), s.Radius(14),
@@ -453,142 +407,375 @@ func (a *nativeApp) gachaPage() {
 				return
 			}
 
-			if activeStats != nil {
-				a.gachaCategoryPanel(activeStats)
+			if a.gachaState.viewMode == 0 {
+				a.gachaOverviewView(&sum)
+			} else {
+				a.gachaDetailView(&sum)
 			}
 		})
 	})
 }
 
-func (a *nativeApp) gachaCategoryPanel(st *data.GachaCategoryStats) {
+// gachaOverviewView 展示顶部精简汇总条 + 2 列多卡池并排分析卡片网格。
+func (a *nativeApp) gachaOverviewView(sum *data.GachaSummary) {
+	// 顶部 4 格精简汇总卡
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+		a.gachaStatCard(
+			"累计总抽数",
+			fmt.Sprintf("%d 抽", sum.TotalPulls),
+			fmt.Sprintf("5★ %d · 4★ %d · 3★ %d", sum.Total5, sum.Total4, sum.Total3),
+			a.pal.ink,
+		)
+		rateHint := "综合出金率 —"
+		if sum.TotalPulls > 0 {
+			rateHint = fmt.Sprintf("综合出金率 %.2f%%", sum.Rate5)
+		}
+		a.gachaStatCard(
+			"累计获得 5★",
+			fmt.Sprintf("%d 金", sum.Total5),
+			rateHint,
+			s.RGB(205, 134, 24),
+		)
+		avgTitle := "限定池平均出金"
+		avgText := "—"
+		avgHint := "弦定 + 羁点 · 100% 不歪"
+		if sum.Limited5 > 0 {
+			avgText = fmt.Sprintf("%.1f 抽", sum.LimitedAvgPity5)
+			avgHint = fmt.Sprintf("弦定 + 羁点共 %d 抽 · %d 金", sum.LimitedPulls, sum.Limited5)
+		} else if sum.Total5 > 0 {
+			avgTitle = "全池平均出金"
+			avgText = fmt.Sprintf("%.1f 抽", sum.AvgPity5)
+			avgHint = fmt.Sprintf("全部卡池共 %d 金", sum.Total5)
+		}
+		a.gachaStatCard(avgTitle, avgText, avgHint, a.pal.ink)
+
+		luckVal := "—"
+		luckHint := "暂无 5★ 出金样本"
+		luckCol := a.pal.muted
+		if sum.LuckLevel != "" {
+			luckVal = sum.LuckLevel
+			luckCol, _ = gachaLuckColors(sum.LuckTag)
+			luckHint = fmt.Sprintf("最欧 %d 抽 · 最非 %d 抽", sum.MinPity5, sum.MaxPity5)
+		}
+		a.gachaStatCard("综合欧非评价", luckVal, luckHint, luckCol)
+	})
+
+	// 2 列并排卡池分析卡片网格（一屏看全所有卡池保底进度与出金走势）
+	cats := sum.Categories
+	for i := 0; i < len(cats); i += 2 {
+		left := cats[i]
+		hasRight := i+1 < len(cats)
+		var right data.GachaCategoryStats
+		if hasRight {
+			right = cats[i+1]
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Gap(14), s.Align(s.Start)).Children(func() {
+			a.gachaPoolOverviewCard(&left)
+			if hasRight {
+				a.gachaPoolOverviewCard(&right)
+			} else {
+				ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+			}
+		})
+	}
+}
+
+// gachaPoolOverviewCard 渲染单个卡池的完整分析卡片（保底进度 + 指标 + 紧凑出金条）。
+func (a *nativeApp) gachaPoolOverviewCard(st *data.GachaCategoryStats) {
 	pityMax := st.Meta.Pity5
 	if pityMax <= 0 {
 		pityMax = 90
 	}
-	curPity := st.CurrentPity5
+	pity4Max := st.Meta.Pity4
+	if pity4Max <= 0 {
+		pity4Max = 10
+	}
+	curPity5 := st.CurrentPity5
 	if st.TotalPulls == 0 && st.ServerPity5 > 0 {
-		curPity = st.ServerPity5
+		curPity5 = st.ServerPity5
 	}
-	remain := pityMax - curPity
-	if remain < 0 {
-		remain = 0
+	remain5 := pityMax - curPity5
+	if remain5 < 0 {
+		remain5 = 0
 	}
-	ratio := float32(curPity) / float32(pityMax)
-	if ratio > 1 {
-		ratio = 1
+	ratio5 := float32(curPity5) / float32(pityMax)
+	if ratio5 > 1 {
+		ratio5 = 1
+	}
+	curPity4 := st.CurrentPity4
+	if curPity4 > pity4Max {
+		curPity4 = pity4Max
+	}
+	ratio4 := float32(curPity4) / float32(pity4Max)
+	if ratio4 > 1 {
+		ratio4 = 1
 	}
 
-	// 当前卡池保底进度卡
 	ui.Column().Style(
-		s.Width(s.Fill), s.Padding(16, 18), s.Radius(14),
+		s.Grow(1), s.Basis(0), s.MinWidth(0),
+		s.Padding(16, 18), s.Radius(14),
 		s.Background(a.pal.paper), s.BorderColor(a.pal.line), s.BorderWidth(1),
-		s.Gap(10),
+		s.Gap(12),
 	).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
-			ui.Text(st.Meta.Name).Style(s.FontSize(15), s.FontWeight(s.Bold))
-			ui.Text(fmt.Sprintf("已垫 %d / %d 抽", curPity, pityMax)).Style(
-				s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(gachaPityColor(curPity, pityMax)),
-				s.Padding(2, 9), s.Radius(999), s.Background(gachaPityBg(curPity, pityMax)),
-			)
-			if st.ServerPity5 >= 0 && st.ServerPity5 != st.CurrentPity5 {
-				ui.Text(fmt.Sprintf("游戏实时保底：%d 抽", st.ServerPity5)).Style(s.FontSize(11), s.TextColor(a.pal.muted))
-			}
-			ui.Box().Style(s.Grow(1))
-			avgStr := "—"
-			if st.Count5 > 0 {
-				avgStr = fmt.Sprintf("%.1f 抽", st.AvgPity5)
-			}
-			ui.Text(fmt.Sprintf("共 %d 抽 · 5★ %d（平均 %s） · 4★ %d（%.1f%%） · 距保底最多 %d 抽",
-				st.TotalPulls, st.Count5, avgStr, st.Count4, st.Rate4, remain)).Style(s.FontSize(12), s.TextColor(a.pal.muted))
-		})
-		// 进度条
-		ui.Box().Style(s.Width(s.Fill), s.Height(8), s.Radius(999), s.Background(a.pal.surface), s.Overflow(s.Clip)).Children(func() {
-			ui.Box().Style(s.Width(s.Percent(ratio*100)), s.Height(s.Fill), s.Radius(999), s.Background(gachaPityColor(curPity, pityMax)))
-		})
-	})
-
-	if a.gachaState.viewMode == 0 {
-		a.gachaFiveStarList(st, pityMax)
-	} else {
-		a.gachaDetailTable(st)
-	}
-}
-
-func (a *nativeApp) gachaFiveStarList(st *data.GachaCategoryStats, pityMax int) {
-	ui.Column().Style(
-		s.Width(s.Fill), s.Padding(16, 18), s.Radius(14),
-		s.Background(a.pal.paper), s.BorderColor(a.pal.line), s.BorderWidth(1),
-		s.Gap(10),
-	).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-			ui.Text(fmt.Sprintf("5★ 出金记录（%d）", len(st.FiveStars))).Style(s.FontSize(14), s.FontWeight(s.Semibold))
-			ui.Box().Style(s.Grow(1))
-			ui.Text("按出金时间从新到旧排列").Style(s.FontSize(11), s.TextColor(a.pal.muted))
-		})
-		if len(st.FiveStars) == 0 {
-			ui.Text("该卡池暂未统计到 5★ 出金记录。").Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Padding(12, 0))
-			return
-		}
-		for _, item := range st.FiveStars {
-			fs := item
-			barPct := float32(fs.PityUsed) * 100 / float32(pityMax)
-			if barPct < 4 {
-				barPct = 4
-			}
-			if barPct > 100 {
-				barPct = 100
-			}
-			pityCol := gachaPityColor(fs.PityUsed, pityMax)
-			ui.Row().Style(
-				s.Width(s.Fill), s.Padding(10, 12), s.Radius(10),
-				s.Background(a.pal.surface), s.Align(s.Center), s.Gap(12),
-			).Children(func() {
-				// 头像或灵子徽章
-				if fs.Kind == "hero" {
-					if bmp := a.assets.bitmap(fmt.Sprintf("heroes/%d.webp", fs.Record.ItemID), 96); bmp != nil {
-						ui.Image(bmp).Fit(ui.Cover).Style(s.Width(36), s.Height(36), s.Radius(9), s.NoShrink(true))
-					} else {
-						a.gachaKindBadge("角", s.RGB(205, 134, 24))
+		// 卡片头：池名 + 机制副标 + 欧非标签 + 总抽数
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Gap(2)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Text(st.Meta.Name).Style(s.FontSize(15), s.FontWeight(s.Bold))
+					if st.LuckLevel != "" {
+						fg, bg := gachaLuckColors(st.LuckTag)
+						ui.Text(st.LuckLevel).Style(
+							s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(fg),
+							s.Padding(1, 7), s.Radius(999), s.Background(bg),
+						)
 					}
-				} else {
-					a.gachaKindBadge("灵", s.RGB(142, 101, 218))
-				}
-				// 名称与卡池信息
-				ui.Column().Style(s.Width(170), s.NoShrink(true), s.Gap(2)).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-						ui.Text(fs.Name).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.NoWrap(true))
-						if fs.UPKnown {
-							tag := "歪"
-							tbg := s.RGBA(220, 68, 68, 0.14)
-							tfg := s.RGB(190, 48, 48)
-							if fs.IsUP {
-								tag = "UP"
-								tbg = s.RGBA(46, 158, 92, 0.14)
-								tfg = s.RGB(34, 132, 74)
-							}
-							ui.Text(tag).Style(s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(tfg), s.Padding(1, 6), s.Radius(999), s.Background(tbg))
+				})
+				ui.Text(gachaCategoryRuleText(st.Meta)).Style(s.FontSize(11), s.TextColor(a.pal.muted))
+			})
+			ui.Box().Style(s.Grow(1))
+			ui.Row().Style(s.Align(s.Baseline), s.Gap(2)).Children(func() {
+				ui.Text(fmt.Sprintf("%d", st.TotalPulls)).Style(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+				ui.Text("抽").Style(s.FontSize(11), s.TextColor(a.pal.muted))
+			})
+		})
+
+		// 双保底进度区（5★ + 4★）
+		pityCol := gachaPityColor(curPity5, pityMax)
+		ui.Column().Style(
+			s.Width(s.Fill), s.Padding(10, 12), s.Radius(10),
+			s.Background(a.pal.surface), s.Gap(8),
+		).Children(func() {
+			// 5★ 保底行
+			ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+					ui.Text("5★ 保底已垫").Style(s.FontSize(11), s.TextColor(a.pal.muted))
+					ui.Text(fmt.Sprintf(" %d / %d", curPity5, pityMax)).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(pityCol))
+					ui.Box().Style(s.Grow(1))
+					rightTip := fmt.Sprintf("距保底最多 %d 抽", remain5)
+					if st.ServerPity5 >= 0 && st.ServerPity5 != st.CurrentPity5 {
+						rightTip = fmt.Sprintf("游戏实时 %d · 距保底最多 %d 抽", st.ServerPity5, remain5)
+					}
+					ui.Text(rightTip).Style(s.FontSize(11), s.TextColor(a.pal.muted))
+				})
+				ui.Box().Style(s.Width(s.Fill), s.Height(7), s.Radius(999), s.Background(a.pal.paper), s.Overflow(s.Clip)).Children(func() {
+					if curPity5 > 0 {
+						pct := ratio5 * 100
+						if pct < 3 {
+							pct = 3
 						}
+						ui.Box().Style(s.Width(s.Percent(pct)), s.Height(s.Fill), s.Radius(999), s.Background(pityCol))
+					}
+				})
+			})
+			// 4★ 保底行
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(fmt.Sprintf("4★ 已垫 %d / %d", curPity4, pity4Max)).Style(s.FontSize(10), s.TextColor(a.pal.muted), s.Width(82), s.NoShrink(true))
+				ui.Box().Style(s.Grow(1), s.Height(4), s.Radius(999), s.Background(a.pal.paper), s.Overflow(s.Clip)).Children(func() {
+					if curPity4 > 0 {
+						pct := ratio4 * 100
+						if pct < 6 {
+							pct = 6
+						}
+						ui.Box().Style(s.Width(s.Percent(pct)), s.Height(s.Fill), s.Radius(999), s.Background(s.RGB(142, 101, 218)))
+					}
+				})
+			})
+		})
+
+		// 4 格核心指标行
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			rate5Str := "—"
+			if st.TotalPulls > 0 {
+				rate5Str = fmt.Sprintf("%.2f%%", st.Rate5)
+			}
+			a.gachaMiniMetric("5★ 数量", fmt.Sprintf("%d", st.Count5), rate5Str, s.RGB(205, 134, 24))
+
+			avg5Str := "—"
+			if st.Count5 > 0 {
+				avg5Str = fmt.Sprintf("%.1f", st.AvgPity5)
+			}
+			a.gachaMiniMetric("平均出金", avg5Str, "抽 / 金", a.pal.ink)
+
+			rangeStr := "—"
+			if st.Count5 > 0 {
+				rangeStr = fmt.Sprintf("%d / %d", st.MinPity5, st.MaxPity5)
+			}
+			a.gachaMiniMetric("最欧 / 最非", rangeStr, "单金抽数", a.pal.ink)
+
+			avg4Hint := "均 — 抽"
+			if st.Count4 > 0 {
+				avg4Hint = fmt.Sprintf("均 %.1f 抽", st.AvgPity4)
+			}
+			a.gachaMiniMetric("4★ 数量", fmt.Sprintf("%d", st.Count4), avg4Hint, s.RGB(122, 82, 200))
+		})
+
+		// 5★ 出金走势列表头
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Text(fmt.Sprintf("5★ 出金走势（%d）", len(st.FiveStars))).Style(s.FontSize(12), s.FontWeight(s.Semibold))
+			if span := gachaTimeSpanText(st.FirstTime, st.LastTime); span != "" {
+				ui.Text(span).Style(s.FontSize(10), s.TextColor(a.pal.muted))
+			}
+			ui.Box().Style(s.Grow(1))
+			if st.TotalPulls > 0 {
+				poolTypeID := st.Meta.ID
+				link := motionButton().Style(
+					s.Padding(2, 8), s.Radius(6),
+					s.Hover(s.Background(a.pal.surface)),
+				).Children(func() {
+					ui.Text("查看明细 ›").Style(s.FontSize(11), s.TextColor(a.pal.accent), s.NoWrap(true))
+				})
+				link.OnClick(func() {
+					a.gachaState.activeType = poolTypeID
+					a.gachaState.viewMode = 1
+					a.gachaState.starFilter = 0
+					a.gachaState.pageIndex = 0
+					a.invalidate()
+				})
+			}
+		})
+
+		// 5★ 出金紧凑条形列表
+		if len(st.FiveStars) == 0 && curPity5 == 0 {
+			ui.Text("该卡池暂无抽卡记录").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.Padding(6, 0))
+		} else {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				// 当前已垫占位条（便于与下方历史出金直观对比）
+				if curPity5 > 0 && st.TotalPulls > 0 {
+					barPct := ratio5 * 100
+					if barPct < 5 {
+						barPct = 5
+					}
+					ui.Row().Style(
+						s.Width(s.Fill), s.Padding(6, 10), s.Radius(9),
+						s.Background(a.pal.surface), s.Align(s.Center), s.Gap(8),
+					).Children(func() {
+						a.gachaSmallBadge("垫", a.pal.muted)
+						ui.Text("当前已垫").Style(s.Width(76), s.NoShrink(true), s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
+						ui.Box().Style(s.Grow(1), s.Height(8), s.Radius(999), s.Background(a.pal.paper), s.Overflow(s.Clip)).Children(func() {
+							ui.Box().Style(s.Width(s.Percent(barPct)), s.Height(s.Fill), s.Radius(999), s.Background(s.RGBA(pityCol.R, pityCol.G, pityCol.B, 0.55)))
+						})
+						ui.Text(fmt.Sprintf("%d 抽", curPity5)).Style(
+							s.Width(46), s.NoShrink(true), s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(pityCol), s.TextAlign(s.End),
+						)
+						ui.Text("进行中").Style(s.Width(38), s.NoShrink(true), s.FontSize(10), s.TextColor(a.pal.muted), s.TextAlign(s.End))
 					})
-					ui.Text(fmt.Sprintf("%s · %s", fs.PoolName, time.Unix(fs.Record.GachaTime, 0).Local().Format("01-02 15:04"))).Style(
-						s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true),
-					)
-				})
-				// 欧非进度条
-				ui.Box().Style(s.Grow(1), s.Height(10), s.Radius(999), s.Background(a.pal.paper), s.Overflow(s.Clip)).Children(func() {
-					ui.Box().Style(s.Width(s.Percent(barPct)), s.Height(s.Fill), s.Radius(999), s.Background(pityCol))
-				})
-				// 抽数数字
-				ui.Text(fmt.Sprintf("%d 抽", fs.PityUsed)).Style(
-					s.Width(58), s.NoShrink(true), s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(pityCol), s.TextAlign(s.End),
-				)
+				}
+
+				for _, item := range st.FiveStars {
+					fs := item
+					barPct := float32(fs.PityUsed) * 100 / float32(pityMax)
+					if barPct < 5 {
+						barPct = 5
+					}
+					if barPct > 100 {
+						barPct = 100
+					}
+					rowCol := gachaPityColor(fs.PityUsed, pityMax)
+					ui.Row().Style(
+						s.Width(s.Fill), s.Padding(6, 10), s.Radius(9),
+						s.Background(a.pal.surface), s.Align(s.Center), s.Gap(8),
+					).Children(func() {
+						if fs.Kind == "hero" {
+							if bmp := a.assets.bitmap(fmt.Sprintf("heroes/%d.webp", fs.Record.ItemID), 64); bmp != nil {
+								ui.Image(bmp).Fit(ui.Cover).Style(s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true))
+							} else {
+								a.gachaSmallBadge("角", s.RGB(205, 134, 24))
+							}
+						} else {
+							a.gachaSmallBadge("灵", s.RGB(142, 101, 218))
+						}
+						ui.Text(fs.Name).Style(s.Width(76), s.NoShrink(true), s.FontSize(12), s.FontWeight(s.Semibold), s.NoWrap(true))
+						ui.Box().Style(s.Grow(1), s.Height(8), s.Radius(999), s.Background(a.pal.paper), s.Overflow(s.Clip)).Children(func() {
+							ui.Box().Style(s.Width(s.Percent(barPct)), s.Height(s.Fill), s.Radius(999), s.Background(rowCol))
+						})
+						ui.Text(fmt.Sprintf("%d 抽", fs.PityUsed)).Style(
+							s.Width(46), s.NoShrink(true), s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(rowCol), s.TextAlign(s.End),
+						)
+						dateStr := "—"
+						if fs.Record.GachaTime > 0 {
+							dateStr = time.Unix(fs.Record.GachaTime, 0).Local().Format("01-02")
+						}
+						ui.Text(dateStr).Style(s.Width(38), s.NoShrink(true), s.FontSize(10), s.TextColor(a.pal.muted), s.TextAlign(s.End))
+					})
+				}
 			})
 		}
 	})
 }
 
-func (a *nativeApp) gachaDetailTable(st *data.GachaCategoryStats) {
-	filtered := make([]data.GachaResolvedRecord, 0, len(st.Records))
-	for _, r := range st.Records {
+// gachaDetailView 展示按卡池大类与星级筛选的分页流水明细。
+func (a *nativeApp) gachaDetailView(sum *data.GachaSummary) {
+	// 卡池大类筛选栏（支持「全部」+ 各大类）
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		a.gachaFilterChip("全部卡池", sum.TotalPulls, a.gachaState.activeType == 0, func() {
+			if a.gachaState.activeType != 0 {
+				a.gachaState.activeType = 0
+				a.gachaState.pageIndex = 0
+				a.invalidate()
+			}
+		})
+		for _, catSt := range sum.Categories {
+			st := catSt
+			a.gachaFilterChip(st.Meta.Name, st.TotalPulls, a.gachaState.activeType == st.Meta.ID, func() {
+				if a.gachaState.activeType != st.Meta.ID {
+					a.gachaState.activeType = st.Meta.ID
+					a.gachaState.pageIndex = 0
+					a.invalidate()
+				}
+			})
+		}
+	})
+
+	// 聚合目标记录（单池直接取 st.Records，全部时合并按时间倒序）
+	var records []data.GachaResolvedRecord
+	if a.gachaState.activeType == 0 {
+		for _, st := range sum.Categories {
+			records = append(records, st.Records...)
+		}
+		// 按时间从新到旧排序
+		for i := 1; i < len(records); i++ {
+			cur := records[i]
+			j := i - 1
+			for j >= 0 && (records[j].Record.GachaTime < cur.Record.GachaTime ||
+				(records[j].Record.GachaTime == cur.Record.GachaTime && records[j].Record.RecordID < cur.Record.RecordID) ||
+				(records[j].Record.GachaTime == cur.Record.GachaTime && records[j].Record.RecordID == cur.Record.RecordID && records[j].Record.SubIndex < cur.Record.SubIndex)) {
+				records[j+1] = records[j]
+				j--
+			}
+			records[j+1] = cur
+		}
+	} else if st := sum.ByType[a.gachaState.activeType]; st != nil {
+		records = st.Records
+	}
+
+	a.gachaDetailTableRecords(records)
+}
+
+func (a *nativeApp) gachaFilterChip(label string, count int, active bool, onClick func()) {
+	bg := a.pal.paper
+	fg := a.pal.ink
+	bd := a.pal.line
+	if active {
+		bg = a.pal.accentSoft
+		fg = a.pal.accent
+		bd = a.pal.accent
+	}
+	btn := motionButton().Style(
+		s.Height(32), s.Padding(0, 12), s.Radius(9),
+		s.Background(bg), s.BorderColor(bd), s.BorderWidth(1),
+		s.Align(s.Center), s.Gap(6),
+	).Children(func() {
+		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(fg), s.NoWrap(true))
+		ui.Text(fmt.Sprintf("%d", count)).Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
+	})
+	if onClick != nil {
+		btn.OnClick(onClick)
+	}
+}
+
+func (a *nativeApp) gachaDetailTableRecords(records []data.GachaResolvedRecord) {
+	filtered := make([]data.GachaResolvedRecord, 0, len(records))
+	for _, r := range records {
 		if a.gachaState.starFilter == 0 || r.Stars == a.gachaState.starFilter {
 			filtered = append(filtered, r)
 		}
@@ -708,24 +895,88 @@ func (a *nativeApp) gachaDetailTable(st *data.GachaCategoryStats) {
 
 func (a *nativeApp) gachaStatCard(title, value, hint string, valColor s.Color) {
 	ui.Column().Style(
-		s.Grow(1), s.Padding(14, 16), s.Radius(14),
+		s.Grow(1), s.Basis(0), s.MinWidth(0),
+		s.Padding(14, 16), s.Radius(14),
 		s.Background(a.pal.paper), s.BorderColor(a.pal.line), s.BorderWidth(1),
 		s.Gap(4),
 	).Children(func() {
 		ui.Text(title).Style(s.FontSize(12), s.TextColor(a.pal.muted))
-		ui.Text(value).Style(s.FontSize(22), s.FontWeight(s.Bold), s.TextColor(valColor))
+		ui.Text(value).Style(s.FontSize(21), s.FontWeight(s.Bold), s.TextColor(valColor))
 		ui.Text(hint).Style(s.FontSize(11), s.TextColor(a.pal.muted))
 	})
 }
 
-func (a *nativeApp) gachaKindBadge(label string, col s.Color) {
+func (a *nativeApp) gachaMiniMetric(label, value, sub string, valColor s.Color) {
+	ui.Column().Style(
+		s.Grow(1), s.Basis(0), s.MinWidth(0),
+		s.Padding(8, 10), s.Radius(9),
+		s.Background(a.pal.surface), s.Gap(2),
+	).Children(func() {
+		ui.Text(label).Style(s.FontSize(10), s.TextColor(a.pal.muted), s.NoWrap(true))
+		ui.Text(value).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(valColor), s.NoWrap(true))
+		ui.Text(sub).Style(s.FontSize(10), s.TextColor(a.pal.muted), s.NoWrap(true))
+	})
+}
+
+func (a *nativeApp) gachaSmallBadge(label string, col s.Color) {
 	ui.Box().Style(
-		s.Width(36), s.Height(36), s.Radius(9), s.NoShrink(true),
+		s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true),
 		s.Background(s.RGBA(col.R, col.G, col.B, 0.14)),
 		s.Align(s.Center), s.Justify(s.Center),
 	).Children(func() {
-		ui.Text(label).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(col))
+		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(col))
 	})
+}
+
+func gachaCategoryRuleText(meta data.GachaCategoryMeta) string {
+	pity := meta.Pity5
+	if pity <= 0 {
+		pity = 90
+	}
+	switch meta.ID {
+	case 1:
+		return fmt.Sprintf("角色限定 · %d 抽保底 · 100%% 不歪", pity)
+	case 2:
+		return fmt.Sprintf("灵子限定 · %d 抽保底 · 100%% 不歪", pity)
+	case 9:
+		return fmt.Sprintf("角色常驻 · %d 抽保底", pity)
+	case 10:
+		return fmt.Sprintf("灵子常驻 · %d 抽保底", pity)
+	case 8:
+		return fmt.Sprintf("新手专属 · %d 抽保底", pity)
+	default:
+		return fmt.Sprintf("%d 抽保底", pity)
+	}
+}
+
+func gachaTimeSpanText(first, last int64) string {
+	if first <= 0 || last <= 0 {
+		return ""
+	}
+	f := time.Unix(first, 0).Local()
+	l := time.Unix(last, 0).Local()
+	if f.Format("2006-01-02") == l.Format("2006-01-02") {
+		return f.Format("2006-01-02")
+	}
+	if f.Year() == l.Year() {
+		return fmt.Sprintf("%s ~ %s", f.Format("01-02"), l.Format("01-02"))
+	}
+	return fmt.Sprintf("%s ~ %s", f.Format("2006-01-02"), l.Format("2006-01-02"))
+}
+
+func gachaLuckColors(tag string) (fg, bg s.Color) {
+	switch tag {
+	case "lucky":
+		return s.RGB(28, 142, 82), s.RGBA(42, 157, 94, 0.14)
+	case "good":
+		return s.RGB(42, 134, 188), s.RGBA(56, 152, 210, 0.14)
+	case "normal":
+		return s.RGB(185, 118, 18), s.RGBA(217, 138, 28, 0.14)
+	case "unlucky":
+		return s.RGB(206, 92, 34), s.RGBA(224, 108, 44, 0.14)
+	default:
+		return s.RGB(196, 48, 48), s.RGBA(214, 69, 69, 0.14)
+	}
 }
 
 func (a *nativeApp) gachaPrimaryButton(label string, enabled bool, onClick func()) {

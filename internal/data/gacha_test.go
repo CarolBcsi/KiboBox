@@ -129,3 +129,56 @@ func TestGachaRuntimeItemMetaOverridesUnknownFutureItem(t *testing.T) {
 		t.Fatalf("unexpected five star: %+v", st2.FiveStars[0])
 	}
 }
+
+func TestAnalyzeGachaExtendedMetrics(t *testing.T) {
+	cat, err := LoadGachaCatalog()
+	if err != nil {
+		t.Fatalf("LoadGachaCatalog: %v", err)
+	}
+	// 构造弦定观测(90保底)：第 10 抽出 5★，第 40 抽（+30）出 5★，再垫 4 抽（其中第 2 抽为 4★）
+	var recs []GachaRecord
+	for i := 1; i <= 44; i++ {
+		itemType, itemID := 9, 10001 // 3★
+		if i == 10 || i == 40 {
+			itemType, itemID = 1, 104001 // 5★ 源千代
+		} else if i == 42 {
+			itemType, itemID = 1, 102001 // 4★
+		}
+		recs = append(recs, GachaRecord{
+			RecordID:  int64(i),
+			PoolID:    1002,
+			GachaType: 1,
+			ItemType:  itemType,
+			ItemID:    itemID,
+			GachaTime: int64(1700000000 + i*60),
+		})
+	}
+	arch := GachaArchive{
+		ItemMeta: map[string]GachaCatalogItem{
+			"9:10001":  {Name: "测试三星", Stars: 3, Kind: "soul"},
+			"1:102001": {Name: "测试四星", Stars: 4, Kind: "hero"},
+			"1:104001": {Name: "源千代", Stars: 5, Kind: "hero"},
+		},
+		Records: recs,
+	}
+	sum := AnalyzeGacha(arch, cat)
+	st1 := sum.ByType[1]
+	if st1 == nil {
+		t.Fatalf("missing category 1")
+	}
+	if st1.MinPity5 != 10 || st1.MaxPity5 != 30 {
+		t.Fatalf("expected min/max pity5 = 10/30, got %d/%d", st1.MinPity5, st1.MaxPity5)
+	}
+	if st1.CurrentPity5 != 4 || st1.CurrentPity4 != 2 {
+		t.Fatalf("expected current pity 5/4 = 4/2, got %d/%d", st1.CurrentPity5, st1.CurrentPity4)
+	}
+	if st1.LuckLevel != "欧皇" || st1.LuckTag != "lucky" {
+		t.Fatalf("expected lucky grade for 20/90 avg, got %s (%s)", st1.LuckLevel, st1.LuckTag)
+	}
+	if sum.LimitedPulls != 44 || sum.Limited5 != 2 || sum.LimitedAvgPity5 != 20 {
+		t.Fatalf("unexpected limited summary: pulls=%d 5*=%d avg=%.1f", sum.LimitedPulls, sum.Limited5, sum.LimitedAvgPity5)
+	}
+	if st1.FirstTime != 1700000060 || st1.LastTime != 1700000000+44*60 {
+		t.Fatalf("unexpected time span: %d..%d", st1.FirstTime, st1.LastTime)
+	}
+}
