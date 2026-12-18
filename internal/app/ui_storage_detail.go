@@ -189,17 +189,25 @@ func (a *nativeApp) storageDetailUsage(row *nativeStorageRow) {
 
 func (a *nativeApp) storageDetailUpstream(row *nativeStorageRow, rows []nativeStorageRow) {
 	materials := []nativeMaterial{}
+	optionMode := false
 	craft := a.craftByName[row.Item.Name]
 	food := a.foodByName(row.Item.Name)
 	if craft != nil {
 		materials = craft.Materials
+		if len(materials) == 0 && len(craft.MaterialOptions) > 0 {
+			// 任选其一配方（元素微粒转化），与加工页详情保持一致。
+			materials = craft.MaterialOptions
+			optionMode = true
+		}
 	} else if food != nil && len(food.Recipes) > 0 {
 		for _, requirement := range food.Recipes[0].Required {
 			materials = append(materials, nativeMaterial{Name: requirement.Name, Quantity: requirement.Quantity})
 		}
 	}
 	count := ""
-	if len(materials) > 0 {
+	if optionMode {
+		count = fmt.Sprintf("任选 1 种 · 共 %d 种", len(materials))
+	} else if len(materials) > 0 {
 		count = fmt.Sprintf("%d 种材料", len(materials))
 	}
 	a.storageSectionBlock(func() {
@@ -349,6 +357,14 @@ func (a *nativeApp) storageDetailDownstream(row *nativeStorageRow, rows []native
 				if material.Name == row.Item.Name {
 					quantity = material.Quantity
 					break
+				}
+			}
+			if quantity == 0 {
+				for _, material := range use.MaterialOptions {
+					if material.Name == row.Item.Name {
+						quantity = material.Quantity
+						break
+					}
 				}
 			}
 			craftUse := use

@@ -116,8 +116,12 @@ func (a *nativeApp) applyMarketData(source, date string, todayTags, tomorrowTags
 	todayCopy := cloneStringSlice(todayTags)
 	tomorrowCopy := cloneStringSlice(tomorrowTags)
 
-	if date != "" && date != a.settings.MarketDate {
-		// 跨日后解除上一次的「清空」锁定，允许自动刷新新一天的行情。
+	if date != "" && a.settings.MarketDate != "" && date < a.settings.MarketDate {
+		// 日期不倒退保护：即使是 force 同步也不允许旧日期快照覆盖更新的行情设置。
+		return false
+	}
+	if date != "" && a.settings.MarketDate != "" && date > a.settings.MarketDate {
+		// 仅在真正跨入更新的游戏日时解除上一次的「清空」锁定，允许自动刷新新一天的行情。
 		a.homeState.marketCleared = false
 	}
 
@@ -139,7 +143,11 @@ func (a *nativeApp) applyMarketData(source, date string, todayTags, tomorrowTags
 		settingsChanged = true
 	}
 	a.homeState.marketMult = defaultMult
-	a.homeState.onlinePrices = cloneIntMap(itemPrices)
+	if forceBoosts || !a.homeState.marketCleared {
+		// 手动倍率与明日模式本身不使用 onlinePrices，只要未被用户清空就同步更新精确售价元数据，
+		// 保证切回「今日实价」时立刻拿到最新日期的售价。
+		a.homeState.onlinePrices = cloneIntMap(itemPrices)
+	}
 
 	applyBoosts := a.homeState.marketMode != 2 && (forceBoosts || !a.homeState.marketCleared)
 	activeTags := todayCopy
@@ -404,6 +412,9 @@ func (a *nativeApp) buildCraftLookups() {
 			for _, material := range item.Materials {
 				a.craftMaterialUses[material.Name]++
 			}
+			for _, material := range item.MaterialOptions {
+				a.craftMaterialUses[material.Name]++
+			}
 		}
 	}
 }
@@ -511,7 +522,7 @@ func (a *nativeApp) storageUsageOf(item nativeInventoryItem, group string, fromS
 			facility = recipe.Facilities[0]
 		}
 		head := ""
-		if len(recipe.Materials) > 0 {
+		if len(recipe.Materials) > 0 || len(recipe.MaterialOptions) > 0 {
 			head = fmt.Sprintf("在%s加工产出", facility)
 		} else {
 			head = fmt.Sprintf("在%s产出（无配方）", facility)
@@ -553,6 +564,16 @@ func (a *nativeApp) storageUsageOf(item nativeInventoryItem, group string, fromS
 }
 
 func (a *nativeApp) craftInfo(item *nativeCraftItem) nativeCraftInfo {
+	if len(item.Materials) == 0 && len(item.MaterialOptions) > 0 {
+		// 任选其一配方：可做轮数为各结构选项可转化轮数之和。
+		rounds := float64(0)
+		for _, option := range item.MaterialOptions {
+			if option.Quantity > 0 {
+				rounds += float64(int(a.stock[option.Name] / option.Quantity))
+			}
+		}
+		return nativeCraftInfo{Rounds: rounds, HasInfo: true}
+	}
 	if len(item.Materials) == 0 {
 		return nativeCraftInfo{}
 	}

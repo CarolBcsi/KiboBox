@@ -21,6 +21,40 @@
       "duration": 6.0,
       "outputQty": 1.0,
       "materials": [],
+      "materialOptions": [
+        {
+          "name": "水元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "火元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "风元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "冰元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "雷元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "木元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "光元素微粒",
+          "quantity": 1.0
+        },
+        {
+          "name": "暗元素微粒",
+          "quantity": 1.0
+        }
+      ],
       "materialsFrom": "game-lua",
       "sellPrice": null,
       "currency": "",
@@ -40,6 +74,40 @@
       "duration": 6.0,
       "outputQty": 1.0,
       "materials": [],
+      "materialOptions": [
+        {
+          "name": "地元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "火元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "风元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "冰元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "雷元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "木元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "光元素微粒",
+          "quantity": 1.0
+        },
+        {
+          "name": "暗元素微粒",
+          "quantity": 1.0
+        }
+      ],
       "materialsFrom": "game-lua",
       "sellPrice": null,
       "currency": "",
@@ -59,6 +127,40 @@
       "duration": 6.0,
       "outputQty": 1.0,
       "materials": [],
+      "materialOptions": [
+        {
+          "name": "地元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "水元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "风元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "冰元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "雷元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "木元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "光元素微粒",
+          "quantity": 1.0
+        },
+        {
+          "name": "暗元素微粒",
+          "quantity": 1.0
+        }
+      ],
       "materialsFrom": "game-lua",
       "sellPrice": null,
       "currency": "",
@@ -78,6 +180,40 @@
       "duration": 6.0,
       "outputQty": 1.0,
       "materials": [],
+      "materialOptions": [
+        {
+          "name": "地元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "水元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "火元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "冰元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "雷元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "木元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "光元素微粒",
+          "quantity": 1.0
+        },
+        {
+          "name": "暗元素微粒",
+          "quantity": 1.0
+        }
+      ],
       "materialsFrom": "game-lua",
       "sellPrice": null,
       "currency": "",
@@ -97,6 +233,40 @@
       "duration": 6.0,
       "outputQty": 1.0,
       "materials": [],
+      "materialOptions": [
+        {
+          "name": "地元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "水元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "火元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "风元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "雷元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "木元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "光元素微粒",
+          "quantity": 1.0
+        },
+        {
+          "name": "暗元素微粒",
+          "quantity": 1.0
+        }
+      ],
       "materialsFrom": "game-lua",
       "sellPrice": null,
       "currency": "",
@@ -116,6 +286,40 @@
       "duration": 6.0,
       "outputQty": 1.0,
       "materials": [],
+      "materialOptions": [
+        {
+          "name": "地元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "水元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "火元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "风元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "冰元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "木元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "光元素微粒",
+          "quantity": 1.0
+        },
+        {
+          "name": "暗元素微粒",
+          "quantity": 1.0
+        }
+      ],
       "materialsFrom": "game-lua",
       "sellPrice": null,
       "currency": "",
@@ -135,6 +339,40 @@
       "duration": 6.0,
       "outputQty": 1.0,
       "materials": [],
+      "materialOptions": [
+        {
+          "name": "地元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "水元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "火元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "风元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "冰元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "雷元素微粒",
+          "quantity": 3.0
+        },
+        {
+          "name": "光元素微粒",
+          "quantity": 1.0
+        },
+        {
+          "name": "暗元素微粒",
+          "quantity": 1.0
+        }
+      ],
       "materialsFrom": "game-lua",
       "sellPrice": null,
       "currency": "",
@@ -154,6 +392,40 @@
       "duration": 6.0,
       "outputQty": 1.0,
       "materials": [],
+      "materialOptions": [
+        {
+          "name": "地元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "水元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "火元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "风元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "冰元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "雷元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "木元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "暗元素微粒",
+          "quantity": 3.0
+        }
+      ],
       "materialsFrom": "game-lua",
       "sellPrice": null,
       "currency": "",
@@ -173,6 +445,40 @@
       "duration": 6.0,
       "outputQty": 1.0,
       "materials": [],
+      "materialOptions": [
+        {
+          "name": "地元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "水元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "火元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "风元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "冰元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "雷元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "木元素微粒",
+          "quantity": 10.0
+        },
+        {
+          "name": "光元素微粒",
+          "quantity": 3.0
+        }
+      ],
       "materialsFrom": "game-lua",
       "sellPrice": null,
       "currency": "",

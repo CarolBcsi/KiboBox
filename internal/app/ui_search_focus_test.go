@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -57,7 +58,7 @@ func TestSearchKeepsFocus(t *testing.T) {
 	}
 	tt.Type("木")
 	tt.Frame()
-	if err := tt.Click("全部设施 99"); err != nil {
+	if err := tt.Click(fmt.Sprintf("全部设施 %d", len(app.crafting.Items))); err != nil {
 		t.Fatalf("click facility chip: %v", err)
 	}
 	tt.Frame()

@@ -449,18 +449,20 @@ func (a *nativeApp) searchField(placeholder string, sig *ui.Signal[string], extr
 			s.FontSize(12.5), s.TextColor(a.pal.ink),
 		)
 		a.bindSearchInput(placeholder, el)
-		if sig.Peek() != "" {
-			clearBtn := closeButton().Label("清空搜索").Style(
-				s.Width(20), s.Height(20), s.Radius(10), s.NoShrink(true),
-				s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
-				s.Hover(s.Background(a.pal.hover)),
-			).Children(func() {
-				ui.Icon(iconClose).Style(s.Width(11), s.Height(11), s.TextColor(a.pal.muted))
-			})
-			clearBtn.OnClick(func() {
-				sig.Set("")
-			})
-		}
+		ui.Dynamic(func() {
+			if sig.Get() != "" {
+				clearBtn := closeButton().Label("清空搜索").Style(
+					s.Width(20), s.Height(20), s.Radius(10), s.NoShrink(true),
+					s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
+					s.Hover(s.Background(a.pal.hover)),
+				).Children(func() {
+					ui.Icon(iconClose).Style(s.Width(11), s.Height(11), s.TextColor(a.pal.muted))
+				})
+				clearBtn.OnClick(func() {
+					sig.Set("")
+				})
+			}
+		})
 	})
 }
 

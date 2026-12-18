@@ -90,6 +90,14 @@ func (a *nativeApp) filteredCraftItems() []*nativeCraftItem {
 						break
 					}
 				}
+				for _, material := range item.MaterialOptions {
+					if matched {
+						break
+					}
+					if strings.Contains(material.Name, query) {
+						matched = true
+					}
+				}
 			}
 			if !matched {
 				continue

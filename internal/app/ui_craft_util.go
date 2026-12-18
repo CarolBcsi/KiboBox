@@ -47,6 +47,14 @@ func (a *nativeApp) craftUses(name string) []*nativeCraftItem {
 				break
 			}
 		}
+		if len(item.Materials) == 0 {
+			for _, material := range item.MaterialOptions {
+				if material.Name == name {
+					out = append(out, item)
+					break
+				}
+			}
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

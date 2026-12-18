@@ -177,6 +177,8 @@ type nativeCraftItem struct {
 	CurrentDuration float64          `json:"currentDuration"`
 	OutputQty       float64          `json:"outputQty"`
 	Materials       []nativeMaterial `json:"materials"`
+	// MaterialOptions 是「任选其一」的替代材料（元素微粒转化等），每轮只消耗其中一种。
+	MaterialOptions []nativeMaterial `json:"materialOptions"`
 	SellPrice       *float64         `json:"sellPrice"`
 	Image           string           `json:"image"`
 }

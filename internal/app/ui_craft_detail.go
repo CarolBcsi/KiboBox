@@ -171,9 +171,17 @@ func (a *nativeApp) craftDetailMaterials(item *nativeCraftItem, items []*nativeC
 	count := ""
 	if len(item.Materials) > 0 {
 		count = fmt.Sprintf("%d 种材料", len(item.Materials))
+	} else if len(item.MaterialOptions) > 0 {
+		count = fmt.Sprintf("任选 1 种 · 共 %d 种", len(item.MaterialOptions))
 	}
 	a.craftDetailSectionBlock(func() {
 		a.craftDetailSectionHead("配方 · 上游", count)
+		if len(item.Materials) == 0 && len(item.MaterialOptions) > 0 {
+			for i := range item.MaterialOptions {
+				a.craftMaterialRow(item.MaterialOptions[i], i == len(item.MaterialOptions)-1, items)
+			}
+			return
+		}
 		if len(item.Materials) == 0 {
 			ui.Text("无加工配方，直接获取。").Style(s.FontSize(12.5), s.TextColor(a.pal.muted), s.Padding(7, 0))
 			return
@@ -325,6 +333,14 @@ func (a *nativeApp) craftDetailUses(item *nativeCraftItem, items []*nativeCraftI
 				if material.Name == item.Name {
 					quantity = material.Quantity
 					break
+				}
+			}
+			if quantity == 0 {
+				for _, material := range recipe.MaterialOptions {
+					if material.Name == item.Name {
+						quantity = material.Quantity
+						break
+					}
 				}
 			}
 			info := a.craftInfo(recipe)

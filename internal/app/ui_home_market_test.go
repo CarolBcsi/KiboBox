@@ -50,13 +50,16 @@ func TestSyncMarketFromInventoryAutoAndClearedGuard(t *testing.T) {
 		t.Fatalf("unexpected onlinePrices: %#v", app.homeState.onlinePrices)
 	}
 
-	// 用户点击「清空」后，同日后台自动同步不应强行恢复加成
+	// 用户点击「清空」后，同日后台自动同步不应强行恢复加成或精确售价
 	app.settings.MarketBoosts = map[string]float64{}
 	app.homeState.onlinePrices = nil
 	app.homeState.marketCleared = true
 	app.syncMarketFromInventory(false)
 	if len(app.settings.MarketBoosts) != 0 {
 		t.Fatalf("expected background sync to respect marketCleared, got %#v", app.settings.MarketBoosts)
+	}
+	if len(app.homeState.onlinePrices) != 0 {
+		t.Fatalf("expected background sync to keep onlinePrices empty while cleared, got %#v", app.homeState.onlinePrices)
 	}
 
 	// 主动 force 同步（如点击「同步」按钮）应立即恢复加成并生成提示
@@ -96,6 +99,7 @@ func TestSyncMarketRespectsManualMultiplierMode(t *testing.T) {
 	app.homeState.marketMode = 2
 	app.homeState.marketLabel = "手动倍率"
 	app.settings.MarketBoosts = map[string]float64{"金麦": 1.5}
+	app.homeState.onlinePrices = map[string]int{"9002901": 18}
 
 	app.syncMarketFromInventory(false)
 	if app.settings.MarketBoosts["金麦"] != 1.5 || len(app.settings.MarketBoosts) != 1 {
@@ -103,6 +107,9 @@ func TestSyncMarketRespectsManualMultiplierMode(t *testing.T) {
 	}
 	if len(app.settings.TodayMarketTags) != 3 || len(app.settings.TomorrowTags) != 3 {
 		t.Fatalf("expected metadata tags still updated in manual mode")
+	}
+	if app.homeState.onlinePrices["9002901"] != 24 {
+		t.Fatalf("expected onlinePrices refreshed in manual mode for switching back, got %#v", app.homeState.onlinePrices)
 	}
 }
 
@@ -134,5 +141,33 @@ func TestSyncMarketButtonUsesCachedTodayGameMarketOffline(t *testing.T) {
 	}
 	if app.settings.MarketSource != "game" || app.settings.MarketBoosts["金麦"] != 1.35 {
 		t.Fatalf("expected cached game market applied, got source=%q boosts=%#v", app.settings.MarketSource, app.settings.MarketBoosts)
+	}
+}
+
+func TestSyncMarketFromInventorySkipsStaleCacheDate(t *testing.T) {
+	app := newTestMarketApp(t, &nativeMarket{
+		Date:         "2026-12-18",
+		TodayTags:    []string{"金麦"},
+		TomorrowTags: []string{"新月薯"},
+		DefaultMult:  1.35,
+		ItemPrices:   map[string]int{"9002901": 24},
+	})
+	app.settings.MarketDate = "2026-12-19"
+	app.settings.MarketSource = "online"
+	app.settings.TodayMarketTags = []string{"新月薯"}
+	app.settings.MarketBoosts = map[string]float64{}
+	app.homeState.marketCleared = true
+
+	if app.syncMarketFromInventory(false) {
+		t.Fatalf("expected stale cache date 2026-12-18 to be skipped against 2026-12-19")
+	}
+	if app.syncMarketFromInventory(true) {
+		t.Fatalf("expected stale cache date 2026-12-18 also blocked when force=true")
+	}
+	if app.settings.MarketDate != "2026-12-19" || app.settings.MarketSource != "online" {
+		t.Fatalf("expected newer settings preserved, got date=%q source=%q", app.settings.MarketDate, app.settings.MarketSource)
+	}
+	if !app.homeState.marketCleared {
+		t.Fatalf("expected stale cache not to reset marketCleared")
 	}
 }

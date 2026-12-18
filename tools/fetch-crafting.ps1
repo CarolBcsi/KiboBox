@@ -12,29 +12,58 @@ Add-Type -AssemblyName System.IO.Compression
 
 $root = Split-Path -Parent $PSScriptRoot
 $srcPath = Join-Path $root "assets\data\homestead_data.json"
+$srcGzPath = Join-Path $root "assets\data\homestead_data.json.gz"
 $outPath = Join-Path $root "assets\data\crafting.json"
 
-$src = Get-Content $srcPath -Raw | ConvertFrom-Json
-$products = $src.products | Where-Object { $_.outputType -eq "物品" }
-Write-Host "物品类产物：$($products.Count) 条"
-
-function Get-ItemDetail([string]$id) {
-  $tmp = Join-Path $env:TEMP "craft-detail-$id.json.gz"
-  Invoke-WebRequest -Uri "https://promilia.wiki/content/v2/details/items/$id.json.gz" `
-    -Headers @{ "User-Agent" = "Mozilla/5.0 KogyokuBox/0.1 (+crafting)" } `
-    -OutFile $tmp -TimeoutSec 20
-  $in = [System.IO.File]::OpenRead($tmp)
+if (Test-Path $srcPath) {
+  $src = Get-Content $srcPath -Raw | ConvertFrom-Json
+} elseif (Test-Path $srcGzPath) {
+  $in = [System.IO.File]::OpenRead($srcGzPath)
   try {
     $gz = New-Object System.IO.Compression.GzipStream($in, [System.IO.Compression.CompressionMode]::Decompress)
     $sr = New-Object System.IO.StreamReader($gz)
-    try { $text = $sr.ReadToEnd() } finally { $sr.Dispose(); $gz.Dispose() }
-  } finally { $in.Dispose(); Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
-  return $text | ConvertFrom-Json
+    try { $src = $sr.ReadToEnd() | ConvertFrom-Json } finally { $sr.Dispose(); $gz.Dispose() }
+  } finally { $in.Dispose() }
+} else {
+  throw "找不到 homestead_data.json 或 homestead_data.json.gz"
 }
 
-$rows = New-Object System.Collections.Generic.List[object]
-$failed = New-Object System.Collections.Generic.List[string]
-$index = 0
+# 元素微粒在游戏内为「3 个任意其他微粒转化」的动态配方，不消耗单一固定材料，
+# 源表 homestead_data 里 outputId 为空且图标指向旧路径，这里显式对齐 crafting.json 的 700~708 映射。
+$particleMeta = @{
+  "product-160002" = @{ outputId = "700"; image = "/data/craft/700.webp" } # 地元素微粒
+  "product-160003" = @{ outputId = "701"; image = "/data/craft/701.webp" } # 水元素微粒
+  "product-160004" = @{ outputId = "702"; image = "/data/craft/702.webp" } # 火元素微粒
+  "product-160005" = @{ outputId = "703"; image = "/data/craft/703.webp" } # 风元素微粒
+  "product-160006" = @{ outputId = "704"; image = "/data/craft/704.webp" } # 冰元素微粒
+  "product-160007" = @{ outputId = "705"; image = "/data/craft/705.webp" } # 雷元素微粒
+  "product-160008" = @{ outputId = "706"; image = "/data/craft/706.webp" } # 木元素微粒
+  "product-160009" = @{ outputId = "707"; image = "/data/craft/707.webp" } # 光元素微粒
+  "product-160010" = @{ outputId = "708"; image = "/data/craft/708.webp" } # 暗元素微粒
+}
+
+$particleOptions = @{
+  "product-160002" = "701x3,702x3,703x3,704x3,705x3,706x3,707x1,708x1"
+  "product-160003" = "700x3,702x3,703x3,704x3,705x3,706x3,707x1,708x1"
+  "product-160004" = "700x3,701x3,703x3,704x3,705x3,706x3,707x1,708x1"
+  "product-160005" = "700x3,701x3,702x3,704x3,705x3,706x3,707x1,708x1"
+  "product-160006" = "700x3,701x3,702x3,703x3,705x3,706x3,707x1,708x1"
+  "product-160007" = "700x3,701x3,702x3,703x3,704x3,706x3,707x1,708x1"
+  "product-160008" = "700x3,701x3,702x3,703x3,704x3,705x3,707x1,708x1"
+  "product-160009" = "700x10,701x10,702x10,703x10,704x10,705x10,706x10,708x3"
+  "product-160010" = "700x10,701x10,702x10,703x10,704x10,705x10,706x10,707x3"
+}
+$particleNames = @{ "700" = "地元素微粒"; "701" = "水元素微粒"; "702" = "火元素微粒"; "703" = "风元素微粒"; "704" = "冰元素微粒"; "705" = "雷元素微粒"; "706" = "木元素微粒"; "707" = "光元素微粒"; "708" = "暗元素微粒" }
+
+$existingById = @{}
+if (Test-Path $outPath) {
+  try {
+    $prevCraft = Get-Content $outPath -Raw | ConvertFrom-Json
+    foreach ($it in @($prevCraft.items)) {
+      if ($it -and $it.id) { $existingById[[string]$it.id] = $it }
+    }
+  } catch {}
+}
 
 $furnaceProductIds = @(
   "product-160002", # 地元素微粒
@@ -55,11 +84,35 @@ $furnaceProductIds = @(
   "product-307001"  # 完整的兽皮
 )
 
+$products = $src.products | Where-Object { $_.outputType -eq "物品" -or ($furnaceProductIds -contains [string]$_.id) }
+Write-Host "目标加工产物：$($products.Count) 条"
+
+function Get-ItemDetail([string]$id) {
+  $tmp = Join-Path $env:TEMP "craft-detail-$id.json.gz"
+  Invoke-WebRequest -Uri "https://promilia.wiki/content/v2/details/items/$id.json.gz" `
+    -Headers @{ "User-Agent" = "Mozilla/5.0 KogyokuBox/0.1 (+crafting)" } `
+    -OutFile $tmp -TimeoutSec 20
+  $in = [System.IO.File]::OpenRead($tmp)
+  try {
+    $gz = New-Object System.IO.Compression.GzipStream($in, [System.IO.Compression.CompressionMode]::Decompress)
+    $sr = New-Object System.IO.StreamReader($gz)
+    try { $text = $sr.ReadToEnd() } finally { $sr.Dispose(); $gz.Dispose() }
+  } finally { $in.Dispose(); Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+  return $text | ConvertFrom-Json
+}
+
+$rows = New-Object System.Collections.Generic.List[object]
+$failed = New-Object System.Collections.Generic.List[string]
+$index = 0
+
 foreach ($p in $products) {
   $index++
   $id = [string]$p.outputId
+  $isParticleResource = ($p.outputType -ne "物品") -and ($furnaceProductIds -contains [string]$p.id)
   $detail = $null
-  try { $detail = Get-ItemDetail $id } catch { $failed.Add("$($p.name) ($id)") }
+  if (-not $isParticleResource) {
+    try { $detail = Get-ItemDetail $id } catch { $failed.Add("$($p.name) ($id)") }
+  }
   Write-Progress -Activity "抓取物品详情" -Status "$index / $($products.Count)  $($p.name)" -PercentComplete ($index * 100 / $products.Count)
 
   $facilities = @()
@@ -109,8 +162,29 @@ foreach ($p in $products) {
     $recipeSource = "homestead-summary"
   }
 
+  $img = [string]$p.image
   if ($furnaceProductIds -contains [string]$p.id) {
     $facilities = @("元素石炉")
+  }
+  if ($isParticleResource) {
+    if ($particleMeta.ContainsKey([string]$p.id)) {
+      $id = [string]$particleMeta[[string]$p.id].outputId
+      $img = [string]$particleMeta[[string]$p.id].image
+    }
+    if (-not $tier) { $tier = "1星" }
+    if (-not $category) { $category = "元素微粒" }
+    if (-not $recipeSource) { $recipeSource = "game-lua" }
+  }
+  $tab = ""
+  $materialOptions = @()
+  if ($particleOptions.ContainsKey([string]$p.id)) {
+    foreach ($part in $particleOptions[[string]$p.id].Split(",")) {
+      $kv = $part.Split("x")
+      $materialOptions += [pscustomobject]@{ name = [string]$particleNames[$kv[0]]; quantity = [double]$kv[1] }
+    }
+  }
+  if ($existingById.ContainsKey([string]$p.id) -and $existingById[[string]$p.id].tab) {
+    $tab = [string]$existingById[[string]$p.id].tab
   }
 
   $rows.Add([pscustomobject]@{
@@ -124,17 +198,23 @@ foreach ($p in $products) {
     duration  = [double]$p.duration
     outputQty = [double]$p.outputQty
     materials = @($recipeMaterials)
+    materialOptions = @($materialOptions)
     materialsFrom = $recipeSource
     sellPrice = $sellPrice
     currency  = $currency
-    image     = [string]$p.image
+    image     = $img
+    tab       = $tab
   })
 }
 
 Write-Progress -Activity "抓取物品详情" -Completed
 
 $missing = New-Object System.Collections.Generic.List[string]
-foreach ($row in $rows) { if (@($row.materials).Count -eq 0) { $missing.Add([string]$row.name) } }
+foreach ($row in $rows) {
+  if (@($row.materials).Count -eq 0 -and $row.materialsFrom -ne "game-lua") {
+    $missing.Add([string]$row.name)
+  }
+}
 
 $itemsArr = $rows.ToArray()
 $missingArr = $missing.ToArray()
