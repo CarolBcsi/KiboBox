@@ -283,6 +283,7 @@ type nativeHomeState struct {
 	marketMode     int
 	marketMult     float64
 	marketSyncing  bool
+	marketCleared  bool
 	multiplier     float64
 	multiApplied   float64
 	productionOpen   *ui.Signal[bool]

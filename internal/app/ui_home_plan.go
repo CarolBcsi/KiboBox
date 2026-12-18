@@ -5,6 +5,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -134,7 +135,14 @@ func (a *nativeApp) marketStrip() {
 		ui.Text(tomorrow).Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
 		date := "未同步"
 		if a.settings.MarketDate != "" {
-			date = "同步 " + a.settings.MarketDate
+			switch a.settings.MarketSource {
+			case "game":
+				date = "游戏同步 " + a.settings.MarketDate
+			case "online":
+				date = "接口同步 " + a.settings.MarketDate
+			default:
+				date = "同步 " + a.settings.MarketDate
+			}
 		}
 		ui.Text(date).Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
 		ui.Box().Style(s.Grow(1))
@@ -176,6 +184,7 @@ func (a *nativeApp) marketStrip() {
 		clear.OnClick(func() {
 			a.settings.MarketBoosts = map[string]float64{}
 			a.homeState.onlinePrices = nil
+			a.homeState.marketCleared = true
 			a.homeState.noticeText = "已清空行情加成与精确售价，按基础价计算。"
 			a.saveCookSettings()
 			a.invalidate()
@@ -199,13 +208,17 @@ func (a *nativeApp) applyMarketLabel() {
 		}
 	}
 	a.homeState.marketMode = want
+	a.homeState.marketCleared = false
 	boosts := map[string]float64{}
 	switch want {
 	case 0:
-		// main 切回今日实价时用同步接口返回的 marketMult，只有明日预估固定 1.35。
+		// main 切回今日实价时用同步接口/游戏返回的 marketMult，只有明日预估固定 1.35。
 		mult := a.homeState.marketMult
 		if mult <= 0 {
 			mult = 1.35
+		}
+		if a.homeState.onlinePrices == nil && a.settings.MarketSource == "game" && a.inventory != nil && a.inventory.Market != nil {
+			a.homeState.onlinePrices = cloneIntMap(a.inventory.Market.ItemPrices)
 		}
 		for _, tag := range a.settings.TodayMarketTags {
 			boosts[tag] = mult
@@ -248,47 +261,94 @@ func (a *nativeApp) syncMarket() {
 	if a.homeState.marketSyncing {
 		return
 	}
-	a.homeState.marketSyncing = true
-	a.homeState.noticeText = "正在从星原档案室同步今日实时行情…"
-	a.invalidate()
-	applyResult := func(result onlineMarketResult, err error) {
+	a.homeState.marketCleared = false
+
+	applyOnlineResult := func(result onlineMarketResult, err error) {
 		a.homeState.marketSyncing = false
 		if err != nil {
 			a.homeState.noticeText = "行情同步失败：" + err.Error()
 			a.invalidate()
 			return
 		}
-		if result.DefaultMult <= 0 {
-			result.DefaultMult = 1.35
-		}
-		boosts := map[string]float64{}
-		tags := result.TodayTags
-		if a.homeState.marketMode == 1 {
-			tags = result.TomorrowTags
-		}
-		for _, tag := range tags {
-			boosts[tag] = result.DefaultMult
-		}
-		a.settings.MarketBoosts = boosts
-		a.settings.MarketDate = result.Date
-		a.settings.TodayMarketTags = result.TodayTags
-		a.settings.TomorrowTags = result.TomorrowTags
-		a.homeState.marketMult = result.DefaultMult
-		a.homeState.onlinePrices = result.ItemPrices
-		exact := len(result.ItemPrices)
-		if len(tags) == 0 {
-			a.homeState.noticeText = fmt.Sprintf("已同步 %s，但接口没有返回加成标签", result.Date)
-		} else if exact > 0 {
-			a.homeState.noticeText = fmt.Sprintf("已同步 %s：%s（×%s，精确售价 %d 条）", result.Date, strings.Join(tags, "、"), cookMultText(result.DefaultMult), exact)
-		} else {
-			a.homeState.noticeText = fmt.Sprintf("已同步 %s：%s（×%s）", result.Date, strings.Join(tags, "、"), cookMultText(result.DefaultMult))
-		}
-		a.saveCookSettings()
+		a.applyMarketData("online", result.Date, result.TodayTags, result.TomorrowTags, result.DefaultMult, result.ItemPrices, true, true)
 		a.invalidate()
 	}
+
+	// 1. 若游戏同步桥已就绪，优先直接向插件拉取最新实时行情（失败或旧版插件不含行情时自动回落在线接口）。
+	if a.win != nil && a.petBridgeSyncEnabled() && a.petBridgeAvailable() &&
+		!a.refreshBusy && !a.petPluginRefreshing && !a.petAutoSyncBusy && !a.petPluginBusy {
+		if _, entry, err := installedPetPlugin(configRoot(), a.settings.PetPluginPackage); err == nil {
+			a.homeState.marketSyncing = true
+			a.homeState.noticeText = "正在从游戏同步今日集市行情…"
+			a.invalidate()
+			go func() {
+				snapshot, snapErr := readPetPluginSnapshotWithScope(entry, "full")
+				if snapErr == nil && snapshot != nil {
+					if !snapshot.Unchanged && snapshot.Inventory != nil && hasValidInventoryMarket(snapshot.Inventory.Market) {
+						if a.win == nil {
+							return
+						}
+						a.win.Update(func() {
+							a.homeState.marketSyncing = false
+							a.homeState.marketCleared = false
+							a.applyPetPluginSnapshot(snapshot)
+							a.syncMarketFromInventory(true)
+							a.invalidate()
+						})
+						return
+					}
+					if snapshot.Unchanged {
+						if a.win == nil {
+							return
+						}
+						applied := false
+						done := make(chan struct{})
+						a.win.Update(func() {
+							if a.inventory != nil && hasValidInventoryMarket(a.inventory.Market) {
+								a.homeState.marketSyncing = false
+								a.homeState.marketCleared = false
+								a.syncMarketFromInventory(true)
+								a.invalidate()
+								applied = true
+							}
+							close(done)
+						})
+						<-done
+						if applied {
+							return
+						}
+					}
+				}
+				// 插件不可用、采集失败或旧版插件未返回行情字段，自动回落到星原档案室接口。
+				result, err := syncOnlineMarket()
+				if a.win == nil {
+					return
+				}
+				a.win.Update(func() {
+					applyOnlineResult(result, err)
+				})
+			}()
+			return
+		}
+	}
+
+	// 2. 游戏未连线时，若本地快照里已有今天的游戏行情，直接恢复，无需联网等待。
+	if a.inventoryErr == nil && a.inventory != nil && hasValidInventoryMarket(a.inventory.Market) {
+		mDate := strings.TrimSpace(a.inventory.Market.Date)
+		if mDate == "" || mDate == currentGameMarketDate(time.Now()) {
+			a.syncMarketFromInventory(true)
+			a.invalidate()
+			return
+		}
+	}
+
+	// 3. 兜底：走星原档案室在线接口。
+	a.homeState.marketSyncing = true
+	a.homeState.noticeText = "正在从星原档案室同步今日实时行情…"
+	a.invalidate()
 	if a.win == nil {
 		result, err := syncOnlineMarket()
-		applyResult(result, err)
+		applyOnlineResult(result, err)
 		return
 	}
 	go func() {
@@ -297,7 +357,7 @@ func (a *nativeApp) syncMarket() {
 			return
 		}
 		a.win.Update(func() {
-			applyResult(result, err)
+			applyOnlineResult(result, err)
 		})
 	}()
 }

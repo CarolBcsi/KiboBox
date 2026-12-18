@@ -42,6 +42,7 @@ type UserSettings struct {
 	CraftTimeReductPct  float64            `json:"craftTimeReductPct"`
 	MarketBoosts        map[string]float64 `json:"marketBoosts"`
 	MarketDate          string             `json:"marketDate,omitempty"`
+	MarketSource        string             `json:"marketSource,omitempty"`
 	TodayMarketTags     []string           `json:"todayMarketTags,omitempty"`
 	TomorrowTags        []string           `json:"tomorrowMarketTags,omitempty"`
 	Favorites           []string           `json:"favorites"`

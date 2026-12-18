@@ -46,6 +46,164 @@ func (a *nativeApp) syncCookPlotsFromInventory() {
 			_ = (SettingsService{}).Save(a.settings)
 		}
 	}
+	a.syncMarketFromInventory(false)
+}
+
+// currentGameMarketDate 按游戏凌晨 04:00 跨日规则返回当前行情日期（YYYY-MM-DD）。
+func currentGameMarketDate(now time.Time) string {
+	return now.Add(-4 * time.Hour).Format("2006-01-02")
+}
+
+func cloneStringSlice(src []string) []string {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([]string, len(src))
+	copy(out, src)
+	return out
+}
+
+func cloneIntMap(src map[string]int) map[string]int {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make(map[string]int, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
+}
+
+func stringSlicesEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func floatMapsEqual(a, b map[string]float64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if bv, ok := b[k]; !ok || bv != v {
+			return false
+		}
+	}
+	return true
+}
+
+func hasValidInventoryMarket(m *nativeMarket) bool {
+	if m == nil {
+		return false
+	}
+	return len(m.TodayTags) > 0 || len(m.TomorrowTags) > 0 || len(m.ItemPrices) > 0
+}
+
+// applyMarketData 统一应用来自游戏插件或在线接口的行情数据。
+// forceBoosts 为 false 时，若用户主动点过「清空」则只更新底层元数据而不强行恢复加成；
+// 处于「手动倍率」模式时同样不覆盖用户的手动倍率设置。
+func (a *nativeApp) applyMarketData(source, date string, todayTags, tomorrowTags []string, defaultMult float64, itemPrices map[string]int, updateNotice, forceBoosts bool) bool {
+	if defaultMult <= 0 {
+		defaultMult = 1.35
+	}
+	date = strings.TrimSpace(date)
+	todayCopy := cloneStringSlice(todayTags)
+	tomorrowCopy := cloneStringSlice(tomorrowTags)
+
+	if date != "" && date != a.settings.MarketDate {
+		// 跨日后解除上一次的「清空」锁定，允许自动刷新新一天的行情。
+		a.homeState.marketCleared = false
+	}
+
+	settingsChanged := false
+	if a.settings.MarketDate != date {
+		a.settings.MarketDate = date
+		settingsChanged = true
+	}
+	if a.settings.MarketSource != source {
+		a.settings.MarketSource = source
+		settingsChanged = true
+	}
+	if !stringSlicesEqual(a.settings.TodayMarketTags, todayCopy) {
+		a.settings.TodayMarketTags = todayCopy
+		settingsChanged = true
+	}
+	if !stringSlicesEqual(a.settings.TomorrowTags, tomorrowCopy) {
+		a.settings.TomorrowTags = tomorrowCopy
+		settingsChanged = true
+	}
+	a.homeState.marketMult = defaultMult
+	a.homeState.onlinePrices = cloneIntMap(itemPrices)
+
+	applyBoosts := a.homeState.marketMode != 2 && (forceBoosts || !a.homeState.marketCleared)
+	activeTags := todayCopy
+	activeMult := defaultMult
+	if a.homeState.marketMode == 1 {
+		activeTags = tomorrowCopy
+		activeMult = 1.35
+	}
+	if applyBoosts {
+		boosts := map[string]float64{}
+		for _, tag := range activeTags {
+			boosts[tag] = activeMult
+		}
+		if !floatMapsEqual(a.settings.MarketBoosts, boosts) {
+			a.settings.MarketBoosts = boosts
+			settingsChanged = true
+		}
+		a.homeState.marketCleared = false
+	}
+
+	if updateNotice {
+		prefix := "已同步"
+		if source == "game" {
+			prefix = "已从游戏同步"
+		}
+		dateSuffix := ""
+		if date != "" {
+			dateSuffix = " " + date
+		}
+		exact := len(itemPrices)
+		if len(activeTags) == 0 {
+			if source == "game" {
+				a.homeState.noticeText = fmt.Sprintf("%s%s，当前模式暂无加成标签", prefix, dateSuffix)
+			} else {
+				a.homeState.noticeText = fmt.Sprintf("已同步%s，但接口没有返回加成标签", dateSuffix)
+			}
+		} else if exact > 0 && a.homeState.marketMode == 0 {
+			a.homeState.noticeText = fmt.Sprintf("%s%s：%s（×%s，精确售价 %d 条）", prefix, dateSuffix, strings.Join(activeTags, "、"), cookMultText(activeMult), exact)
+		} else {
+			a.homeState.noticeText = fmt.Sprintf("%s%s：%s（×%s）", prefix, dateSuffix, strings.Join(activeTags, "、"), cookMultText(activeMult))
+		}
+	}
+
+	if settingsChanged || updateNotice {
+		a.saveCookSettings()
+	}
+	return true
+}
+
+// syncMarketFromInventory 将游戏快照中采集到的集市行情同步到本地设置与计算状态。
+func (a *nativeApp) syncMarketFromInventory(force bool) bool {
+	if a.inventoryErr != nil || a.inventory == nil || !hasValidInventoryMarket(a.inventory.Market) {
+		return false
+	}
+	m := a.inventory.Market
+	date := strings.TrimSpace(m.Date)
+	if date == "" {
+		if m.CollectedAt > 0 {
+			date = currentGameMarketDate(time.Unix(m.CollectedAt, 0))
+		} else {
+			date = currentGameMarketDate(time.Now())
+		}
+	}
+	return a.applyMarketData("game", date, m.TodayTags, m.TomorrowTags, m.DefaultMult, m.ItemPrices, force, force)
 }
 
 func (a *nativeApp) loadLocalData() {

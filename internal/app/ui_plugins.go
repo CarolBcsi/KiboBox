@@ -973,11 +973,14 @@ func (a *nativeApp) refreshMyPets() {
 		}
 		if snapshot.Unchanged {
 			a.finishRefresh(false, func() {
+				a.homeState.marketCleared = false
+				a.syncMarketFromInventory(false)
 				a.markPetPluginUnchanged("", true)
 			})
 			return
 		}
 		a.finishRefresh(false, func() {
+			a.homeState.marketCleared = false
 			a.applyPetPluginSnapshot(snapshot)
 		})
 	}()

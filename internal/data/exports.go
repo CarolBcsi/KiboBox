@@ -8,6 +8,7 @@ type NativeAccessory = nativeAccessory
 type NativeFruitTree = nativeFruitTree
 type NativeFruitItem = nativeFruitItem
 type NativeFarmlands = nativeFarmlands
+type NativeMarket = nativeMarket
 type NativeInventoryItem = nativeInventoryItem
 type NativeItemDetail = nativeItemDetail
 type NativeStorageRow = nativeStorageRow

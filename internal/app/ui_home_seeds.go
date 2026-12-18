@@ -462,8 +462,8 @@ func (a *nativeApp) homeSeeds() {
 	viewPillKey := nextPillMountKey("seed-view")
 	ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
 		a.homeSeedsHeaderBar(board, viewPillKey)
-		ui.Dynamic(func() {
-			if a.homeState.seedViewSig.Get() == 1 {
+		a.innerSwap(a.homeState.seedViewSig, false, 0, func(view int) {
+			if view == 1 {
 				a.homeSeedsCatalog()
 				return
 			}
@@ -514,7 +514,13 @@ func (a *nativeApp) homeSeedsHeaderBar(board seedBoardData, viewPillKey string) 
 						)
 					})
 					b.OnClick(func() {
-						if a.homeState.seedView != idx {
+						old := a.homeState.seedView
+						if old != idx {
+							if idx > old {
+								a.innerDirection = -1
+							} else {
+								a.innerDirection = 1
+							}
 							a.homeState.seedView = idx
 							a.homeState.seedViewSig.Set(idx)
 						}
@@ -591,6 +597,8 @@ func (a *nativeApp) seedUnifiedCard(entry seedSlotEntry, sourcePrefix string, hi
 	var cardEl ui.Element
 	ui.Column().Key("seed-card:"+selKey).Ref(&cardEl).Style(
 		s.Grow(1),
+		s.Basis(0),
+		s.MinWidth(0),
 		s.Height(seedCardHeight),
 		s.Radius(12),
 		s.Background(mixColor(a.pal.paper, a.pal.canvas, 0.28)),
@@ -632,6 +640,8 @@ func (a *nativeApp) seedUnifiedCard(entry seedSlotEntry, sourcePrefix string, hi
 func (a *nativeApp) seedEmptySlotCard() {
 	ui.Column().Style(
 		s.Grow(1),
+		s.Basis(0),
+		s.MinWidth(0),
 		s.Height(seedCardHeight),
 		s.Padding(8),
 		s.Align(s.Center),
@@ -805,9 +815,9 @@ func (a *nativeApp) seedDetailModalBody(board seedBoardData, found *seedSlotEntr
 							prev := a.homeState.seedDetailTabSig.Peek()
 							if prev != idx {
 								if idx > prev {
-									a.innerDirection = 1
-								} else {
 									a.innerDirection = -1
+								} else {
+									a.innerDirection = 1
 								}
 								a.homeState.seedDetailTabSig.Set(idx)
 							}
@@ -1150,7 +1160,7 @@ func (a *nativeApp) homeSeedsBagSection(board seedBoardData) {
 								a.seedUnifiedCard(entry, seedSelPrefixBag, board.isHigherThanWarehouse(entry))
 							}
 							for pad := end - start; pad < seedGridCols; pad++ {
-								ui.Box().Style(s.Grow(1))
+								ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 							}
 						})
 					}

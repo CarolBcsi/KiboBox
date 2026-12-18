@@ -9,6 +9,7 @@ type nativeCurrencies = data.NativeCurrencies
 type nativeFruitTree = data.NativeFruitTree
 type nativeFruitItem = data.NativeFruitItem
 type nativeFarmlands = data.NativeFarmlands
+type nativeMarket = data.NativeMarket
 type nativeInventoryItem = data.NativeInventoryItem
 type nativeItemDetail = data.NativeItemDetail
 type nativeStorageRow = data.NativeStorageRow

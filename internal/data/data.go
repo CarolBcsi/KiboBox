@@ -22,6 +22,7 @@ type nativeInventory struct {
 	SeedWarehouse      []nativeInventoryItem       `json:"seed_warehouse"`
 	ItemDetails        map[string]nativeItemDetail `json:"item_details"`
 	Farmlands          *nativeFarmlands            `json:"farmlands"`
+	Market             *nativeMarket               `json:"market,omitempty"`
 	Trees              []nativeFruitTree           `json:"trees"`
 	CropCount          int                         `json:"crop_count"`
 	Crops              []nativeFruitTree           `json:"crops"`
@@ -113,6 +114,18 @@ type nativeFarmlands struct {
 	TreePlots       int   `json:"tree_plots"`
 	CropSettingMask int   `json:"crop_setting_mask,omitempty"`
 	PreferHighStar  *bool `json:"prefer_high_star,omitempty"`
+}
+
+type nativeMarket struct {
+	Date         string         `json:"date,omitempty"`
+	NowEventID   int            `json:"now_event_id,omitempty"`
+	NextEventID  int            `json:"next_event_id,omitempty"`
+	TodayTags    []string       `json:"today_tags,omitempty"`
+	TomorrowTags []string       `json:"tomorrow_tags,omitempty"`
+	DefaultMult  float64        `json:"default_mult,omitempty"`
+	ItemPrices   map[string]int `json:"item_prices,omitempty"`
+	ItemPercents map[string]int `json:"item_percents,omitempty"`
+	CollectedAt  int64          `json:"collected_at,omitempty"`
 }
 
 type nativeInventoryItem struct {
