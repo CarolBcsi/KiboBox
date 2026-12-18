@@ -70,6 +70,7 @@ type nativePet struct {
 	WorkBuildID   int64   `json:"work_build_id"`
 	WorkBuildGUID int64   `json:"work_build_guid"`
 	WorkBlockID   int64   `json:"work_block_id"`
+	CapacityID    int     `json:"capacity_id"`
 	ShowBuildGUID int64   `json:"show_build_guid"`
 	MountRoulette int     `json:"mount_roulette_pos"`
 	InHomeHub     bool    `json:"in_home_hub"`

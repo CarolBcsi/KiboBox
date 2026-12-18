@@ -90,6 +90,7 @@ type nativeFruitTree struct {
 	Name            string            `json:"name"`
 	Star            int               `json:"star"`
 	StarExp         int               `json:"star_exp"`
+	PlotCount       int               `json:"plot_count"`
 	State           int               `json:"state"`
 	StateStartTime  int64             `json:"state_start_time"`
 	StateFinishTime int64             `json:"state_finish_time"`
@@ -106,12 +107,17 @@ type nativeFruitItem struct {
 }
 
 type nativeFarmlands struct {
-	Normal  int `json:"normal"`
-	Fertile int `json:"fertile"`
+	Normal          int   `json:"normal"`
+	Fertile         int   `json:"fertile"`
+	FertileTotal    int   `json:"fertile_total"`
+	TreePlots       int   `json:"tree_plots"`
+	CropSettingMask int   `json:"crop_setting_mask,omitempty"`
+	PreferHighStar  *bool `json:"prefer_high_star,omitempty"`
 }
 
 type nativeInventoryItem struct {
 	ID                 int64   `json:"id"`
+	Slot               int     `json:"slot"`
 	Name               string  `json:"name"`
 	Count              float64 `json:"count"`
 	BagCount           float64 `json:"bag_count"`

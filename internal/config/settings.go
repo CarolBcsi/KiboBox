@@ -30,6 +30,7 @@ type UserSettings struct {
 	WaterPioneerPct     float64            `json:"waterPioneerPct"`
 	WaterSpeedPct       float64            `json:"waterSpeedPct"`
 	SeedSavePct         float64            `json:"seedSavePct"`
+	SeedPreferHighStar  bool               `json:"seedPreferHighStar,omitempty"`
 	TechTool1           bool               `json:"techTool1"`
 	TechTool2           bool               `json:"techTool2"`
 	TechSoilLevel       int                `json:"techSoilLevel"`

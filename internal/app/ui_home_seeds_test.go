@@ -1,0 +1,325 @@
+package app
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"kogyokubox/internal/data"
+)
+
+func TestSeedShortName(t *testing.T) {
+	cases := map[string]string{
+		"普通新月薯种子": "新月薯",
+		"优质丰盈玉米种子": "丰盈玉米",
+		"卓越金麦种子":  "金麦",
+		"云棉种子":    "云棉",
+		"月麻种子":    "月麻",
+	}
+	for input, want := range cases {
+		if got := seedShortName(input); got != want {
+			t.Errorf("seedShortName(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestBuildSeedBoardDataSplitsWarehouseAndBag(t *testing.T) {
+	app := newNativeApp(buildInfo{}, false)
+	app.inventory = &data.NativeInventory{
+		Items: []nativeInventoryItem{
+			{ID: 310007, Name: "优质丰盈玉米种子", ItemType: 310, Count: 164, BagCount: 164, SeedWarehouseCount: 0},
+			{ID: 310011, Name: "普通脆心红萝种子", ItemType: 310, Count: 2616, BagCount: 2616, SeedWarehouseCount: 0},
+			{ID: 310016, Name: "普通新月薯种子", ItemType: 310, Count: 29, BagCount: 5, SeedWarehouseCount: 24},
+			{ID: 310006, Name: "普通丰盈玉米种子", ItemType: 310, Count: 271, BagCount: 0, SeedWarehouseCount: 271},
+		},
+		SeedWarehouse: []nativeInventoryItem{
+			{ID: 310006, Name: "普通丰盈玉米种子", ItemType: 310, Count: 271},
+			{ID: 310016, Name: "普通新月薯种子", ItemType: 310, Count: 24},
+		},
+	}
+
+	board := app.buildSeedBoardData()
+	if !board.hasSync {
+		t.Fatal("expected hasSync to be true")
+	}
+	if len(board.warehouse) != 2 {
+		t.Fatalf("warehouse len = %d, want 2", len(board.warehouse))
+	}
+	// 仓库顺序优先遵循 inventory.Items 中 seed_warehouse_count > 0 的出现顺序
+	if board.warehouse[0].Name != "普通新月薯种子" || board.warehouse[0].SlotNo != 1 {
+		t.Fatalf("unexpected slot 1: %+v", board.warehouse[0])
+	}
+	if board.warehouse[1].Name != "普通丰盈玉米种子" || board.warehouse[1].SlotNo != 2 {
+		t.Fatalf("unexpected slot 2: %+v", board.warehouse[1])
+	}
+	if len(board.bag) != 3 {
+		t.Fatalf("bag len = %d, want 3", len(board.bag))
+	}
+	if board.bagTotalCount != 2785 {
+		t.Fatalf("bagTotalCount = %v, want 2785", board.bagTotalCount)
+	}
+	// 仓库有 1★ 丰盈玉米，待选里有 2★ 丰盈玉米
+	if got := board.maxWhStar["丰盈玉米"]; got != 1 {
+		t.Fatalf("maxWhStar[丰盈玉米] = %d, want 1", got)
+	}
+	if len(board.upgrades) != 1 || board.upgrades[0].BagName != "优质丰盈玉米种子" {
+		t.Fatalf("unexpected upgrades: %+v", board.upgrades)
+	}
+
+	// 同名种子同时存在于仓库和背包时，findSelected 应按前缀严格区分来源
+	whEntry, fromWh := board.findSelected(seedSelKey(seedSelPrefixWh, "普通新月薯种子"))
+	if whEntry == nil || !fromWh || whEntry.Count != 24 {
+		t.Fatalf("wh selection mismatch: entry=%+v fromWh=%v", whEntry, fromWh)
+	}
+	bagEntry, fromWh := board.findSelected(seedSelKey(seedSelPrefixBag, "普通新月薯种子"))
+	if bagEntry == nil || fromWh || bagEntry.Count != 5 {
+		t.Fatalf("bag selection mismatch: entry=%+v fromWh=%v", bagEntry, fromWh)
+	}
+
+	// 新版插件带显式 slot 字段时，应严格按 SeedWarehouse 的 slot 顺序，不受 Items 里背包顺序干扰
+	app.inventory.SeedWarehouse = []nativeInventoryItem{
+		{ID: 310006, Slot: 1, Name: "普通丰盈玉米种子", ItemType: 310, Count: 271},
+		{ID: 310016, Slot: 2, Name: "普通新月薯种子", ItemType: 310, Count: 24},
+	}
+	boardSlotted := app.buildSeedBoardData()
+	if len(boardSlotted.warehouse) != 2 || boardSlotted.warehouse[0].Name != "普通丰盈玉米种子" || boardSlotted.warehouse[1].Name != "普通新月薯种子" {
+		t.Fatalf("explicit slot order mismatch: %+v", boardSlotted.warehouse)
+	}
+}
+
+func TestFilterSortSeedBag(t *testing.T) {
+	board := seedBoardData{
+		maxWhStar: map[string]int{"丰盈玉米": 1},
+		bag: []seedSlotEntry{
+			{Name: "普通新月薯种子", Short: "新月薯", Star: 1, Count: 50},
+			{Name: "优质丰盈玉米种子", Short: "丰盈玉米", Star: 2, Count: 164},
+			{Name: "普通脆心红萝种子", Short: "脆心红萝", Star: 1, Count: 2616},
+		},
+	}
+
+	// 可升星筛选
+	up := filterSortSeedBag(board, seedFilterUpgrade, seedSortDefault, "")
+	if len(up) != 1 || up[0].Name != "优质丰盈玉米种子" {
+		t.Fatalf("upgrade filter got %+v", up)
+	}
+
+	// 按数量降序排序
+	byCount := filterSortSeedBag(board, seedFilterAll, seedSortCount, "")
+	if len(byCount) != 3 || byCount[0].Name != "普通脆心红萝种子" || byCount[1].Name != "优质丰盈玉米种子" {
+		t.Fatalf("count sort got %+v", byCount)
+	}
+
+	// 按星级降序排序
+	byStar := filterSortSeedBag(board, seedFilterAll, seedSortStar, "")
+	if len(byStar) != 3 || byStar[0].Name != "优质丰盈玉米种子" {
+		t.Fatalf("star sort got %+v", byStar)
+	}
+}
+
+func TestSeedStarsTextAndGridMinHeight(t *testing.T) {
+	if got := seedStarsText(1); got != "★" {
+		t.Fatalf("seedStarsText(1) = %q", got)
+	}
+	if got := seedStarsText(3); got != "★★★" {
+		t.Fatalf("seedStarsText(3) = %q", got)
+	}
+	if got := seedStarsText(5); got != "★★★★★" {
+		t.Fatalf("seedStarsText(5) = %q", got)
+	}
+	if got := seedBagGridMinHeight(0); got != float64(seedCardHeight) {
+		t.Fatalf("seedBagGridMinHeight(0) = %v, want %v", got, seedCardHeight)
+	}
+	if got := seedBagGridMinHeight(11); got != float64(2*seedCardHeight+10) {
+		t.Fatalf("seedBagGridMinHeight(11) = %v, want %v", got, 2*seedCardHeight+10)
+	}
+	if got := seedFormatGrowDuration(60); got != "01时00分" {
+		t.Fatalf("seedFormatGrowDuration(60) = %q", got)
+	}
+	if got := seedFormatGrowDuration(45); got != "45分" {
+		t.Fatalf("seedFormatGrowDuration(45) = %q", got)
+	}
+}
+
+func TestSimulateSeedWarehouseOrderAndPreferHighStar(t *testing.T) {
+	now := time.Date(2026, 12, 19, 1, 0, 0, 0, time.Local)
+	// 槽位 1：1★ 60分钟 2颗；槽位 2：2★ 120分钟 2颗；共 2 块旱田（当前空闲）
+	wh := []seedSlotEntry{
+		{
+			Name: "普通新月薯种子", Short: "新月薯", Star: 1, SlotNo: 1, Count: 2,
+			Row: &cookSeedRow{Seed: &nativeSeed{GrowMinutes: 60, Fields: []string{"旱田", "良田"}}},
+		},
+		{
+			Name: "优质红茄种子", Short: "红茄", Star: 2, SlotNo: 2, Count: 2,
+			Row: &cookSeedRow{Seed: &nativeSeed{GrowMinutes: 120, Fields: []string{"旱田", "良田"}}},
+		},
+	}
+	buffs := seedFarmBuffs{GrowFactor: 1.0, SeedRecycle: 0}
+
+	// 按槽位顺序：t=0 播 2 颗 60m -> t=60m 播 2 颗 120m -> t=180m 第一块地空地
+	fcSlot := simulateSeedWarehouse(wh, 2, 0, nil, nil, 0, buffs, false, now)
+	if math.Abs(fcSlot.FirstIdleSec-180*60) > 1 {
+		t.Fatalf("slot order FirstIdleSec = %v, want 10800", fcSlot.FirstIdleSec)
+	}
+	if fcSlot.Slots[0].DepletedSec != 0 || math.Abs(fcSlot.Slots[1].DepletedSec-60*60) > 1 {
+		t.Fatalf("slot order depletion mismatch: %+v", fcSlot.Slots)
+	}
+
+	// 优先高星：t=0 先播 2 颗 120m -> t=120m 再播 2 颗 60m -> t=180m 第一块地空地，且结果列表按实际播种顺位排（2★ 在前）
+	fcHigh := simulateSeedWarehouse(wh, 2, 0, nil, nil, 0, buffs, true, now)
+	if math.Abs(fcHigh.FirstIdleSec-180*60) > 1 {
+		t.Fatalf("high star FirstIdleSec = %v, want 10800", fcHigh.FirstIdleSec)
+	}
+	if fcHigh.Slots[0].Star != 2 || fcHigh.Slots[0].DepletedSec != 0 || fcHigh.Slots[1].Star != 1 || math.Abs(fcHigh.Slots[1].DepletedSec-120*60) > 1 {
+		t.Fatalf("high star depletion mismatch: %+v", fcHigh.Slots)
+	}
+}
+
+func TestSimulateSeedWarehouseRecycleAndFertileSplit(t *testing.T) {
+	now := time.Date(2026, 12, 19, 1, 0, 0, 0, time.Local)
+	// 1 块旱田（30分后成熟）、1 块良田（0分空闲）
+	// 仓库只有 2 颗良田专属种子（60分），没有旱田种子
+	wh := []seedSlotEntry{
+		{
+			Name: "优质金沙南瓜种子", Short: "金沙南瓜", Star: 2, SlotNo: 1, Count: 2,
+			Row: &cookSeedRow{Seed: &nativeSeed{GrowMinutes: 60, Fields: []string{"良田"}}},
+		},
+	}
+	buffs := seedFarmBuffs{GrowFactor: 1.0, SeedRecycle: 0.25}
+	fc := simulateSeedWarehouse(wh, 1, 1, []float64{30 * 60}, []float64{0}, 2, buffs, false, now)
+	// 旱田在 30 分收完后无种可播 -> 最先空地的是旱田（30分）
+	if fc.FirstIdleField != "旱田" || math.Abs(fc.FirstIdleSec-30*60) > 1 {
+		t.Fatalf("expected 旱田 idle at 1800s, got field=%q sec=%v", fc.FirstIdleField, fc.FirstIdleSec)
+	}
+	// 良田 2 颗在 25% 省种下每轮扣 0.75：第1次剩1.25、第2次剩0.5（<1）-> 播2次，t=120m 全部停摆
+	if fc.TotalPlants != 2 || math.Abs(fc.AllIdleSec-120*60) > 1 {
+		t.Fatalf("unexpected totalPlants=%d allIdleSec=%v", fc.TotalPlants, fc.AllIdleSec)
+	}
+}
+
+func TestResolveSeedFarmBuffsFromFarmHousePets(t *testing.T) {
+	app := newNativeApp(buildInfo{}, false)
+	app.pets = &nativePetExport{
+		BuildNames: map[string]string{"20171": "耕作小屋"},
+		HomeTalents: map[string]nativePetTalent{
+			"10010310": {Name: "种植先锋", Level: 1, Desc: "种植作物时，作物成熟所需时间-3%。"},
+			"10010330": {Name: "种植先锋", Level: 3, Desc: "种植作物时，作物成熟所需时间-10%。"},
+			"10020330": {Name: "浇水先锋", Level: 3, Desc: "浇灌作物后，作物成熟所需时间-10%。"},
+		},
+		LaborEfficiency: map[string]map[string]int{
+			"77": {"SeedRecycle": 1563, "SeedHarvest": 1563},
+			"80": {"SeedRecycle": 1620, "SeedHarvest": 1620},
+			"83": {"WaterTimeReduct": 1537},
+		},
+		Pets: []nativePet{
+			{
+				Name: "森浮浮", WorkBuildID: 20171, CapacityID: seedCapPlant,
+				Labor:     []nativePetLabor{{LaborID: 5, LaborGrade: 80}},
+				TalentIDs: []int64{10010330},
+			},
+			{
+				Name: "森浮浮", WorkBuildID: 20171, CapacityID: seedCapHarvest,
+				Labor:     []nativePetLabor{{LaborID: 5, LaborGrade: 77}},
+				TalentIDs: []int64{10010310},
+			},
+			{
+				Name: "水岩卫", WorkBuildID: 20171, CapacityID: seedCapWater,
+				Labor:     []nativePetLabor{{LaborID: 6, LaborGrade: 83}},
+				TalentIDs: []int64{10020330},
+			},
+		},
+	}
+
+	buffs := app.resolveSeedFarmBuffs()
+	if buffs.Source != "耕作小屋在岗奇波" {
+		t.Fatalf("source = %q", buffs.Source)
+	}
+	// 播种位(1001) 80 分 + 种植先锋 -10% 不应被收获位(1003)的 77 分 / -3% 拉低均值
+	if math.Abs(buffs.PlantPioneer-0.10) > 1e-6 || math.Abs(buffs.WaterPioneer-0.10) > 1e-6 {
+		t.Fatalf("pioneer mismatch: %+v", buffs)
+	}
+	if math.Abs(buffs.SeedRecycle-0.162) > 1e-6 || math.Abs(buffs.SeedHarvest-0.1563) > 1e-6 || math.Abs(buffs.WaterTimeReduct-0.1537) > 1e-6 {
+		t.Fatalf("efficiency mismatch: %+v", buffs)
+	}
+	wantFactor := (1 - 0.1537 - 0.10) * (1 - 0.10)
+	if math.Abs(buffs.GrowFactor-wantFactor) > 1e-6 {
+		t.Fatalf("GrowFactor = %v, want %v", buffs.GrowFactor, wantFactor)
+	}
+}
+
+func TestBuildSeedWarehouseForecastDeductsFruitTrees(t *testing.T) {
+	app := newNativeApp(buildInfo{}, false)
+	app.inventory = &data.NativeInventory{
+		Farmlands: &nativeFarmlands{Normal: 50, Fertile: 42},
+		Trees: []nativeFruitTree{
+			{BuildID: 20331, Name: "源脉果树"},
+			{BuildID: 20331, Name: "因子果树"},
+			{BuildID: 20331, Name: "星语果树"},
+			{BuildID: 20331, Name: "因子果树"},
+			{BuildID: 20331, Name: "源脉果树"},
+			{BuildID: 20331, Name: "星语果树"},
+		},
+	}
+	fc := app.buildSeedWarehouseForecast(seedBoardData{}, false, time.Now())
+	// 2 棵因子果树(2×4=8) + 4 棵常规果树(4×1=4) = 12 块；
+	// 插件 farmlands.fertile=42 已跳过 6 块主格，未跳过因子果树的 6 块副格 -> 总良田 48，可用良田 36。
+	if fc.NormalPlots != 50 || fc.FertilePlots != 36 || fc.TotalFertilePlots != 48 || fc.TreePlots != 12 {
+		t.Fatalf("plots mismatch: normal=%d fertile=%d totalFertile=%d trees=%d", fc.NormalPlots, fc.FertilePlots, fc.TotalFertilePlots, fc.TreePlots)
+	}
+
+	// 新版插件已直接输出 fertile=36, fertile_total=48, tree_plots=12 时，不再重复扣除
+	app.inventory.Farmlands = &nativeFarmlands{Normal: 50, Fertile: 36, FertileTotal: 48, TreePlots: 12}
+	fcNew := app.buildSeedWarehouseForecast(seedBoardData{}, false, time.Now())
+	if fcNew.NormalPlots != 50 || fcNew.FertilePlots != 36 || fcNew.TotalFertilePlots != 48 || fcNew.TreePlots != 12 {
+		t.Fatalf("new format plots mismatch: normal=%d fertile=%d totalFertile=%d trees=%d", fcNew.NormalPlots, fcNew.FertilePlots, fcNew.TotalFertilePlots, fcNew.TreePlots)
+	}
+}
+
+func TestSeedCropAndSemiStocksFiltersZeroAndMapsSemi(t *testing.T) {
+	app := newNativeApp(buildInfo{}, false)
+	app.homestead = &data.NativeHomestead{
+		Items: map[string]data.NativeHomesteadItem{
+			"semi-1": {
+				Name:  "普通新月薯泥",
+				Group: "semi",
+				Recipes: []data.NativeFoodRecipe{
+					{Required: []data.NativeFoodRequirement{{Name: "普通新月薯", Quantity: 1}}},
+				},
+			},
+			"semi-2": {
+				Name:  "优质新月薯泥",
+				Group: "semi",
+				Recipes: []data.NativeFoodRecipe{
+					{Required: []data.NativeFoodRequirement{{Name: "优质新月薯", Quantity: 1}}},
+				},
+			},
+			"semi-3": {
+				Name:  "卓越新月薯泥",
+				Group: "semi",
+				Recipes: []data.NativeFoodRecipe{
+					{Required: []data.NativeFoodRequirement{{Name: "卓越新月薯", Quantity: 1}}},
+				},
+			},
+		},
+	}
+	app.inventory = &data.NativeInventory{
+		Items: []nativeInventoryItem{
+			{Name: "普通新月薯", Count: 56, ItemType: 305},
+			{Name: "优质新月薯", Count: 0, ItemType: 305},
+			{Name: "臻品新月薯", Count: 2, ItemType: 305},
+			{Name: "普通新月薯泥", Count: 307, ItemType: 317},
+			{Name: "优质新月薯泥", Count: 0, ItemType: 317},
+			{Name: "卓越新月薯泥", Count: 177, ItemType: 317},
+		},
+	}
+
+	crops, semis, hasSemi := app.seedCropAndSemiStocks("新月薯")
+	if !hasSemi {
+		t.Fatal("expected hasSemi to be true")
+	}
+	if len(crops) != 2 || crops[0].Name != "普通新月薯" || crops[1].Name != "臻品新月薯" {
+		t.Fatalf("unexpected crops: %+v", crops)
+	}
+	if len(semis) != 2 || semis[0].Name != "普通新月薯泥" || semis[1].Name != "卓越新月薯泥" {
+		t.Fatalf("unexpected semis: %+v", semis)
+	}
+}

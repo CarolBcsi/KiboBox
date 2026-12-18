@@ -256,6 +256,23 @@ type nativeHomeState struct {
 	planHours      float64
 	cropFilter     int
 	cropQuery      string
+	seedView              int    // 0 仓库视图 / 1 全部图鉴
+	seedFilter            int    // 0 全部 / 1 可升星 / 2 只能种良田
+	seedSort              int    // 0 默认 / 1 数量 / 2 星级 / 3 效率
+	seedQuery             string // 仓库视图搜索词
+	seedSelected          string // 当前选中的种子键（wh:<name> 或 bag:<name>）
+	seedPreferHighStar    bool   // 是否优先播种高星种子
+	seedViewSig           *ui.Signal[int]
+	seedFilterSig         *ui.Signal[int]
+	seedSortSig           *ui.Signal[int]
+	seedQuerySig          *ui.Signal[string]
+	seedSelSig            *ui.Signal[string]
+	seedDetailTabSig      *ui.Signal[int]
+	seedPreferHighStarSig *ui.Signal[bool]
+	seedDetailOpen        *ui.Signal[bool]
+	seedDetailGrow        dialogGrowAnchor
+	seedForecastOpen      *ui.Signal[bool]
+	seedForecastGrow      dialogGrowAnchor
 	planUseStock   bool
 	planShopSeeds  bool
 	planAllowAux   bool
@@ -785,6 +802,8 @@ func (a *nativeApp) view() {
 	a.staminaModal()
 	a.weeklyModal()
 	a.gachaDetailModal()
+	a.seedDetailModal()
+	a.seedForecastModal()
 	ui.Dynamic(func() {
 		_ = a.rev.Get()
 		a.dataSyncNoticeModal()

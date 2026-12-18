@@ -18,17 +18,32 @@ import (
 func (a *nativeApp) syncCookPlotsFromInventory() {
 	if a.inventoryErr == nil && a.inventory != nil && a.inventory.Farmlands != nil {
 		farm := a.inventory.Farmlands
-		if farm.Normal > 0 || farm.Fertile > 0 {
+		settingsDirty := false
+		if farm.Normal > 0 || farm.Fertile > 0 || farm.FertileTotal > 0 {
 			a.plotsFromSave = true
-			normal, fertile := farm.Normal, farm.Fertile
+			normal, fertile, _, _ := a.resolveInventoryPlots()
 			a.homeState.normal = float64(normal)
 			a.homeState.fertile = float64(fertile)
 			if normal != a.settings.NormalPlots || fertile != a.settings.FertilePlots {
 				a.settings.NormalPlots = normal
 				a.settings.FertilePlots = fertile
 				a.settings.PlotsSet = true
-				_ = (SettingsService{}).Save(a.settings)
+				settingsDirty = true
 			}
+		}
+		if farm.PreferHighStar != nil {
+			val := *farm.PreferHighStar
+			a.homeState.seedPreferHighStar = val
+			if a.homeState.seedPreferHighStarSig != nil && a.homeState.seedPreferHighStarSig.Peek() != val {
+				a.homeState.seedPreferHighStarSig.Set(val)
+			}
+			if a.settings.SeedPreferHighStar != val {
+				a.settings.SeedPreferHighStar = val
+				settingsDirty = true
+			}
+		}
+		if settingsDirty {
+			_ = (SettingsService{}).Save(a.settings)
 		}
 	}
 }

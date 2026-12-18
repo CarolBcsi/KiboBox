@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *nativeApp) homeSeeds() {
+func (a *nativeApp) homeSeedsCatalog() {
 	seeds := a.analyzeCook().Seeds
 	rows := make([]*cookSeedRow, 0, len(seeds))
 	query := strings.ToLower(strings.TrimSpace(a.homeState.cropQuery))
