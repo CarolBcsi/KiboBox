@@ -36,6 +36,25 @@ $rows = New-Object System.Collections.Generic.List[object]
 $failed = New-Object System.Collections.Generic.List[string]
 $index = 0
 
+$furnaceProductIds = @(
+  "product-160002", # 地元素微粒
+  "product-160003", # 水元素微粒
+  "product-160004", # 火元素微粒
+  "product-160005", # 风元素微粒
+  "product-160006", # 冰元素微粒
+  "product-160007", # 雷元素微粒
+  "product-160008", # 木元素微粒
+  "product-160009", # 光元素微粒
+  "product-160010", # 暗元素微粒
+  "product-301001", # 硬木
+  "product-303001", # 闪锡矿
+  "product-303002", # 镜铁矿
+  "product-303003", # 空铁矿
+  "product-303004", # 细碎的星结之辉
+  "product-305001", # 坚岩
+  "product-307001"  # 完整的兽皮
+)
+
 foreach ($p in $products) {
   $index++
   $id = [string]$p.outputId
@@ -88,6 +107,10 @@ foreach ($p in $products) {
       $recipeMaterials += [pscustomobject]@{ name = [string]$mat.name; quantity = [double]$mat.quantity }
     }
     $recipeSource = "homestead-summary"
+  }
+
+  if ($furnaceProductIds -contains [string]$p.id) {
+    $facilities = @("元素石炉")
   }
 
   $rows.Add([pscustomobject]@{

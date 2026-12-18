@@ -2,12 +2,183 @@
   "source": "https://promilia.wiki/content/v2/details/items/<id>.json.gz",
   "dataVersion": "国服公测 1.0.0.30（资源 3217420）",
   "fetchedAt": "2026-12-05",
-  "count": 99,
+  "count": 108,
   "missingMaterials": [
     "木炭"
   ],
   "failed": [],
   "items": [
+    {
+      "id": "product-160002",
+      "name": "地元素微粒",
+      "outputId": "700",
+      "tier": "1星",
+      "category": "元素微粒",
+      "facilities": [
+        "元素石炉"
+      ],
+      "tech": [],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [],
+      "materialsFrom": "game-lua",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/craft/700.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-160003",
+      "name": "水元素微粒",
+      "outputId": "701",
+      "tier": "1星",
+      "category": "元素微粒",
+      "facilities": [
+        "元素石炉"
+      ],
+      "tech": [],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [],
+      "materialsFrom": "game-lua",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/craft/701.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-160004",
+      "name": "火元素微粒",
+      "outputId": "702",
+      "tier": "1星",
+      "category": "元素微粒",
+      "facilities": [
+        "元素石炉"
+      ],
+      "tech": [],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [],
+      "materialsFrom": "game-lua",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/craft/702.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-160005",
+      "name": "风元素微粒",
+      "outputId": "703",
+      "tier": "1星",
+      "category": "元素微粒",
+      "facilities": [
+        "元素石炉"
+      ],
+      "tech": [],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [],
+      "materialsFrom": "game-lua",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/craft/703.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-160006",
+      "name": "冰元素微粒",
+      "outputId": "704",
+      "tier": "1星",
+      "category": "元素微粒",
+      "facilities": [
+        "元素石炉"
+      ],
+      "tech": [],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [],
+      "materialsFrom": "game-lua",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/craft/704.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-160007",
+      "name": "雷元素微粒",
+      "outputId": "705",
+      "tier": "1星",
+      "category": "元素微粒",
+      "facilities": [
+        "元素石炉"
+      ],
+      "tech": [],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [],
+      "materialsFrom": "game-lua",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/craft/705.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-160008",
+      "name": "木元素微粒",
+      "outputId": "706",
+      "tier": "1星",
+      "category": "元素微粒",
+      "facilities": [
+        "元素石炉"
+      ],
+      "tech": [],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [],
+      "materialsFrom": "game-lua",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/craft/706.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-160009",
+      "name": "光元素微粒",
+      "outputId": "707",
+      "tier": "1星",
+      "category": "元素微粒",
+      "facilities": [
+        "元素石炉"
+      ],
+      "tech": [],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [],
+      "materialsFrom": "game-lua",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/craft/707.webp",
+      "tab": ""
+    },
+    {
+      "id": "product-160010",
+      "name": "暗元素微粒",
+      "outputId": "708",
+      "tier": "1星",
+      "category": "元素微粒",
+      "facilities": [
+        "元素石炉"
+      ],
+      "tech": [],
+      "duration": 6.0,
+      "outputQty": 1.0,
+      "materials": [],
+      "materialsFrom": "game-lua",
+      "sellPrice": null,
+      "currency": "",
+      "image": "/data/craft/708.webp",
+      "tab": ""
+    },
     {
       "id": "product-180009",
       "name": "寻识图腾（大）",
@@ -198,8 +369,7 @@
       "tier": "3星",
       "category": "",
       "facilities": [
-        "林果园",
-        "区域采集"
+        "元素石炉"
       ],
       "tech": [
         "中级工业I"
@@ -300,8 +470,7 @@
       "tier": "2星",
       "category": "",
       "facilities": [
-        "闪锡矿场",
-        "区域采集"
+        "元素石炉"
       ],
       "tech": [
         "初级工业I"
@@ -327,8 +496,7 @@
       "tier": "3星",
       "category": "矿石",
       "facilities": [
-        "镜铁矿场",
-        "区域采集"
+        "元素石炉"
       ],
       "tech": [
         "中级工业I"
@@ -354,8 +522,7 @@
       "tier": "4星",
       "category": "矿石",
       "facilities": [
-        "空铁矿场",
-        "区域采集"
+        "元素石炉"
       ],
       "tech": [
         "高级工业I"
@@ -381,8 +548,7 @@
       "tier": "1星",
       "category": "星结卡材料",
       "facilities": [
-        "区域采集",
-        "星辉矿场"
+        "元素石炉"
       ],
       "tech": [
         "基础工业III"
@@ -534,9 +700,7 @@
       "tier": "3星",
       "category": "",
       "facilities": [
-        "镜铁矿场",
-        "空铁矿场",
-        "区域采集"
+        "元素石炉"
       ],
       "tech": [
         "中级工业I"
@@ -615,8 +779,7 @@
       "tier": "3星",
       "category": "",
       "facilities": [
-        "投食点",
-        "奇波掉落"
+        "元素石炉"
       ],
       "tech": [
         "中级工业I"
