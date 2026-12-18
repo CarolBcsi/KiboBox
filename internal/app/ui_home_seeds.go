@@ -757,53 +757,64 @@ func (a *nativeApp) seedDetailModalBody(board seedBoardData, found *seedSlotEntr
 		a.seedDetailComparePill(iconSeedBasket, baseYieldText, effYieldText, "个")
 	})
 
-	// 指标 / 作物数量 / 半成品数量 切换栏
-	tabPillKey := nextPillMountKey("seed-detail-tab")
+	// 指标 / 作物数量 / 半成品数量 切换栏：
+	// 使用单个持久化局部坐标指示块（TranslatePercent 0%/100%/200%），
+	// 避免 anchoredDialog 入场缩放与弹窗高度伸缩导致 Match 共享元素首次切换起始位置偏移。
 	baseCrop := seedCropBaseKey(found.Row, found.Name)
 	cropStocks, semiStocks, hasSemiRecipe := a.seedCropAndSemiStocks(baseCrop)
 
-	ui.Dynamic(func() {
-		curTab := a.homeState.seedDetailTabSig.Get()
-		ui.Row().Key("seed-detail-tabs").Style(
-			s.Width(s.Fill), s.Gap(4), s.Padding(3), s.Radius(10),
-			s.Background(mixColor(a.pal.paper, a.pal.line, 0.28)),
-			s.BorderWidth(1), s.BorderColor(a.pal.line),
-		).Children(func() {
-			for i, label := range []string{"基础信息", "作物数量", "半成品数量"} {
-				idx := i
-				active := curTab == idx
-				b := motionButton().Key("seed-dtab-" + label).Style(
-					s.Grow(1), s.Padding(5, 8), s.Radius(8), s.Position(s.Relative),
-					s.Justify(s.Center), s.Align(s.Center),
-					s.Background(s.RGBA(0, 0, 0, 0)),
-				).Children(func() {
-					if active {
-						a.selectionPill(tabPillKey, 8, a.pal.paper, selectionPillMotion,
-							s.BorderWidth(1), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.5))).Key("pill")
-					}
-					tc := a.pal.muted
-					fw := s.Regular
-					if active {
-						tc = a.pal.accent
-						fw = s.Bold
-					}
-					ui.Text(label).Key("label").Style(
-						s.Position(s.Relative), s.ZIndex(1),
-						s.FontSize(12), s.FontWeight(fw), s.TextColor(tc), s.NoWrap(true),
-					)
-				})
-				b.OnClick(func() {
-					prev := a.homeState.seedDetailTabSig.Peek()
-					if prev != idx {
-						if idx > prev {
-							a.innerDirection = 1
-						} else {
-							a.innerDirection = -1
+	ui.Box().Style(
+		s.Width(s.Fill), s.Padding(3), s.Radius(10),
+		s.Background(mixColor(a.pal.paper, a.pal.line, 0.28)),
+		s.BorderWidth(1), s.BorderColor(a.pal.line),
+	).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Position(s.Relative)).Children(func() {
+			ui.Box().Key("seed-detail-tab-indicator").Style(
+				s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0),
+				s.Width(s.Percent(100.0/3.0)), s.Radius(8),
+				s.Background(a.pal.paper),
+				s.BorderWidth(1), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.5)),
+				s.ZIndex(0),
+				ui.Animate(&ui.Transition{Animation: selectionPillMotion, Pose: true}),
+				s.Dynamic(func() s.Attr {
+					return s.TranslatePercent(float32(a.homeState.seedDetailTabSig.Get())*100, 0)
+				}),
+			)
+			ui.Dynamic(func() {
+				curTab := a.homeState.seedDetailTabSig.Get()
+				ui.Row().Key("seed-detail-tabs").Style(s.Width(s.Fill), s.Position(s.Relative), s.ZIndex(1)).Children(func() {
+					for i, label := range []string{"基础信息", "作物数量", "半成品数量"} {
+						idx := i
+						active := curTab == idx
+						tc := a.pal.muted
+						fw := s.Regular
+						if active {
+							tc = a.pal.accent
+							fw = s.Bold
 						}
-						a.homeState.seedDetailTabSig.Set(idx)
+						b := ui.ButtonBase().Key("seed-dtab-" + label).Style(
+							s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(28), s.Radius(8),
+							s.Justify(s.Center), s.Align(s.Center),
+							s.Background(s.RGBA(0, 0, 0, 0)),
+						).Children(func() {
+							ui.Text(label).Key("label").Style(
+								s.FontSize(12), s.FontWeight(fw), s.TextColor(tc), s.NoWrap(true),
+							)
+						})
+						b.OnClick(func() {
+							prev := a.homeState.seedDetailTabSig.Peek()
+							if prev != idx {
+								if idx > prev {
+									a.innerDirection = 1
+								} else {
+									a.innerDirection = -1
+								}
+								a.homeState.seedDetailTabSig.Set(idx)
+							}
+						})
 					}
 				})
-			}
+			})
 		})
 	})
 
