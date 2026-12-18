@@ -273,6 +273,7 @@ type nativeHomeState struct {
 	seedDetailGrow        dialogGrowAnchor
 	seedForecastOpen      *ui.Signal[bool]
 	seedForecastGrow      dialogGrowAnchor
+	seedForecastSnap      *seedWarehouseForecast
 	planUseStock   bool
 	planShopSeeds  bool
 	planAllowAux   bool

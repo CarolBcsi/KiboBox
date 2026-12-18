@@ -630,7 +630,7 @@ func (a *nativeApp) seedForecastOpenSignal() *ui.Signal[bool] {
 	return a.homeState.seedForecastOpen
 }
 
-func (a *nativeApp) openSeedForecastModal(anchor ui.Element) {
+func (a *nativeApp) openSeedForecastModal(anchor ui.Element, fc seedWarehouseForecast) {
 	a.ensureSeedSignals()
 	w, h := float32(460), float32(480)
 	if a.win != nil {
@@ -642,6 +642,8 @@ func (a *nativeApp) openSeedForecastModal(anchor ui.Element) {
 			h = min32(h, max32(float32(wh)-64, 320))
 		}
 	}
+	snap := fc
+	a.homeState.seedForecastSnap = &snap
 	a.prepareDialogGrow(&a.homeState.seedForecastGrow, anchor, w, h)
 	a.seedForecastOpenSignal().Set(true)
 }
@@ -720,7 +722,7 @@ func (a *nativeApp) seedForecastHeaderControls(board seedBoardData) {
 				s.Background(pillBg), s.BorderWidth(1), s.BorderColor(pillBorder),
 				s.Hover(s.BorderColor(a.pal.accent)),
 			).OnClick(func() {
-				a.openSeedForecastModal(pillEl)
+				a.openSeedForecastModal(pillEl, fc)
 			}).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
 					ui.Icon(iconSeedClock).Style(s.Width(13), s.Height(13), s.TextColor(pillTextColor))
@@ -743,8 +745,13 @@ func (a *nativeApp) seedForecastModal() {
 	a.anchoredDialog(a.seedForecastOpenSignal(), &a.homeState.seedForecastGrow, 18, panelW, nil, func(content ui.Element) {
 		a.ensureSeedSignals()
 		preferHigh := a.homeState.seedPreferHighStarSig.Get()
-		board := a.buildSeedBoardData()
-		fc := a.buildSeedWarehouseForecast(board, preferHigh, time.Now())
+		var fc seedWarehouseForecast
+		if a.homeState.seedForecastSnap != nil && a.homeState.seedForecastSnap.PreferHighStar == preferHigh {
+			fc = *a.homeState.seedForecastSnap
+		} else {
+			board := a.buildSeedBoardData()
+			fc = a.buildSeedWarehouseForecast(board, preferHigh, time.Now())
+		}
 		content.Style(s.Width(s.Fill), s.Padding(18, 20), s.Gap(14)).Children(func() {
 			// 标题行
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
