@@ -46,6 +46,32 @@ func (a *nativeApp) hudHotkey() string {
 	return hudDefaultKey
 }
 
+func normalizeHUDMode(mode string) string {
+	switch strings.TrimSpace(mode) {
+	case hudModeMessages, hudModeAuto:
+		return strings.TrimSpace(mode)
+	default:
+		return hudModeRadar
+	}
+}
+
+func (a *nativeApp) hudMode() string {
+	return normalizeHUDMode(a.settings.HUDMode)
+}
+
+func (a *nativeApp) setHUDMode(mode string) {
+	mode = normalizeHUDMode(mode)
+	next := a.settings
+	next.HUDMode = mode
+	a.settings = next
+	_ = (SettingsService{}).Save(next)
+	if a.hud != nil && a.hud.visible && a.hudEnabled() {
+		a.startHUDWatch()
+		a.refreshHUDNow()
+	}
+	// 不整页重建：分段控件靠自身局部信号驱动选中胶囊滑动，重建会打断动画。
+}
+
 func (a *nativeApp) setHUDEnabled(on bool) {
 	next := a.settings
 	value := on
@@ -297,7 +323,7 @@ func (a *nativeApp) pollHUD() bool {
 			}
 		}
 	}
-	if next != hud.model {
+	if !hudModelEqual(next, hud.model) {
 		hud.model = next
 		a.animateHUDTo(next)
 		hud.rev.Update(func(v int) int { return v + 1 })
@@ -306,7 +332,24 @@ func (a *nativeApp) pollHUD() bool {
 }
 
 func (a *nativeApp) buildHUDModel(game bool) hudModel {
-	m := hudModel{game: game, plugin: a.settings.PetPluginEnabled && a.settings.PetPluginPackage != ""}
+	radar := a.buildHUDRadarModel(game)
+	switch a.hudMode() {
+	case hudModeMessages:
+		return a.buildHUDMessageModel(game)
+	case hudModeAuto:
+		msg := a.buildHUDMessageModel(game)
+		// 自动模式：雷达正在扫描或发现特殊奇波时让雷达优先，其余时间展示模组消息。
+		if !radar.pulsing && !radar.found && len(msg.lines) > 0 {
+			return msg
+		}
+		return radar
+	default:
+		return radar
+	}
+}
+
+func (a *nativeApp) buildHUDRadarModel(game bool) hudModel {
+	m := hudModel{kind: hudKindRadar, game: game, plugin: a.settings.PetPluginEnabled && a.settings.PetPluginPackage != ""}
 	m.main = "雷达待机"
 	if !m.plugin {
 		m.main = "插件未启用"
@@ -404,6 +447,117 @@ func (a *nativeApp) buildHUDModel(game bool) hudModel {
 		}
 	}
 	return m
+}
+
+func (a *nativeApp) buildHUDMessageModel(game bool) hudModel {
+	m := hudModel{kind: hudKindMessages, game: game, plugin: a.settings.PetPluginEnabled && a.settings.PetPluginPackage != ""}
+	m.main = "暂无模组消息"
+	if !m.plugin {
+		m.main = "插件未启用"
+		return m
+	}
+	info := readPetPluginRuntime(a.settings.PetPluginPackage)
+	if !info.Active || !info.GameLive {
+		a.resetHUDMessageRecency()
+		return m
+	}
+	if a.hudMsgSeen == nil {
+		a.hudMsgSeen = map[string]string{}
+	}
+	if a.hudMsgAt == nil {
+		a.hudMsgAt = map[string]uint64{}
+	}
+	// 用每次轮询严格递增的序号记录变更先后，避免 Windows 时钟分辨率导致连续两次调用时间戳相同。
+	a.hudMsgSeq++
+	seq := a.hudMsgSeq
+	eligible := map[string]bool{}
+	bestID, bestMsg := "", ""
+	var bestAt uint64
+	bestLines, bestLen := 0, 0
+	for _, mod := range a.loadPetPluginMods(a.settings.PetPluginPackage) {
+		// 雷达本身由雷达视图展示，采集桥是工具箱内部模组，不占用消息卡片。
+		if mod.ID == hudRadarModKey || mod.ID == "kogyoku.petbridge" {
+			continue
+		}
+		rt, ok := info.Mods[mod.ID]
+		if !ok || !modActuallyOn(rt.State, mod.Enabled) {
+			continue
+		}
+		msg := strings.TrimSpace(rt.Message)
+		lines := hudMessageLines(msg)
+		if len(lines) == 0 {
+			continue
+		}
+		eligible[mod.ID] = true
+		if a.hudMsgSeen[mod.ID] != msg {
+			a.hudMsgSeen[mod.ID] = msg
+			a.hudMsgAt[mod.ID] = seq
+		} else if _, ok := a.hudMsgAt[mod.ID]; !ok {
+			a.hudMsgAt[mod.ID] = seq
+		}
+		at := a.hudMsgAt[mod.ID]
+		better := bestID == ""
+		if !better {
+			switch {
+			case at != bestAt:
+				better = at > bestAt
+			case len(lines) != bestLines:
+				better = len(lines) > bestLines
+			case len(msg) != bestLen:
+				better = len(msg) > bestLen
+			default:
+				better = mod.ID < bestID
+			}
+		}
+		if better {
+			bestID, bestMsg, bestAt, bestLines, bestLen = mod.ID, msg, at, len(lines), len(msg)
+		}
+	}
+	for id := range a.hudMsgSeen {
+		if !eligible[id] {
+			delete(a.hudMsgSeen, id)
+			delete(a.hudMsgAt, id)
+		}
+	}
+	if bestMsg == "" {
+		return m
+	}
+	m.lines = hudMessageLines(bestMsg)
+	if len(m.lines) == 0 {
+		return m
+	}
+	m.main = m.lines[0]
+	return m
+}
+
+func (a *nativeApp) resetHUDMessageRecency() {
+	if len(a.hudMsgSeen) > 0 {
+		clear(a.hudMsgSeen)
+	}
+	if len(a.hudMsgAt) > 0 {
+		clear(a.hudMsgAt)
+	}
+}
+
+// hudMessageLines 把模组上报的 CRLF 多行消息拆成可展示的行，去空行并限制行数与单行长度。
+func hudMessageLines(raw string) []string {
+	raw = strings.ReplaceAll(raw, "\r\n", "\n")
+	raw = strings.ReplaceAll(raw, "\r", "\n")
+	lines := make([]string, 0, hudMsgMaxLines)
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if runes := []rune(line); len(runes) > hudMsgMaxLineLen {
+			line = string(runes[:hudMsgMaxLineLen-1]) + "…"
+		}
+		lines = append(lines, line)
+		if len(lines) >= hudMsgMaxLines {
+			break
+		}
+	}
+	return lines
 }
 
 func formatHUDInt(n int) string {

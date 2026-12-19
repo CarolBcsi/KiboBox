@@ -63,7 +63,9 @@ func (a *nativeApp) settingsAppearancePage(title, query string) bool {
 // ScrollView 或首次展开时药丸从窗口原点/外部飞入。
 func (a *nativeApp) settingsSegmented(labels, values []string, selected *string, onChange func(string)) {
 	group := "settings-seg:" + strings.Join(values, "|")
-	pillMatchKey := fmt.Sprintf("%s#%d", group, a.settingsTabSeq)
+	// 每次挂载使用独立 Match Key：组件存活期间点击切换仍命中同一 Key 平滑滑动，
+	// 外层重建或首次进入页面时则静态落位，避免选中胶囊从旧位置/窗口原点飞入。
+	pillMatchKey := nextPillMountKey(group)
 	trackBG, thumbBG := settingsSegColors(a.dark, a.pal)
 	initial := ""
 	if selected != nil {

@@ -404,7 +404,7 @@ func (a *nativeApp) settingsPageTitle(title string) {
 }
 
 func (a *nativeApp) settingsCard(content func()) {
-	ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Padding(0, 12, 0, 12), mygostyle.Background(a.pal.surface), mygostyle.BorderWidth(1), mygostyle.BorderColor(a.pal.line), mygostyle.Radius(14), mygostyle.Overflow(mygostyle.Clip)).Children(content)
+	ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.NoShrink(true), mygostyle.Padding(0, 12, 0, 12), mygostyle.Background(a.pal.surface), mygostyle.BorderWidth(1), mygostyle.BorderColor(a.pal.line), mygostyle.Radius(14), mygostyle.Overflow(mygostyle.Clip)).Children(content)
 }
 
 func (a *nativeApp) settingsRow(first bool, content func()) {

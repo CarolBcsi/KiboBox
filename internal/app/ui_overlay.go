@@ -102,7 +102,7 @@ func (a *nativeApp) hudView() {
 func (a *nativeApp) hudPill(dark bool) {
 	hud := a.hud
 	m := hud.model
-	pal := hudPaletteFor(dark, m.found)
+	pal := hudPaletteFor(dark, m.kind == hudKindRadar && m.found)
 
 	curW := float32(hud.wSpring.pos)
 	curH := float32(hud.hSpring.pos)
@@ -133,8 +133,11 @@ func (a *nativeApp) hudPill(dark bool) {
 	}
 
 	padY, padX := float32(0), float32(12)
-	if m.found {
+	if m.kind == hudKindRadar && m.found {
 		padY = 7
+	}
+	if m.kind == hudKindMessages && len(m.lines) > 0 {
+		padY = hudMsgPadY
 	}
 
 	pillLeft := float32(hudPillLeft(float64(curW)))
@@ -177,7 +180,20 @@ func (a *nativeApp) hudPill(dark bool) {
 				})
 				ui.Box().Style(s.Width(1), s.Height(14), s.Background(pal.divider), s.NoShrink(true))
 
-				if m.found {
+				if m.kind == hudKindMessages && len(m.lines) > 0 {
+					ui.Icon(hudMessageIcon).Style(s.Width(14), s.Height(14), s.TextColor(pal.iconColor), s.NoShrink(true))
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+						for i, line := range m.lines {
+							if i == 0 {
+								ui.Text(line).Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(pal.mainText),
+									s.MaxLines(1), s.NoWrap(true), s.Ellipsis("…"))
+							} else {
+								ui.Text(line).Style(s.FontSize(11), s.TextColor(pal.subText),
+									s.MaxLines(1), s.NoWrap(true), s.Ellipsis("…"))
+							}
+						}
+					})
+				} else if m.found {
 					ui.Icon(heroDiamondSolid).Style(s.Width(14), s.Height(14), s.TextColor(pal.iconColor), s.NoShrink(true))
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 						ui.Text(m.main).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(pal.mainText),
@@ -188,12 +204,16 @@ func (a *nativeApp) hudPill(dark bool) {
 						}
 					})
 				} else {
-					ui.Icon(heroDiamondOutline).Style(s.Width(13), s.Height(13), s.TextColor(pal.iconColor), s.NoShrink(true))
+					icon := heroDiamondOutline
+					if m.kind == hudKindMessages {
+						icon = hudMessageIcon
+					}
+					ui.Icon(icon).Style(s.Width(13), s.Height(13), s.TextColor(pal.iconColor), s.NoShrink(true))
 					ui.Text(m.main).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13), s.FontWeight(s.Medium),
 						s.TextColor(pal.mainText), s.MaxLines(1), s.NoWrap(true))
 				}
 
-				if m.badge != "" && expandAlpha > 0.05 {
+				if m.kind == hudKindRadar && m.badge != "" && expandAlpha > 0.05 {
 					ui.Row().Style(
 						s.Padding(3, 9), s.Radius(999), s.Background(pal.badgeBG), s.Opacity(expandAlpha),
 						s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),

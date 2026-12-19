@@ -194,6 +194,11 @@ func (a *nativeApp) settingsPluginsPage() {
 				}
 			}
 		})
+		ui.Box().Style(s.Height(10))
+		// 游戏 HUD 是通用能力，独立于具体模组配置，与内置模组、外部模组卡片同级。
+		a.settingsCard(func() {
+			a.hudSettingsRows()
+		})
 	}
 }
 
@@ -222,8 +227,11 @@ func (a *nativeApp) pluginModSectionHeader(title string, count int, collapsed bo
 }
 
 func (a *nativeApp) hudSettingsRows() {
+	a.settingsRow(true, func() {
+		ui.Text("通用配置").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.Padding(4, 0))
+	})
 	a.settingsRow(false, func() {
-		ui.Column().Style(s.Grow(1), s.Gap(2), s.Padding(0, 0, 0, 14)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
 			ui.Text("游戏 HUD").Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
 			ui.Text("贴在游戏画面顶部正中，仅在 AzurPromilia 运行时显示（默认 F8 显隐）").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 		})
@@ -232,7 +240,17 @@ func (a *nativeApp) hudSettingsRows() {
 		})
 	})
 	a.settingsRow(false, func() {
-		ui.Column().Style(s.Grow(1), s.Gap(2), s.Padding(0, 0, 0, 14)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text("显示内容").Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
+			ui.Text("自动：雷达扫描或发现时优先显示雷达，空闲时显示其他模组的消息").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+		})
+		mode := a.hudMode()
+		a.settingsSegmented([]string{"雷达", "模组消息", "自动"}, []string{hudModeRadar, hudModeMessages, hudModeAuto}, &mode, func(val string) {
+			a.setHUDMode(val)
+		})
+	})
+	a.settingsRow(false, func() {
+		ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
 			ui.Text("HUD 热键").Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
 			ui.Text("游戏内也能用，默认 F8").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 		})
@@ -485,7 +503,8 @@ func (a *nativeApp) setPetPluginModEnabled(digest, id string, on bool) {
 	if id == "kibo.hudrange" {
 		if on && !a.hudEnabled() {
 			a.setHUDEnabled(true)
-		} else if !on && a.hudEnabled() {
+		} else if !on && a.hudEnabled() && a.hudMode() == hudModeRadar {
+			// 仅雷达模式下才把 HUD 与雷达模组绑定；模组消息/自动模式关闭雷达后仍保留 HUD。
 			a.setHUDEnabled(false)
 		}
 	}

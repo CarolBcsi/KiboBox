@@ -490,9 +490,6 @@ func (a *nativeApp) pluginModRowsFor(digest string, mods []petModInfo, allowRemo
 					a.pluginConfigActionsRow(digest, item.ID, cfg)
 				}
 			}
-			if item.ID == "kibo.hudrange" {
-				a.hudSettingsRows()
-			}
 		}
 	}
 }

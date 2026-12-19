@@ -449,7 +449,8 @@ type nativeApp struct {
 	pluginConfigNumSigs   map[string]*ui.Signal[string]
 	pluginConfigNumEdit   map[string]bool
 	hudMsgSeen            map[string]string
-	hudMsgAt              map[string]time.Time
+	hudMsgAt              map[string]uint64
+	hudMsgSeq             uint64
 	shortcutSearchSig     *ui.Signal[ui.KeyShortcut]
 	shortcutRefreshSig    *ui.Signal[ui.KeyShortcut]
 	shortcutRecording     bool

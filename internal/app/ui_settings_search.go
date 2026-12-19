@@ -42,7 +42,7 @@ var settingsSearchItems = []settingsSearchItem{
 	{settingsPageShortcuts, "", "聚焦搜索框", "快捷键 热键 键盘 Ctrl+K 搜索"},
 	{settingsPageShortcuts, "", "刷新数据", "快捷键 热键 键盘 Ctrl+R 同步"},
 	{settingsPageShortcuts, "", "关闭浮层 / 详情", "快捷键 热键 键盘 Esc 关闭"},
-	{settingsPageShortcuts, "", "切换游戏内 HUD", "快捷键 热键 键盘 F8 全局 雷达"},
+	{settingsPageShortcuts, "", "切换游戏内 HUD", "快捷键 热键 键盘 F8 全局 雷达 模组消息 自动 通用配置"},
 	{settingsPageAbout, "", "当前版本", "工具箱版本"},
 	{settingsPageAbout, "", "游戏版本", "蓝色星原"},
 	{settingsPageAbout, "", "检查更新", "软件更新"},

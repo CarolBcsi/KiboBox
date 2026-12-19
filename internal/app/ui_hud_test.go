@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -43,6 +44,249 @@ func TestHUDSettingsCard(t *testing.T) {
 	app.setPetPluginModEnabled(digest, "kibo.hudrange", false)
 	if app.hudEnabled() {
 		t.Fatal("关闭奇波雷达后应自动关闭游戏 HUD")
+	}
+}
+
+func writeHUDFakeMod(t *testing.T, dir, id, name string) {
+	t.Helper()
+	modDir := filepath.Join(dir, "runtime", "mods", id)
+	if err := os.MkdirAll(modDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	content := "[mod]\nid=" + id + "\nname=" + name + "\nenabled=true\n"
+	if err := os.WriteFile(filepath.Join(modDir, "mod.ini"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeHUDStatus(t *testing.T, dir, status string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "runtime", "status.json"), []byte(status), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHUDSettingsModeSelector(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("ef", 32)
+	installFakePluginWithMods(t, digest)
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	app.setPetPluginModEnabled(digest, "kibo.hudrange", true)
+	if app.hudMode() != hudModeRadar {
+		t.Fatalf("默认 HUD 模式应为雷达，实际 %q", app.hudMode())
+	}
+	app.pluginModExpanded = map[string]bool{digest + "|kibo.hudrange": true}
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.settingsPluginsPage()
+		})
+	}, 960, 1300)
+	tester.Frame()
+	if !tester.HasText("通用配置") {
+		t.Fatal("HUD 设置卡片应有「通用配置」标题")
+	}
+	if !tester.HasText("显示内容") || !tester.HasText("模组消息") || !tester.HasText("自动") {
+		t.Fatal("HUD 设置应展示显示内容三档选择")
+	}
+	if err := tester.Click("模组消息"); err != nil {
+		t.Fatalf("点击模组消息失败：%v", err)
+	}
+	if app.hudMode() != hudModeMessages {
+		t.Fatalf("点击后模式应为 messages，实际 %q", app.hudMode())
+	}
+	loaded, err := (SettingsService{}).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.HUDMode != hudModeMessages {
+		t.Fatalf("模式未持久化：%q", loaded.HUDMode)
+	}
+	// 模组消息模式下关闭雷达不应连带关闭 HUD。
+	app.setPetPluginModEnabled(digest, "kibo.hudrange", false)
+	if !app.hudEnabled() {
+		t.Fatal("模组消息模式关闭雷达后应保留 HUD 开关")
+	}
+	if err := tester.Click("自动"); err != nil {
+		t.Fatalf("点击自动失败：%v", err)
+	}
+	if app.hudMode() != hudModeAuto {
+		t.Fatalf("点击后模式应为 auto，实际 %q", app.hudMode())
+	}
+	tester.Advance(400 * time.Millisecond)
+	tester.Frame()
+	if err := tester.Click("雷达"); err != nil {
+		t.Fatalf("点击雷达失败：%v", err)
+	}
+	if app.hudMode() != hudModeRadar {
+		t.Fatalf("点击后模式应为 radar，实际 %q", app.hudMode())
+	}
+	if normalizeHUDMode("bogus") != hudModeRadar {
+		t.Fatal("非法模式应回落到雷达")
+	}
+}
+
+func TestHUDMessageModelParsesAndFilters(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("a1", 32)
+	installFakePluginWithMods(t, digest)
+	dir, _ := petPluginPackageDir(configRoot(), digest)
+	writeHUDFakeMod(t, dir, "world.collectibles", "大世界探索助手")
+	writeHUDFakeMod(t, dir, "qibo.farm", "奇波屠村")
+	writeHUDFakeMod(t, dir, "kibo.disabled", "未启用模组")
+	enabled := "[mods]\r\nkogyoku.petbridge=1\r\nkibo.hudrange=1\r\nworld.collectibles=1\r\nqibo.farm=1\r\nkibo.disabled=0\r\n"
+	if err := os.WriteFile(filepath.Join(dir, "runtime", "enabled.ini"), []byte(enabled), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status := `{"schema":1,"pid":4242,"runtime":"ready","mods":[
+		{"id":"kogyoku.petbridge","state":"active","message":"内部消息不应展示"},
+		{"id":"kibo.hudrange","state":"active","message":"常驻：特殊奇波 5000m（内存=25000000.0，发现=2）"},
+		{"id":"world.collectibles","state":"active","message":"一键奇波已停止 · 已击杀 36218 · 已抓捕 0\r\n【迅狼】（闪光）未星结（已保留）\r\n\r\n  【加多利】（闪光+星彩）星结中  \r\n【小浮蝶】（异色）星结中\r\n【拉加野猪】（异色）星结中\r\n第六行\r\n第七行应被截断"},
+		{"id":"qibo.farm","state":"idle","message":"待命 · 未勾选奇波"},
+		{"id":"kibo.disabled","state":"active","message":"已关闭模组的消息不应展示"}
+	]}`
+	writeHUDStatus(t, dir, status)
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	app.settings.HUDMode = hudModeMessages
+	m := app.buildHUDModel(true)
+	if m.kind != hudKindMessages {
+		t.Fatalf("消息模式 kind=%v", m.kind)
+	}
+	want := []string{
+		"一键奇波已停止 · 已击杀 36218 · 已抓捕 0",
+		"【迅狼】（闪光）未星结（已保留）",
+		"【加多利】（闪光+星彩）星结中",
+		"【小浮蝶】（异色）星结中",
+		"【拉加野猪】（异色）星结中",
+		"第六行",
+	}
+	if len(m.lines) != len(want) {
+		t.Fatalf("消息行数=%d，内容=%q", len(m.lines), m.lines)
+	}
+	for i := range want {
+		if m.lines[i] != want[i] {
+			t.Fatalf("第 %d 行=%q，想要 %q", i, m.lines[i], want[i])
+		}
+	}
+	if m.main != want[0] {
+		t.Fatalf("main=%q", m.main)
+	}
+
+	// 另一个模组的消息发生变化后，应切到最新变化的那条消息。
+	changed := `{"schema":1,"pid":4242,"runtime":"ready","mods":[
+		{"id":"world.collectibles","state":"active","message":"一键奇波已停止 · 已击杀 36218 · 已抓捕 0\r\n【迅狼】（闪光）未星结（已保留）\r\n\r\n  【加多利】（闪光+星彩）星结中  \r\n【小浮蝶】（异色）星结中\r\n【拉加野猪】（异色）星结中\r\n第六行\r\n第七行应被截断"},
+		{"id":"qibo.farm","state":"active","message":"自动屠村运行中 · 已击杀 10"}
+	]}`
+	writeHUDStatus(t, dir, changed)
+	m = app.buildHUDModel(true)
+	if len(m.lines) != 1 || m.lines[0] != "自动屠村运行中 · 已击杀 10" {
+		t.Fatalf("最新变化的消息应优先展示，实际 %q", m.lines)
+	}
+
+	// 状态文件过期后不再展示旧消息。
+	old := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(filepath.Join(dir, "runtime", "status.json"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	m = app.buildHUDModel(true)
+	if len(m.lines) != 0 || m.main != "暂无模组消息" {
+		t.Fatalf("过期状态不应展示旧消息：%+v", m)
+	}
+
+	long := hudMessageLines(strings.Repeat("长", hudMsgMaxLineLen+20))
+	if len(long) != 1 || len([]rune(long[0])) != hudMsgMaxLineLen || !strings.HasSuffix(long[0], "…") {
+		t.Fatalf("超长单行截断异常：%q", long)
+	}
+}
+
+func TestHUDAutoModePriority(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("a2", 32)
+	installFakePluginWithMods(t, digest)
+	dir, _ := petPluginPackageDir(configRoot(), digest)
+	writeHUDFakeMod(t, dir, "world.collectibles", "大世界探索助手")
+	enabled := "[mods]\r\nkogyoku.petbridge=1\r\nkibo.hudrange=1\r\nworld.collectibles=1\r\n"
+	if err := os.WriteFile(filepath.Join(dir, "runtime", "enabled.ini"), []byte(enabled), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	app.settings.HUDMode = hudModeAuto
+
+	writeStatus := func(radarMsg string) {
+		status := `{"schema":1,"pid":4242,"runtime":"ready","mods":[
+			{"id":"kibo.hudrange","state":"active","message":"` + radarMsg + `"},
+			{"id":"world.collectibles","state":"active","message":"一键奇波已停止 · 已击杀 10 · 已抓捕 0\r\n【小浮蝶】（异色）星结中"}
+		]}`
+		writeHUDStatus(t, dir, status)
+	}
+
+	// 雷达空闲时让位给模组消息。
+	writeStatus("待机：已还原 1225（内存=1225.0，按 V 扫 5 秒 / F9 常驻）")
+	m := app.buildHUDModel(true)
+	if m.kind != hudKindMessages || len(m.lines) != 2 {
+		t.Fatalf("自动模式雷达空闲时应显示模组消息：%+v", m)
+	}
+	// 雷达发现特殊奇波时雷达优先。
+	writeStatus("常驻：特殊奇波 5000m（内存=25000000.0，发现=2）")
+	m = app.buildHUDModel(true)
+	if m.kind != hudKindRadar || !m.found || m.main != "已发现特殊奇波 ×2" {
+		t.Fatalf("自动模式雷达发现时应优先显示雷达：%+v", m)
+	}
+	// 雷达脉冲扫描时雷达优先。
+	writeStatus("脉冲扫描中：3.5s 后还原 1225（发现=0）")
+	m = app.buildHUDModel(true)
+	if m.kind != hudKindRadar || !m.pulsing || m.main != "脉冲扫描中 · 剩余 3.5s" {
+		t.Fatalf("自动模式雷达扫描时应优先显示雷达：%+v", m)
+	}
+	// 模组消息模式不受雷达状态影响。
+	app.settings.HUDMode = hudModeMessages
+	writeStatus("常驻：特殊奇波 5000m（内存=25000000.0，发现=2）")
+	m = app.buildHUDModel(true)
+	if m.kind != hudKindMessages {
+		t.Fatalf("模组消息模式不应被雷达抢占：%+v", m)
+	}
+}
+
+func TestHUDMessageViewGeometryAndRender(t *testing.T) {
+	lines := []string{
+		"一键奇波已停止 · 已击杀 36218 · 已抓捕 0",
+		"【迅狼】（闪光）未星结（已保留）",
+		"【加多利】（闪光+星彩）星结中",
+		"【小浮蝶】（异色）星结中",
+	}
+	m := hudModel{kind: hudKindMessages, game: true, plugin: true, main: lines[0], lines: lines}
+	w, h, _ := hudTargetGeometry(m)
+	wantH := float64(hudMsgPadY*2 + hudMsgTitleH + (len(lines)-1)*hudMsgLineH)
+	if w != hudMsgW || h != wantH || h > hudCanvasH {
+		t.Fatalf("消息卡片尺寸=(%v,%v)，想要 (%v,%v) 且不超过画布 %d", w, h, hudMsgW, wantH, hudCanvasH)
+	}
+	if iw, ih, _ := hudTargetGeometry(hudModel{kind: hudKindMessages, main: "暂无模组消息"}); iw != hudIdleW || ih != hudIdleH {
+		t.Fatalf("无消息时应回落紧凑胶囊：(%v,%v)", iw, ih)
+	}
+
+	app := newNativeApp(buildInfo{}, false)
+	app.hud = &pluginHUD{rev: ui.NewSignal(0), morphSig: ui.NewSignal(0), model: m}
+	app.hud.initSprings(m)
+	tester := ui.NewTester(app.hudView, hudCanvasW, hudCanvasH)
+	tester.Frame()
+	for _, line := range lines {
+		if !tester.HasText(line) {
+			t.Fatalf("消息卡片缺少文本：%s", line)
+		}
+	}
+	if _, ok := tester.AccessNamed("拖动 HUD"); !ok {
+		t.Fatal("消息卡片最左侧应保留拖动把手")
+	}
+	left := int(hudPillLeft(w))
+	rect := hudDragInputRect(left, int(h))
+	if rect.Width != hudDragHitW || rect.Height != int(h) {
+		t.Fatalf("消息卡片输入区域异常：%+v", rect)
 	}
 }
 
