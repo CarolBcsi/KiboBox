@@ -100,6 +100,9 @@ func (a *nativeApp) filteredCraftItems() []*nativeCraftItem {
 				}
 			}
 			if !matched {
+				matched = a.forgeSearchMatch(item, query)
+			}
+			if !matched {
 				continue
 			}
 		}
@@ -164,6 +167,16 @@ func craftTabRank(tab string) int {
 		return 2
 	case "冒险", "记忆":
 		return 3
+	case "武器":
+		return 4
+	case "上衣":
+		return 5
+	case "裤子":
+		return 6
+	case "耳环":
+		return 7
+	case "戒指":
+		return 8
 	case "任务道具":
 		return 9
 	case "":

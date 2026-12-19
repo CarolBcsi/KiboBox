@@ -439,6 +439,9 @@ type nativeApp struct {
 	pluginSwitchTargets map[string]float32
 	pluginModPending    map[string]pluginModIntent
 	pluginHotkeySigs    map[string]*ui.Signal[ui.KeyShortcut]
+	pluginConfigTextSigs map[string]*ui.Signal[string]
+	pluginConfigNumSigs  map[string]*ui.Signal[string]
+	pluginConfigNumEdit  map[string]bool
 	shortcutSearchSig   *ui.Signal[ui.KeyShortcut]
 	shortcutRefreshSig  *ui.Signal[ui.KeyShortcut]
 	shortcutRecording   bool
@@ -480,6 +483,9 @@ type nativeApp struct {
 
 	inventory        *nativeInventory
 	crafting         *nativeCrafting
+	forging          *nativeForging
+	forgeCraftByID   map[string]*nativeForgeItem
+	forgePoolByID    map[int]*nativeForgePool
 	catalog          *nativeCatalog
 	pets             *nativePetExport
 	petSourcePath    string
@@ -495,6 +501,7 @@ type nativeApp struct {
 	outputRates      *nativeOutputRates
 	inventoryErr     error
 	craftingErr      error
+	forgingErr       error
 	catalogErr       error
 	petsErr          error
 	homesteadErr     error

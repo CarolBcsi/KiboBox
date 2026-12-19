@@ -1953,7 +1953,7 @@
       "tier": "1星",
       "category": "料理材料",
       "facilities": [
-        "呱呱小铺"
+        "磨坊"
       ],
       "tech": [
         "初级料理II"
@@ -3025,9 +3025,7 @@
       "outputId": "3100001",
       "tier": "2星",
       "category": "任务道具",
-      "facilities": [
-        "熔炉"
-      ],
+      "facilities": [],
       "tech": [],
       "duration": 5.0,
       "outputQty": 1.0,

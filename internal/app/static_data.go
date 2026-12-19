@@ -7,6 +7,8 @@ import "sync"
 type staticCoreBundle struct {
 	crafting     *nativeCrafting
 	craftingErr  error
+	forging      *nativeForging
+	forgingErr   error
 	catalog      *nativeCatalog
 	catalogErr   error
 	homestead    *nativeHomestead
@@ -33,10 +35,14 @@ var (
 func loadStaticCoreData() *staticCoreBundle {
 	staticCoreOnce.Do(func() {
 		var wg sync.WaitGroup
-		wg.Add(7)
+		wg.Add(8)
 		go func() {
 			defer wg.Done()
 			staticCoreCache.crafting, staticCoreCache.craftingErr = loadNativeCrafting()
+		}()
+		go func() {
+			defer wg.Done()
+			staticCoreCache.forging, staticCoreCache.forgingErr = loadNativeForging()
 		}()
 		go func() {
 			defer wg.Done()

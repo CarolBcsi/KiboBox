@@ -23,8 +23,12 @@ func (a *nativeApp) craftDetail(items []*nativeCraftItem, width, maxHeight float
 		}
 	}
 	detailKey := "craft-detail:empty"
+	detailTitle := "产物详情"
 	if item != nil {
 		detailKey = "craft-detail:" + item.ID
+		if a.forgeCraftByID[item.ID] != nil {
+			detailTitle = "装备详情"
+		}
 	}
 	panelAttrs := []s.Attr{
 		s.Width(width),
@@ -40,7 +44,7 @@ func (a *nativeApp) craftDetail(items []*nativeCraftItem, width, maxHeight float
 	}
 	ui.Column().Style(panelAttrs...).Label("craft-detail-panel").Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Align(s.Center), s.BorderColor(a.pal.line), s.BorderWidth(0, 0, 1, 0)).Children(func() {
-			ui.Text("产物详情").Style(s.FontSize(12), s.TextColor(a.pal.muted))
+			ui.Text(detailTitle).Style(s.FontSize(12), s.TextColor(a.pal.muted))
 			ui.Box().Style(s.Grow(1))
 			a.detailCloseButton(func() {
 				a.craft.selected = ""
@@ -56,6 +60,10 @@ func (a *nativeApp) craftDetail(items []*nativeCraftItem, width, maxHeight float
 			return
 		}
 		body := func() {
+			if fi := a.forgeCraftByID[item.ID]; fi != nil {
+				a.forgeDetailBody(item, fi, items)
+				return
+			}
 			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(14, 16, 16, 16), s.Gap(14)).Children(func() {
 				a.craftDetailHead(item)
 				a.craftDetailStats(item)

@@ -84,6 +84,20 @@ $furnaceProductIds = @(
   "product-307001"  # 完整的兽皮
 )
 
+# 设施归属覆盖表：
+# - 盐的 wiki“获取方式”只写了商店购买（呱呱小铺），但配方（尘石×3 → 盐）在磨坊制作；
+# - 任务道具的 wiki 详情不再返回“获取方式”，按配方固定归属；
+# - 玻璃镜片没有常驻制作建筑（任务剧情临时配方），设施留空。
+$facilityOverrides = @{
+  "product-400701" = @("磨坊")
+  "product-1800003" = @("炼金台")
+  "product-1800004" = @("工作台", "工作室")
+  "product-1800005" = @("工作台", "工作室")
+  "product-1800006" = @("工作台", "工作室")
+  "product-1800008" = @("工作台", "工作室")
+  "product-1800001" = @()
+}
+
 $products = $src.products | Where-Object { $_.outputType -eq "物品" -or ($furnaceProductIds -contains [string]$_.id) }
 Write-Host "目标加工产物：$($products.Count) 条"
 
@@ -139,6 +153,8 @@ foreach ($p in $products) {
     $fields = @($detail.itemProperties.fields)
     $catField = $fields | Where-Object { $_.key -eq "type" } | Select-Object -First 1
     if ($catField) { $category = [string]$catField.value }
+    # wiki 物品详情的 type 字段会把任务道具标错成“木材”，以标签“任务”为准。
+    if (@($detail.tags) -contains "任务") { $category = "任务道具" }
     if ($detail.subtitle) { $tier = [string]$detail.subtitle }
     if ($detail.exchangeUsage -and $detail.exchangeUsage.sellEntry) {
       $sellPrice = $detail.exchangeUsage.sellEntry.price
@@ -165,6 +181,9 @@ foreach ($p in $products) {
   $img = [string]$p.image
   if ($furnaceProductIds -contains [string]$p.id) {
     $facilities = @("元素石炉")
+  }
+  if ($facilityOverrides.ContainsKey([string]$p.id)) {
+    $facilities = @($facilityOverrides[[string]$p.id])
   }
   if ($isParticleResource) {
     if ($particleMeta.ContainsKey([string]$p.id)) {

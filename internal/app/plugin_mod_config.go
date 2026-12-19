@@ -1,0 +1,480 @@
+package app
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf16"
+)
+
+// petModOption 对应 select 字段的一个选项，兼容纯字符串和 {label,value} 两种写法。
+type petModOption struct {
+	Label string
+	Value string
+}
+
+func (o *petModOption) UnmarshalJSON(raw []byte) error {
+	var str string
+	if json.Unmarshal(raw, &str) == nil {
+		o.Label = str
+		o.Value = str
+		return nil
+	}
+	var obj struct {
+		Label string `json:"label"`
+		Value any    `json:"value"`
+	}
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return err
+	}
+	o.Value = strings.TrimSpace(fmt.Sprint(obj.Value))
+	o.Label = obj.Label
+	if o.Label == "" {
+		o.Label = o.Value
+	}
+	return nil
+}
+
+// petModField 对应模组 config.ui.json 里的一个配置项。
+type petModField struct {
+	Key       string         `json:"key"`
+	Type      string         `json:"type"`
+	Label     string         `json:"label"`
+	Desc      string         `json:"description"`
+	Group     string         `json:"group"`
+	Default   any            `json:"default"`
+	Min       float64        `json:"min"`
+	Max       float64        `json:"max"`
+	Step      float64        `json:"step"`
+	MaxLength int            `json:"max_length"`
+	Options   []petModOption `json:"options"`
+	Unit      string
+}
+
+// petModAction 对应 config.ui.json 里的动作按钮。
+type petModAction struct {
+	ID         string
+	Label      string
+	SaveFields *bool
+	Values     map[string]string
+}
+
+func (a *petModAction) UnmarshalJSON(raw []byte) error {
+	var obj struct {
+		ID         string         `json:"id"`
+		Label      string         `json:"label"`
+		SaveFields *bool          `json:"save_fields"`
+		Values     map[string]any `json:"values"`
+	}
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return err
+	}
+	a.ID = obj.ID
+	a.Label = obj.Label
+	a.SaveFields = obj.SaveFields
+	a.Values = map[string]string{}
+	for k, v := range obj.Values {
+		switch v := v.(type) {
+		case nil:
+			a.Values[k] = ""
+		case string:
+			a.Values[k] = v
+		case bool:
+			if v {
+				a.Values[k] = "true"
+			} else {
+				a.Values[k] = "false"
+			}
+		case float64:
+			a.Values[k] = strconv.FormatFloat(v, 'f', -1, 64)
+		default:
+			a.Values[k] = strings.TrimSpace(fmt.Sprint(v))
+		}
+	}
+	return nil
+}
+
+// SavesFields 返回动作前是否要连同当前表单值一起保存；描述符缺省为 true。
+func (a petModAction) SavesFields() bool {
+	return a.SaveFields == nil || *a.SaveFields
+}
+
+type petModConfig struct {
+	Schema  int            `json:"schema"`
+	Title   string         `json:"title"`
+	Desc    string         `json:"description"`
+	Fields  []petModField  `json:"fields"`
+	Actions []petModAction `json:"actions"`
+	Values  map[string]string
+}
+
+func readPetModConfig(digest, id string) (petModConfig, bool) {
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		return petModConfig{}, false
+	}
+	modDir := filepath.Join(dir, "runtime", "mods", id)
+	raw, err := os.ReadFile(filepath.Join(modDir, "config.ui.json"))
+	if err != nil || len(raw) > 64<<10 {
+		return petModConfig{}, false
+	}
+	var cfg petModConfig
+	if json.Unmarshal(raw, &cfg) != nil || len(cfg.Fields) == 0 {
+		return petModConfig{}, false
+	}
+	cfg.Values = readModOptions(filepath.Join(dir, "runtime", "config", id+".ini"))
+	return cfg, true
+}
+
+// readModOptions 读取 [options] 段；宿主用 GetPrivateProfileString 读的就是这里。
+// 兼容官方管理器写出的 UTF-16 BOM 配置和工具箱早期写出的 UTF-8 配置。
+func readModOptions(path string) map[string]string {
+	values := map[string]string{}
+	raw, err := os.ReadFile(path)
+	if err != nil || len(raw) == 0 {
+		return values
+	}
+	text := decodeModConfigText(raw)
+	section := ""
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
+		if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			section = strings.TrimSpace(line[1 : len(line)-1])
+			continue
+		}
+		if !strings.EqualFold(section, "options") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		values[strings.TrimSpace(key)] = strings.TrimSpace(value)
+	}
+	return values
+}
+
+// decodeModConfigText 解码 INI：支持 UTF-16LE / UTF-16BE BOM、UTF-8 BOM 与无 BOM 的 UTF-8。
+func decodeModConfigText(raw []byte) string {
+	switch {
+	case len(raw) >= 2 && raw[0] == 0xff && raw[1] == 0xfe:
+		return decodeUTF16(raw[2:], false)
+	case len(raw) >= 2 && raw[0] == 0xfe && raw[1] == 0xff:
+		return decodeUTF16(raw[2:], true)
+	case len(raw) >= 3 && raw[0] == 0xef && raw[1] == 0xbb && raw[2] == 0xbf:
+		return string(raw[3:])
+	}
+	return string(raw)
+}
+
+func decodeUTF16(raw []byte, bigEndian bool) string {
+	if len(raw)%2 != 0 {
+		raw = raw[:len(raw)-1]
+	}
+	units := make([]uint16, 0, len(raw)/2)
+	for i := 0; i+1 < len(raw); i += 2 {
+		if bigEndian {
+			units = append(units, uint16(raw[i])<<8|uint16(raw[i+1]))
+		} else {
+			units = append(units, uint16(raw[i+1])<<8|uint16(raw[i]))
+		}
+	}
+	return string(utf16.Decode(units))
+}
+
+// encodeModConfigText 按官方约定写出 UTF-16LE BOM 的 INI 文本。
+// 宿主的 GetPrivateProfileStringW 与官方管理器都按 UTF-16 BOM 读取。
+func encodeModConfigText(text string) []byte {
+	units := utf16.Encode([]rune(text))
+	out := make([]byte, 0, 2+len(units)*2)
+	out = append(out, 0xff, 0xfe)
+	for _, u := range units {
+		out = append(out, byte(u), byte(u>>8))
+	}
+	return out
+}
+
+// writeModOption 改写某个键；模组每个采样周期都会读一次配置，所以改完即生效。
+func writeModOption(digest, id, key, value string) error {
+	return writeModOptions(digest, id, map[string]string{key: value})
+}
+
+// writeModOptions 原子地合并写入多个键，保留其它已有键。
+func writeModOptions(digest, id string, updates map[string]string) error {
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		return err
+	}
+	optionsDir := filepath.Join(dir, "runtime", "config")
+	if err := os.MkdirAll(optionsDir, 0700); err != nil {
+		return err
+	}
+	path := filepath.Join(optionsDir, id+".ini")
+	values := readModOptions(path)
+	for k, v := range updates {
+		values[k] = v
+	}
+	keys := make([]string, 0, len(values))
+	for k := range values {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString("[options]\r\n")
+	for _, k := range keys {
+		b.WriteString(k + "=" + values[k] + "\r\n")
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, encodeModConfigText(b.String()), 0600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// newModRevision 生成动作按钮使用的新 revision，让模组能识别重复点击。
+func newModRevision() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("%032x", uint64(time.Now().UnixNano()))
+	}
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return hex.EncodeToString(b[:])
+}
+
+func sortStrings(list []string) {
+	for i := 1; i < len(list); i++ {
+		for j := i; j > 0 && list[j] < list[j-1]; j-- {
+			list[j], list[j-1] = list[j-1], list[j]
+		}
+	}
+}
+
+func modBoolText(value bool) string {
+	if value {
+		return "true"
+	}
+	return "false"
+}
+
+// petModCheckboxValue 解析 INI 里的勾选值；缺失或无效时回落到描述符默认值。
+func petModCheckboxValue(raw string, def any) (on bool, valid bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true":
+		return true, true
+	case "0", "false":
+		return false, true
+	case "":
+		return petModCheckboxDefault(def), true
+	}
+	return petModCheckboxDefault(def), false
+}
+
+func petModCheckboxDefault(def any) bool {
+	switch v := def.(type) {
+	case bool:
+		return v
+	case string:
+		s := strings.ToLower(strings.TrimSpace(v))
+		return s == "true" || s == "1"
+	case float64:
+		return v != 0
+	}
+	return false
+}
+
+// DefaultNumber 兼容 default 是数字或布尔（checkbox）两种写法。
+func (f petModField) DefaultNumber() float64 {
+	switch value := f.Default.(type) {
+	case float64:
+		return value
+	case bool:
+		if value {
+			return 1
+		}
+	}
+	return f.Min
+}
+
+func (f petModField) hasBounds() bool {
+	return f.Max > f.Min
+}
+
+func (f petModField) normalizeNumber(v float64) float64 {
+	if f.Type == "integer" {
+		v = math.Round(v)
+	}
+	if f.hasBounds() {
+		if v < f.Min {
+			v = f.Min
+		} else if v > f.Max {
+			v = f.Max
+		}
+	}
+	if f.Type != "integer" {
+		v = math.Round(v*1e6) / 1e6
+	}
+	return v
+}
+
+func formatModNumber(field petModField, v float64) string {
+	if field.Type == "integer" {
+		return strconv.Itoa(int(math.Round(v)))
+	}
+	rounded := math.Round(v*1e6) / 1e6
+	return strconv.FormatFloat(rounded, 'f', -1, 64)
+}
+
+// petModFieldNumber 读取数值字段：空值用默认值，无法解析时也回落默认值并标记 invalid。
+func petModFieldNumber(raw string, field petModField) (value float64, valid bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return field.normalizeNumber(field.DefaultNumber()), true
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return field.normalizeNumber(field.DefaultNumber()), false
+	}
+	return field.normalizeNumber(v), true
+}
+
+func petModFieldValue(raw string, fallback float64) float64 {
+	if value, err := strconv.ParseFloat(strings.TrimSpace(raw), 64); err == nil {
+		return value
+	}
+	return fallback
+}
+
+// petModFieldPresets 返回指定字段值的快捷档位，并过滤掉超出描述符范围的档位。
+func petModFieldPresets(field petModField) []int {
+	if field.Type != "integer" {
+		return nil
+	}
+	var all []int
+	switch field.Key {
+	case "range_m":
+		all = []int{1000, 3000, 5000, 10000}
+	case "pulse_sec":
+		all = []int{3, 5, 10}
+	default:
+		return nil
+	}
+	out := make([]int, 0, len(all))
+	for _, v := range all {
+		if field.hasBounds() && (float64(v) < field.Min || float64(v) > field.Max) {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+func petModFieldPresetLabel(key string, value int) string {
+	if key == "range_m" {
+		if value%1000 == 0 {
+			return strconv.Itoa(value/1000) + "k"
+		}
+		return strconv.Itoa(value) + "m"
+	}
+	return strconv.Itoa(value) + "s"
+}
+
+// 文本字段：未配置 max_length 时默认为 256，最长 4096。
+func (f petModField) textMaxLength() int {
+	if f.MaxLength <= 0 {
+		return 256
+	}
+	if f.MaxLength > 4096 {
+		return 4096
+	}
+	return f.MaxLength
+}
+
+func (f petModField) defaultText() string {
+	if s, ok := f.Default.(string); ok {
+		return s
+	}
+	return ""
+}
+
+func normalizeModText(raw string, field petModField) string {
+	text := strings.TrimSpace(strings.NewReplacer("\r", "", "\n", "", "\x00", "").Replace(raw))
+	runes := []rune(text)
+	if limit := field.textMaxLength(); len(runes) > limit {
+		runes = runes[:limit]
+	}
+	return string(runes)
+}
+
+// 热键字段：默认值形如 {"key":118,"control":false,"alt":false,"shift":false}。
+func petModHotkeyDefault(field petModField) (vk int, ctrl, alt, shift bool) {
+	obj, ok := field.Default.(map[string]any)
+	if !ok {
+		return 0, false, false, false
+	}
+	if n, ok := obj["key"].(float64); ok && n > 0 {
+		vk = int(n)
+	}
+	flag := func(name string) bool {
+		v, ok := obj[name]
+		if !ok {
+			return false
+		}
+		b, _ := petModCheckboxValue(fmt.Sprint(v), false)
+		return b
+	}
+	return vk, flag("control"), flag("alt"), flag("shift")
+}
+
+func petModHotkeyRead(field petModField, values map[string]string) (vk int, ctrl, alt, shift bool, valid bool) {
+	defVK, defCtrl, defAlt, defShift := petModHotkeyDefault(field)
+	vk, ctrl, alt, shift, valid = defVK, defCtrl, defAlt, defShift, true
+	if raw, ok := values[field.Key+"_vk"]; ok {
+		n, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil || n <= 0 || n > 255 {
+			valid = false
+		} else {
+			vk = n
+		}
+	}
+	if raw, ok := values[field.Key+"_ctrl"]; ok {
+		b, okFlag := petModCheckboxValue(raw, defCtrl)
+		ctrl = b
+		valid = valid && okFlag
+	}
+	if raw, ok := values[field.Key+"_alt"]; ok {
+		b, okFlag := petModCheckboxValue(raw, defAlt)
+		alt = b
+		valid = valid && okFlag
+	}
+	if raw, ok := values[field.Key+"_shift"]; ok {
+		b, okFlag := petModCheckboxValue(raw, defShift)
+		shift = b
+		valid = valid && okFlag
+	}
+	return vk, ctrl, alt, shift, valid
+}
+
+func modHotkeyOptionValues(prefix string, vk int, ctrl, alt, shift bool) map[string]string {
+	return map[string]string{
+		prefix + "_vk":    strconv.Itoa(vk),
+		prefix + "_ctrl":  modBoolText(ctrl),
+		prefix + "_alt":   modBoolText(alt),
+		prefix + "_shift": modBoolText(shift),
+	}
+}

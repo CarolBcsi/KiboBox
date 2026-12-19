@@ -290,6 +290,8 @@ func (a *nativeApp) loadLocalData() {
 	a.syncCookPlotsFromInventory()
 	a.syncRareKiboBaselines(time.Now())
 	a.crafting, a.craftingErr = core.crafting, core.craftingErr
+	a.forging, a.forgingErr = core.forging, core.forgingErr
+	a.attachForgeCraftItems()
 	a.catalog, a.catalogErr = core.catalog, core.catalogErr
 	a.homestead, a.homesteadErr = core.homestead, core.homesteadErr
 	a.buildCookIndexes()

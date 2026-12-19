@@ -14,6 +14,10 @@ func LoadNativeCrafting() (*NativeCrafting, error) {
 	return loadNativeCrafting()
 }
 
+func LoadNativeForging() (*NativeForging, error) {
+	return loadNativeForging()
+}
+
 func LoadNativeCatalog() (*NativeCatalog, error) {
 	return loadNativeCatalog()
 }

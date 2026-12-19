@@ -23,6 +23,11 @@ func detailPanelAt(t *testing.T, height float32) (*nativeApp, *ui.Tester, string
 	}
 	picked := items[0]
 	for _, item := range items {
+		// 锻造装备详情额外带随机产出池和品阶概率表，天然会超过 804 高度上限；
+		// 这个测试验证的是普通加工产物的自适应高度与滚动。
+		if app.forgeCraftByID[item.ID] != nil {
+			continue
+		}
 		if len(app.craftUses(item.Name)) == 0 && len(item.Materials) >= 2 {
 			picked = item
 			break

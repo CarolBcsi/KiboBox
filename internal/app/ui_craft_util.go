@@ -41,19 +41,23 @@ func (a *nativeApp) craftUses(name string) []*nativeCraftItem {
 	out := make([]*nativeCraftItem, 0, 2)
 	for i := range a.crafting.Items {
 		item := &a.crafting.Items[i]
+		matched := false
 		for _, material := range item.Materials {
 			if material.Name == name {
-				out = append(out, item)
+				matched = true
 				break
 			}
 		}
-		if len(item.Materials) == 0 {
+		if !matched {
 			for _, material := range item.MaterialOptions {
 				if material.Name == name {
-					out = append(out, item)
+					matched = true
 					break
 				}
 			}
+		}
+		if matched {
+			out = append(out, item)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
