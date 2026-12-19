@@ -667,7 +667,9 @@ func (a *nativeApp) seedDetailModal() {
 		}
 		return target
 	}
-	a.anchoredDialog(a.seedDetailOpenSignal(), &a.homeState.seedDetailGrow, 18, panelW, nil, func(content ui.Element) {
+	// 内容高度会随页签伸缩：不把整个弹窗放进离屏缓存层，否则高度动画期间缓存层每帧改尺寸重绘会掉帧；
+	// 顶部不随页签变化的部分在 seedDetailModalBody 里单独缓存。
+	a.anchoredDialogUncached(a.seedDetailOpenSignal(), &a.homeState.seedDetailGrow, 18, panelW, nil, func(content ui.Element) {
 		a.ensureSeedSignals()
 		selKey := a.homeState.seedSelSig.Get()
 		board := a.buildSeedBoardData()
@@ -729,102 +731,105 @@ func (a *nativeApp) seedDetailModalBody(board seedBoardData, found *seedSlotEntr
 		locTag = "种子仓库"
 	}
 
-	// 顶部：大图标 + 种子全名 + 品质星级与库存胶囊 + 关闭按钮
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(12)).Children(func() {
-		ui.Box().Style(
-			s.Width(58), s.Height(58), s.Radius(14),
-			s.Align(s.Center), s.Justify(s.Center),
-			s.Background(mixColor(a.pal.paper, a.pal.canvas, 0.35)),
-			s.BorderWidth(1), s.BorderColor(mixColor(starColor, a.pal.line, 0.55)),
-		).Children(func() {
-			a.image(nativeDataImagePath(found.Image), 48, 48, nativeInitial(found.Short))
-		})
-		ui.Column().Style(s.Grow(1), s.Gap(6)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Text(found.Name).Style(s.FontSize(17), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
-				ui.Box().Style(s.Grow(1))
-				a.modalCloseButton(func() {
-					a.seedDetailOpenSignal().Set(false)
-				})
-			})
-			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
-					a.seedStarIcons(found.Star, 14, starColor)
-					ui.Text(seedStarLabel(found.Star)).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(starColor), s.NoWrap(true))
-				})
-				ui.Box().Style(
-					s.Padding(2, 9), s.Radius(999),
-					s.Background(a.pal.accentSoft),
-				).Children(func() {
-					ui.Textf("%s · %s 颗", locTag, a.fmtCount(found.Count)).
-						Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.NoWrap(true))
-				})
-			})
-		})
-	})
-
-	// 核心指标胶囊条：标准 → 有效（无加成时仅显示单值）
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-		a.seedDetailComparePill(iconSeedClock, baseGrowText, effGrowText, "")
-		a.seedDetailComparePill(iconSeedBasket, baseYieldText, effYieldText, "个")
-	})
-
-	// 指标 / 作物数量 / 半成品数量 切换栏：
-	// 使用单个持久化局部坐标指示块（TranslatePercent 0%/100%/200%），
-	// 避免 anchoredDialog 入场缩放与弹窗高度伸缩导致 Match 共享元素首次切换起始位置偏移。
 	baseCrop := seedCropBaseKey(found.Row, found.Name)
 	cropStocks, semiStocks, hasSemiRecipe := a.seedCropAndSemiStocks(baseCrop)
 
-	ui.Box().Style(
-		s.Width(s.Fill), s.Padding(3), s.Radius(10),
-		s.Background(mixColor(a.pal.paper, a.pal.line, 0.28)),
-		s.BorderWidth(1), s.BorderColor(a.pal.line),
-	).Children(func() {
-		ui.Box().Style(s.Width(s.Fill), s.Position(s.Relative)).Children(func() {
-			ui.Box().Key("seed-detail-tab-indicator").Style(
-				s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0),
-				s.Width(s.Percent(100.0/3.0)), s.Radius(8),
-				s.Background(a.pal.paper),
-				s.BorderWidth(1), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.5)),
-				s.ZIndex(0),
-				ui.Animate(&ui.Transition{Animation: selectionPillMotion, Pose: true}),
-				s.Dynamic(func() s.Attr {
-					return s.TranslatePercent(float32(a.homeState.seedDetailTabSig.Get())*100, 0)
-				}),
-			)
-			ui.Dynamic(func() {
-				curTab := a.homeState.seedDetailTabSig.Get()
-				ui.Row().Key("seed-detail-tabs").Style(s.Width(s.Fill), s.Position(s.Relative), s.ZIndex(1)).Children(func() {
-					for i, label := range []string{"基础信息", "作物数量", "半成品数量"} {
-						idx := i
-						active := curTab == idx
-						tc := a.pal.muted
-						fw := s.Regular
-						if active {
-							tc = a.pal.accent
-							fw = s.Bold
-						}
-						b := ui.ButtonBase().Key("seed-dtab-"+label).Style(
-							s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(28), s.Radius(8),
-							s.Justify(s.Center), s.Align(s.Center),
-							s.Background(s.RGBA(0, 0, 0, 0)),
-						).Children(func() {
-							ui.Text(label).Key("label").Style(
-								s.FontSize(12), s.FontWeight(fw), s.TextColor(tc), s.NoWrap(true),
-							)
-						})
-						b.OnClick(func() {
-							prev := a.homeState.seedDetailTabSig.Peek()
-							if prev != idx {
-								if idx > prev {
-									a.innerDirection = -1
-								} else {
-									a.innerDirection = 1
-								}
-								a.homeState.seedDetailTabSig.Set(idx)
+	// 顶部静态区（头部、指标胶囊、页签栏）不随页签伸缩，单独缓存，避免高度动画时重复绘制。
+	ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Cache().Children(func() {
+		// 顶部：大图标 + 种子全名 + 品质星级与库存胶囊 + 关闭按钮
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(12)).Children(func() {
+			ui.Box().Style(
+				s.Width(58), s.Height(58), s.Radius(14),
+				s.Align(s.Center), s.Justify(s.Center),
+				s.Background(mixColor(a.pal.paper, a.pal.canvas, 0.35)),
+				s.BorderWidth(1), s.BorderColor(mixColor(starColor, a.pal.line, 0.55)),
+			).Children(func() {
+				a.image(nativeDataImagePath(found.Image), 48, 48, nativeInitial(found.Short))
+			})
+			ui.Column().Style(s.Grow(1), s.Gap(6)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text(found.Name).Style(s.FontSize(17), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+					ui.Box().Style(s.Grow(1))
+					a.modalCloseButton(func() {
+						a.seedDetailOpenSignal().Set(false)
+					})
+				})
+				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+						a.seedStarIcons(found.Star, 14, starColor)
+						ui.Text(seedStarLabel(found.Star)).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(starColor), s.NoWrap(true))
+					})
+					ui.Box().Style(
+						s.Padding(2, 9), s.Radius(999),
+						s.Background(a.pal.accentSoft),
+					).Children(func() {
+						ui.Textf("%s · %s 颗", locTag, a.fmtCount(found.Count)).
+							Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.NoWrap(true))
+					})
+				})
+			})
+		})
+
+		// 核心指标胶囊条：标准 → 有效（无加成时仅显示单值）
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			a.seedDetailComparePill(iconSeedClock, baseGrowText, effGrowText, "")
+			a.seedDetailComparePill(iconSeedBasket, baseYieldText, effYieldText, "个")
+		})
+
+		// 指标 / 作物数量 / 半成品数量 切换栏：
+		// 使用单个持久化局部坐标指示块（TranslatePercent 0%/100%/200%），
+		// 避免 anchoredDialog 入场缩放与弹窗高度伸缩导致 Match 共享元素首次切换起始位置偏移。
+		ui.Box().Style(
+			s.Width(s.Fill), s.Padding(3), s.Radius(10),
+			s.Background(mixColor(a.pal.paper, a.pal.line, 0.28)),
+			s.BorderWidth(1), s.BorderColor(a.pal.line),
+		).Children(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Position(s.Relative)).Children(func() {
+				ui.Box().Key("seed-detail-tab-indicator").Style(
+					s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0),
+					s.Width(s.Percent(100.0/3.0)), s.Radius(8),
+					s.Background(a.pal.paper),
+					s.BorderWidth(1), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.5)),
+					s.ZIndex(0),
+					ui.Animate(&ui.Transition{Animation: selectionPillMotion, Pose: true}),
+					s.Dynamic(func() s.Attr {
+						return s.TranslatePercent(float32(a.homeState.seedDetailTabSig.Get())*100, 0)
+					}),
+				)
+				ui.Dynamic(func() {
+					curTab := a.homeState.seedDetailTabSig.Get()
+					ui.Row().Key("seed-detail-tabs").Style(s.Width(s.Fill), s.Position(s.Relative), s.ZIndex(1)).Children(func() {
+						for i, label := range []string{"基础信息", "作物数量", "半成品数量"} {
+							idx := i
+							active := curTab == idx
+							tc := a.pal.muted
+							fw := s.Regular
+							if active {
+								tc = a.pal.accent
+								fw = s.Bold
 							}
-						})
-					}
+							b := ui.ButtonBase().Key("seed-dtab-"+label).Style(
+								s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(28), s.Radius(8),
+								s.Justify(s.Center), s.Align(s.Center),
+								s.Background(s.RGBA(0, 0, 0, 0)),
+							).Children(func() {
+								ui.Text(label).Key("label").Style(
+									s.FontSize(12), s.FontWeight(fw), s.TextColor(tc), s.NoWrap(true),
+								)
+							})
+							b.OnClick(func() {
+								prev := a.homeState.seedDetailTabSig.Peek()
+								if prev != idx {
+									if idx > prev {
+										a.innerDirection = -1
+									} else {
+										a.innerDirection = 1
+									}
+									a.homeState.seedDetailTabSig.Set(idx)
+								}
+							})
+						}
+					})
 				})
 			})
 		})

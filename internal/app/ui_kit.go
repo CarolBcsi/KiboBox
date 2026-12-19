@@ -323,6 +323,16 @@ func (a *nativeApp) prepareDialogGrow(g *dialogGrowAnchor, anchor ui.Element, pa
 }
 
 func (a *nativeApp) anchoredDialog(open *ui.Signal[bool], g *dialogGrowAnchor, radius float32, panelW, panelH func() float32, render func(panel ui.Element)) {
+	a.anchoredDialogWithCache(open, g, radius, panelW, panelH, true, render)
+}
+
+// anchoredDialogUncached 与 anchoredDialog 相同，但弹窗内容不整体进离屏缓存层：
+// 用于高度会随页签/内容伸缩的弹窗——缓存层尺寸每帧变化会触发整层重绘，切页签时掉帧。
+func (a *nativeApp) anchoredDialogUncached(open *ui.Signal[bool], g *dialogGrowAnchor, radius float32, panelW, panelH func() float32, render func(panel ui.Element)) {
+	a.anchoredDialogWithCache(open, g, radius, panelW, panelH, false, render)
+}
+
+func (a *nativeApp) anchoredDialogWithCache(open *ui.Signal[bool], g *dialogGrowAnchor, radius float32, panelW, panelH func() float32, cacheBody bool, render func(panel ui.Element)) {
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
 		a.styleGlassDialogBackdrop(backdrop)
 		scale := float32(0.94)
@@ -360,7 +370,11 @@ func (a *nativeApp) anchoredDialog(open *ui.Signal[bool], g *dialogGrowAnchor, r
 			shell := ui.Column().Style(shellAttrs...)
 			a.applyGlassDialogSurface(shell, radius).Children(func() {
 				// 玻璃外壳与淡入容器放在 Dynamic 之外，防止弹窗内点击选项触发 invalidate 时重播入场动画。
-				ui.Column().Style(bodyAttrs...).Cache().Children(func() {
+				body := ui.Column().Style(bodyAttrs...)
+				if cacheBody {
+					body.Cache()
+				}
+				body.Children(func() {
 					ui.Dynamic(func() {
 						_ = a.rev.Get()
 						contentAttrs := []s.Attr{}
