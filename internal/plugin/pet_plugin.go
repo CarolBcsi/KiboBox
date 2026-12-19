@@ -56,7 +56,7 @@ var petPluginRuntimeFiles = map[string]int64{
 var petPluginModExtLimits = map[string]int64{
 	".lua":  4 << 20,
 	".ini":  16 << 10,
-	".json": 64 << 10,
+	".json": 4 << 20,
 	".md":   64 << 10,
 	".txt":  64 << 10,
 	".png":  8 << 20,
@@ -64,6 +64,21 @@ var petPluginModExtLimits = map[string]int64{
 	".jpeg": 8 << 20,
 	".webp": 8 << 20,
 	".gif":  8 << 20,
+}
+
+// isPetPluginModJunkPath 判断是否为打包工具或 Git 产生的系统元数据。
+// 这类文件不属于模组内容，扫描时直接跳过，避免误拒装或干扰顶层目录判断。
+func isPetPluginModJunkPath(name string) bool {
+	for _, part := range strings.Split(name, "/") {
+		if strings.EqualFold(part, "__MACOSX") || strings.EqualFold(part, ".git") {
+			return true
+		}
+	}
+	switch strings.ToLower(path.Base(name)) {
+	case ".ds_store", "thumbs.db", ".gitignore", ".gitattributes":
+		return true
+	}
+	return false
 }
 
 var petPluginModDocNames = map[string]int64{
@@ -840,8 +855,11 @@ func InstallPetPluginModZip(raw []byte, liveDir string) (string, error) {
 		if entry.Mode().IsDir() || strings.HasSuffix(name, "/") {
 			continue
 		}
+		if isPetPluginModJunkPath(name) {
+			continue
+		}
 		if !entry.Mode().IsRegular() {
-			return "", fmt.Errorf("模组包含有无效文件")
+			return "", fmt.Errorf("模组文件不是普通文件：%s", name)
 		}
 		rawNames = append(rawNames, name)
 		files = append(files, entry)
@@ -855,7 +873,7 @@ func InstallPetPluginModZip(raw []byte, liveDir string) (string, error) {
 	hasRootModIni := false
 	topDirs := map[string]bool{}
 	for _, name := range rawNames {
-		if name == "mod.ini" {
+		if strings.EqualFold(name, "mod.ini") {
 			hasRootModIni = true
 		}
 		if idx := strings.IndexByte(name, '/'); idx > 0 {
@@ -876,53 +894,65 @@ func InstallPetPluginModZip(raw []byte, liveDir string) (string, error) {
 	seen := map[string]bool{}
 	var total int64
 	var modIniPayload []byte
+	modIniRel := ""
 	hasLua := false
 	for i, name := range rawNames {
 		rel := strings.TrimPrefix(name, stripPrefix)
 		if rel == "" || strings.HasPrefix(rel, "/") || strings.HasSuffix(rel, "/") {
-			return "", fmt.Errorf("模组包含有无效文件")
+			return "", fmt.Errorf("模组文件路径非法：%s", name)
 		}
 		parts := strings.Split(rel, "/")
 		for _, part := range parts {
 			if part == "" || part == "." || part == ".." {
-				return "", fmt.Errorf("模组包含有无效文件")
+				return "", fmt.Errorf("模组文件路径非法：%s", name)
 			}
 		}
 		ext := strings.ToLower(path.Ext(rel))
 		limit := petPluginModEntryLimit(rel)
-		if limit == 0 || seen[rel] {
-			return "", fmt.Errorf("模组包含有无效文件")
+		if limit == 0 {
+			return "", fmt.Errorf("模组包含不支持的文件类型：%s", rel)
+		}
+		// Windows 文件系统不区分大小写，大小写不同的同名文件解压时会互相覆盖。
+		seenKey := strings.ToLower(rel)
+		if seen[seenKey] {
+			return "", fmt.Errorf("模组包含重复或大小写冲突的文件：%s", rel)
 		}
 		if files[i].UncompressedSize64 > uint64(limit) {
-			return "", fmt.Errorf("模组包含有无效文件")
+			return "", fmt.Errorf("模组文件超过大小限制：%s（%d 字节，上限 %d 字节）", rel, files[i].UncompressedSize64, limit)
 		}
 		total += int64(files[i].UncompressedSize64)
 		if total > petPluginMaxTree {
 			return "", fmt.Errorf("模组包超过大小限制")
 		}
-		seen[rel] = true
+		seen[seenKey] = true
+		if seenKey == "mod.ini" {
+			modIniRel = rel
+		}
 		if ext == ".lua" {
 			hasLua = true
 		}
 		entries = append(entries, modZipEntry{rel: rel, limit: limit, file: files[i]})
 	}
-	if !seen["mod.ini"] || !hasLua {
-		return "", fmt.Errorf("插件包含有无效文件")
+	if modIniRel == "" {
+		return "", fmt.Errorf("模组缺少 mod.ini")
+	}
+	if !hasLua {
+		return "", fmt.Errorf("模组缺少 Lua 脚本文件")
 	}
 
 	// 读取并解析 mod.ini 确定模组 ID
 	for _, item := range entries {
-		if item.rel != "mod.ini" {
+		if item.rel != modIniRel {
 			continue
 		}
 		in, err := item.file.Open()
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("读取模组文件失败：%s：%w", item.rel, err)
 		}
 		modIniPayload, err = readPetPluginBytes(in, item.limit)
 		in.Close()
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("读取模组文件失败：%s：%w", item.rel, err)
 		}
 		break
 	}
@@ -954,19 +984,19 @@ func InstallPetPluginModZip(raw []byte, liveDir string) (string, error) {
 	for _, item := range entries {
 		in, err := item.file.Open()
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("读取模组文件失败：%s：%w", item.rel, err)
 		}
 		payload, err := readPetPluginBytes(in, item.limit)
 		in.Close()
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("读取模组文件失败：%s：%w", item.rel, err)
 		}
 		target := filepath.Join(stage, filepath.FromSlash(item.rel))
 		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
-			return "", err
+			return "", fmt.Errorf("写入模组文件失败：%s：%w", item.rel, err)
 		}
 		if err := os.WriteFile(target, payload, 0700); err != nil {
-			return "", err
+			return "", fmt.Errorf("写入模组文件失败：%s：%w", item.rel, err)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(stage, PetPluginExternalMarker), []byte("external\n"), 0600); err != nil {
