@@ -6,15 +6,17 @@ import (
 	"time"
 
 	"kogyokubox/internal/data"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestSeedShortName(t *testing.T) {
 	cases := map[string]string{
-		"普通新月薯种子": "新月薯",
+		"普通新月薯种子":  "新月薯",
 		"优质丰盈玉米种子": "丰盈玉米",
-		"卓越金麦种子":  "金麦",
-		"云棉种子":    "云棉",
-		"月麻种子":    "月麻",
+		"卓越金麦种子":   "金麦",
+		"云棉种子":     "云棉",
+		"月麻种子":     "月麻",
 	}
 	for input, want := range cases {
 		if got := seedShortName(input); got != want {
@@ -271,6 +273,43 @@ func TestBuildSeedWarehouseForecastDeductsFruitTrees(t *testing.T) {
 	fcNew := app.buildSeedWarehouseForecast(seedBoardData{}, false, time.Now())
 	if fcNew.NormalPlots != 50 || fcNew.FertilePlots != 36 || fcNew.TotalFertilePlots != 48 || fcNew.TreePlots != 12 {
 		t.Fatalf("new format plots mismatch: normal=%d fertile=%d totalFertile=%d trees=%d", fcNew.NormalPlots, fcNew.FertilePlots, fcNew.TotalFertilePlots, fcNew.TreePlots)
+	}
+}
+
+func TestSeedWarehouseEmptySlotsAlignWithCards(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	app := newNativeApp(buildInfo{Version: "0.6.2", Display: "0.6.2"}, false)
+	app.loadLocalData()
+	names := []string{
+		"普通金麦种子", "优质金麦种子", "卓越金麦种子", "完美金麦种子", "臻品金麦种子",
+		"普通丰盈玉米种子", "优质丰盈玉米种子", "卓越丰盈玉米种子", "完美丰盈玉米种子", "臻品丰盈玉米种子",
+	}
+	inv := &data.NativeInventory{}
+	for i, name := range names {
+		inv.SeedWarehouse = append(inv.SeedWarehouse, nativeInventoryItem{
+			ID: int64(310001 + i), Slot: i + 1, Name: name, ItemType: 310, Count: float64(941 + i),
+		})
+	}
+	app.inventory = inv
+	app.homeState.tab = 2
+	tt := ui.NewTester(app.view, 1260, 900)
+	app.setPage(nativePageHome)
+	tt.Frame()
+
+	centerX := func(label string) float32 {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		return r.X + r.W/2
+	}
+	c1 := centerX("941")
+	c2 := centerX("942")
+	empty := centerX("待添加")
+	pitch := c2 - c1
+	want := c1 + 4*pitch
+	if diff := float64(empty - want); math.Abs(diff) > 0.75 {
+		t.Fatalf("empty slot misaligned: first card center=%.2f pitch=%.2f empty center=%.2f want=%.2f (diff=%.2f)", c1, pitch, empty, want, diff)
 	}
 }
 

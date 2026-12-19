@@ -494,7 +494,7 @@ func (a *nativeApp) homeSeedsHeaderBar(board seedBoardData, viewPillKey string) 
 				for i, label := range []string{"仓库视图", "全部图鉴"} {
 					idx := i
 					active := cur == idx
-					b := motionButton().Key("seed-view-" + label).Style(
+					b := motionButton().Key("seed-view-"+label).Style(
 						s.Padding(5, 13), s.Radius(999), s.Position(s.Relative),
 						s.Background(s.RGBA(0, 0, 0, 0)),
 					).Children(func() {
@@ -638,12 +638,14 @@ func (a *nativeApp) seedUnifiedCard(entry seedSlotEntry, sourcePrefix string, hi
 }
 
 func (a *nativeApp) seedEmptySlotCard() {
+	// 注意：这里的 padding/border 必须与 seedUnifiedCard 的基准占位一致（都只有 1px 边框、无内边距）。
+	// 框架的 flex 布局会把子项 padding+border 计入 flex base，再在剩余空间上等分 Grow；
+	// 若空槽位自带 Padding(8)，它会比种子卡片宽出约 16px。
 	ui.Column().Style(
 		s.Grow(1),
 		s.Basis(0),
 		s.MinWidth(0),
 		s.Height(seedCardHeight),
-		s.Padding(8),
 		s.Align(s.Center),
 		s.Justify(s.Center),
 		s.Radius(12),
@@ -802,7 +804,7 @@ func (a *nativeApp) seedDetailModalBody(board seedBoardData, found *seedSlotEntr
 							tc = a.pal.accent
 							fw = s.Bold
 						}
-						b := ui.ButtonBase().Key("seed-dtab-" + label).Style(
+						b := ui.ButtonBase().Key("seed-dtab-"+label).Style(
 							s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(28), s.Radius(8),
 							s.Justify(s.Center), s.Align(s.Center),
 							s.Background(s.RGBA(0, 0, 0, 0)),
@@ -1160,7 +1162,8 @@ func (a *nativeApp) homeSeedsBagSection(board seedBoardData) {
 								a.seedUnifiedCard(entry, seedSelPrefixBag, board.isHigherThanWarehouse(entry))
 							}
 							for pad := end - start; pad < seedGridCols; pad++ {
-								ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+								// 透明 1px 边框让占位盒与种子卡片有相同的 flex base（padding+border），列宽才能严格对齐。
+								ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.BorderWidth(1), s.BorderColor(s.Transparent))
 							}
 						})
 					}
