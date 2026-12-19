@@ -21,8 +21,9 @@ OUT = os.path.join(ROOT, "assets", "data", "forging.json")
 DEFAULT_TABLES = r"D:\WindowsDev\蓝色星原数据\AzurPromiliaData\CN\tables"
 
 SLOT_NAMES = {1: "武器", 2: "上衣", 3: "裤子", 4: "耳环", 5: "戒指"}
-# 武器由武器台 / 锻造铺制作；防具与饰品由防具台 / 防具铺制作。
-SLOT_FACILITIES = {1: "锻造铺", 2: "防具铺", 3: "防具铺", 4: "防具铺", 5: "防具铺"}
+# 公测客户端只开放「锻造铺」制造装备：防具铺（建筑组 2025）仅在配置表里残留，
+# products.json 中没有建造配方；游戏内武器、防具与饰品统一在锻造铺锻造。
+FORGE_FACILITY = "锻造铺"
 
 
 def main():
@@ -221,7 +222,7 @@ def main():
                 "slot": slot,
                 "slotName": SLOT_NAMES.get(slot, ""),
                 "setName": set_by_id.get(str(acc.get("setId") or "0"), ""),
-                "facility": SLOT_FACILITIES.get(slot, "锻造铺"),
+                "facility": FORGE_FACILITY,
                 "desc": desc,
                 "primaryPoolId": refs[0]["poolId"],
                 "pools": pools_out,

@@ -78,7 +78,11 @@ func (a *nativeApp) filteredCraftItems() []*nativeCraftItem {
 				continue
 			}
 		}
-		if !nativeTierMatches(item.Tier, a.craft.tier) {
+		if pool := a.forgePoolByCraftID[item.ID]; pool != nil {
+			if !forgePoolMatchesTier(pool, a.craft.tier) {
+				continue
+			}
+		} else if !nativeTierMatches(item.Tier, a.craft.tier) {
 			continue
 		}
 		if query != "" {
@@ -258,10 +262,16 @@ func (a *nativeApp) setCraftFacility(facility string) {
 	if facility == "" || facility == "全部设施" {
 		facility = "all"
 	}
+	prev := a.craft.facility
 	a.craft.facility = facility
 	a.craft.tab = "all"
 	a.craftTabSignal().Set("all")
 	a.craftFacilitySignal().Set(facility)
+	// 锻造铺卡片模式会直接展开右侧「装备制作」面板，进入时补一次面板入场动画；
+	// 否则首次打开加工页点击锻造铺时 panelIn 仍是初始值 1，面板会突然出现。
+	if facility == "锻造铺" && prev != "锻造铺" && a.craft.mode == 0 {
+		a.playPanelEnter()
+	}
 }
 
 func (a *nativeApp) craftTabSignal() *ui.Signal[string] {
@@ -367,8 +377,13 @@ func (a *nativeApp) craftPage() {
 					}
 					if !visible {
 						a.craft.selected = ""
+						a.craft.forgeItemID = ""
 						a.craft.detailOpen.Set(false)
 					}
+				}
+				if a.craft.facility == "锻造铺" && a.craft.mode == 0 && a.crafting != nil && len(items) > 0 {
+					a.forgeWorkshopView(items, avail, detailMaxHeight, stacked)
+					return
 				}
 				leftWidth := avail
 				if a.craft.detailOpen.Get() && !stacked {
@@ -436,7 +451,7 @@ func (a *nativeApp) craftSummary() {
 		}
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(16), s.Padding(8, 14), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Radius(12), s.Background(a.pal.paper), s.Overflow(s.Clip)).Children(func() {
-		a.craftStat(a.fmtCount(float64(len(a.crafting.Items))), "个产物", false)
+		a.craftStat(a.fmtCount(float64(len(a.crafting.Items))), "个配方", false)
 		a.craftStat(a.fmtCount(float64(ready)), "现在能搓", false)
 		a.craftStat(a.fmtCount(float64(blocked)), "缺料", false)
 		ui.Textf("%d 个设施 · 按设施分组", len(a.craftFacilityCounts())).
@@ -469,7 +484,12 @@ func (a *nativeApp) craftStat(value, label string, accent bool) {
 
 func (a *nativeApp) craftToolbar() {
 	facSig := a.craftFacilitySignal()
-	pillMatchKey := nextPillMountKey("craft-facility")
+	// 仅在首次进入或切页回到加工页时刷新 Match Key；页内异步图片加载触发 a.invalidate()
+	// 重建页面时复用同一 Key，避免正在滑向目标设施的 selectionPill 动画被瞬间掐断。
+	if a.craft.facilityPillKey == "" {
+		a.craft.facilityPillKey = nextPillMountKey("craft-facility")
+	}
+	pillMatchKey := a.craft.facilityPillKey
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.ClipX), s.Align(s.Center), s.Gap(10)).Children(func() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Dynamic(func() {
@@ -494,6 +514,10 @@ func (a *nativeApp) craftToolbar() {
 			if a.settings.CraftView != modeName {
 				a.settings.CraftView = modeName
 				_ = (SettingsService{}).Save(a.settings)
+			}
+			// 从列表切回卡片时，锻造铺会重新展开工作台面板，同样补一次入场动画。
+			if modeName == "cards" && a.craft.facility == "锻造铺" {
+				a.playPanelEnter()
 			}
 			a.invalidate()
 		})
@@ -592,18 +616,22 @@ func (a *nativeApp) craftChip(pillMatchKey, key, label string, selected bool, ac
 		color = a.pal.accent
 		bold = true
 	}
-	b := motionButton().Key("craft-chip:"+key).Style(s.Padding(5, 9), s.Radius(999), s.Background(background), s.BorderWidth(1), s.BorderColor(border), s.Position(s.Relative))
-	if !selected {
+	chipAttrs := []s.Attr{s.Padding(5, 9), s.Radius(999), s.Background(background), s.BorderWidth(1), s.BorderColor(border), s.Position(s.Relative)}
+	if selected {
+		// 选中按钮提升层叠顺序，确保从右往左切换时滑动胶囊始终浮在未选中按钮之上，不被纯白背景遮挡。
+		chipAttrs = append(chipAttrs, s.ZIndex(2))
+	} else {
 		// 悬浮只给中性反馈；accent 留给选中态，避免鼠标一移过去就像已经选中。
-		b = b.Style(s.Hover(s.Background(a.pal.surface), s.BorderColor(a.pal.muted)))
+		chipAttrs = append(chipAttrs, s.Hover(s.Background(a.pal.surface), s.BorderColor(a.pal.muted)))
 	}
+	b := motionButton().Key("craft-chip:"+key).Style(chipAttrs...)
 	b = b.Group().Children(func() {
 		if selected {
 			a.selectionPill(pillMatchKey, 999, a.pal.accentSoft, selectionPillMotion,
 				s.BorderWidth(1), s.BorderColor(a.pal.accent),
 				s.GroupHover(s.Background(mixColor(a.pal.accent, a.pal.accentSoft, 0.10)))).Key("pill")
 		}
-		attrs := []s.Attr{s.FontSize(12), s.TextColor(color), s.NoWrap(true)}
+		attrs := []s.Attr{s.Position(s.Relative), s.ZIndex(1), s.FontSize(12), s.TextColor(color), s.NoWrap(true)}
 		if bold {
 			attrs = append(attrs, s.FontWeight(s.Bold))
 		}
@@ -629,6 +657,10 @@ func (a *nativeApp) craftCardGrid(items []*nativeCraftItem, columns int, cardWid
 }
 
 func (a *nativeApp) craftCard(item *nativeCraftItem, width float32) {
+	if pool := a.forgePoolByCraftID[item.ID]; pool != nil {
+		a.forgePoolCard(item, pool, width)
+		return
+	}
 	selected := a.craft.selected == item.ID
 	border := a.pal.line
 	background := a.pal.paper
@@ -670,6 +702,7 @@ func (a *nativeApp) craftCard(item *nativeCraftItem, width float32) {
 	b.OnClick(func() {
 		changed := a.craft.selected != item.ID || !a.craft.detailOpen.Get()
 		a.craft.selected = item.ID
+		a.craft.forgeItemID = ""
 		a.craft.detailOpen.Set(true)
 		if changed {
 			a.playPanelEnter()
@@ -712,6 +745,10 @@ func (a *nativeApp) craftTable(items []*nativeCraftItem, width float32) {
 		})
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			for i, item := range items {
+				if pool := a.forgePoolByCraftID[item.ID]; pool != nil {
+					a.forgePoolTableRow(item, pool, nameWidth, facilityWidth, roundsWidth, durationWidth, priceWidth, i == len(items)-1)
+					continue
+				}
 				a.craftTableRow(item, nameWidth, facilityWidth, roundsWidth, durationWidth, priceWidth, i == len(items)-1)
 			}
 		})
@@ -782,6 +819,7 @@ func (a *nativeApp) craftTableRow(item *nativeCraftItem, nameWidth, facilityWidt
 	b.OnClick(func() {
 		changed := a.craft.selected != item.ID || !a.craft.detailOpen.Get()
 		a.craft.selected = item.ID
+		a.craft.forgeItemID = ""
 		a.craft.detailOpen.Set(true)
 		if changed {
 			a.playPanelEnter()

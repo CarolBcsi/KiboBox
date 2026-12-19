@@ -2,7 +2,7 @@ package data
 
 import "math"
 
-// nativeForging 是家园装备锻造（锻造铺 / 防具铺）的静态数据：
+// nativeForging 是家园装备锻造（锻造铺）的静态数据：
 // 装备条目、随机产物池（配方）以及官方公示的品阶权重调整表。
 type nativeForging struct {
 	Source      string                   `json:"source"`

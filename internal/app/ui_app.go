@@ -108,13 +108,13 @@ type nativePalette struct {
 }
 
 type nativeStorageState struct {
-	query      string
-	group      string
-	groupSig   *ui.Signal[string]
-	mode       int
-	sortMode   int
-	selected   string
-	revealName string
+	query         string
+	group         string
+	groupSig      *ui.Signal[string]
+	mode          int
+	sortMode      int
+	selected      string
+	revealName    string
 	detailOpen    *ui.Signal[bool]
 	detailNameSig *ui.Signal[string]
 	groupDrag     *ui.Signal[ui.Point]
@@ -122,9 +122,10 @@ type nativeStorageState struct {
 
 type nativeCraftState struct {
 	query        string
-	facility     string
-	facilitySig  *ui.Signal[string]
-	facilityDrag *ui.Signal[ui.Point]
+	facility        string
+	facilitySig     *ui.Signal[string]
+	facilityDrag    *ui.Signal[ui.Point]
+	facilityPillKey string
 	tab          string
 	tabSig       *ui.Signal[string]
 	tier         string
@@ -132,7 +133,12 @@ type nativeCraftState struct {
 	mode         int
 	selected     string
 	revealID     string
-	detailOpen   *ui.Signal[bool]
+	// forgeItemID 是锻造副本详情里点开的装备；为空时详情展示副本本身（可能掉落、消耗材料）。
+	forgeItemID      string
+	forgeMatPick     map[string]int
+	forgeDetailSlide *ui.Animated
+	forgeDetailDir   int
+	detailOpen       *ui.Signal[bool]
 }
 
 // nativeCatalogFacet 是「配置筛选」里的一行：显示哪个 facet、是否展示。
@@ -145,8 +151,8 @@ type nativeCatalogState struct {
 	subview int
 
 	// 筛选
-	selection map[string]map[string]bool
-	allOf     map[string]bool
+	selection      map[string]map[string]bool
+	allOf          map[string]bool
 	layout         []nativeCatalogFacet
 	showMore       bool
 	query          string
@@ -196,34 +202,34 @@ type nativeCatalogState struct {
 }
 
 type nativePetsState struct {
-	tab               int
-	query             string
-	queryField        string
-	selected          string
-	selectedByHouse   map[string]string
-	revealGUID        string
-	sort              string
-	box               string
-	boxReady          bool
-	release           map[string]bool
-	assignments       map[string]bool
-	toolbarWidths     map[string]*petToolbarWidthAnim
-	live              bool
-	filterOpen        *ui.Signal[bool]
-	filterAnchor      ui.Element
-	filterGrow        dialogGrowAnchor
-	housePickerOpen   *ui.Signal[bool]
-	housePickerAnchor ui.Element
-	housePickerShiftX float32
-	housePickerShiftY float32
+	tab                int
+	query              string
+	queryField         string
+	selected           string
+	selectedByHouse    map[string]string
+	revealGUID         string
+	sort               string
+	box                string
+	boxReady           bool
+	release            map[string]bool
+	assignments        map[string]bool
+	toolbarWidths      map[string]*petToolbarWidthAnim
+	live               bool
+	filterOpen         *ui.Signal[bool]
+	filterAnchor       ui.Element
+	filterGrow         dialogGrowAnchor
+	housePickerOpen    *ui.Signal[bool]
+	housePickerAnchor  ui.Element
+	housePickerShiftX  float32
+	housePickerShiftY  float32
 	housePickerScale   float32
 	toolbarPopoverOpen *ui.Signal[bool]
 	toolbarPopoverSpec *petToolbarPopoverSpec
 	detailOpen         bool
-	filter            filterState
-	filterDraft       filterState
-	sections          map[string]bool
-	collection        collectionView
+	filter             filterState
+	filterDraft        filterState
+	sections           map[string]bool
+	collection         collectionView
 }
 
 // nativePetsOptionsState holds the release rules being edited in settings.
@@ -241,21 +247,21 @@ type nativePetsOptionsState struct {
 }
 
 type nativeHomeState struct {
-	tab            int
-	query          string
-	foodFilter     int
-	tier           string
-	sortKey        string
-	sortDesc       bool
-	selected       string
-	revealDishID   string
-	crafts         float64
-	deduct         bool
-	normal         float64
-	fertile        float64
-	planHours      float64
-	cropFilter     int
-	cropQuery      string
+	tab                   int
+	query                 string
+	foodFilter            int
+	tier                  string
+	sortKey               string
+	sortDesc              bool
+	selected              string
+	revealDishID          string
+	crafts                float64
+	deduct                bool
+	normal                float64
+	fertile               float64
+	planHours             float64
+	cropFilter            int
+	cropQuery             string
 	seedView              int    // 0 仓库视图 / 1 全部图鉴
 	seedFilter            int    // 0 全部 / 1 可升星 / 2 只能种良田
 	seedSort              int    // 0 默认 / 1 数量 / 2 星级 / 3 效率
@@ -274,39 +280,39 @@ type nativeHomeState struct {
 	seedForecastOpen      *ui.Signal[bool]
 	seedForecastGrow      dialogGrowAnchor
 	seedForecastSnap      *seedWarehouseForecast
-	planUseStock   bool
-	planShopSeeds  bool
-	planAllowAux   bool
-	planBoosted    bool
-	planCacheKey   string
-	planCache      *cookPlan
-	marketMode     int
-	marketMult     float64
-	marketSyncing  bool
-	marketCleared  bool
-	multiplier     float64
-	multiApplied   float64
-	productionOpen   *ui.Signal[bool]
-	productionAnchor ui.Element
-	productionGrow   dialogGrowAnchor
-	prodLoaded       bool
-	prodFarm       float64
-	prodCraft      float64
-	prodPlant      float64
-	prodWater      float64
-	prodWaterSpeed float64
-	prodSeedSave   float64
-	prodSoil       int
-	prodTool1      bool
-	prodTool2      bool
-	prodCookMaster bool
-	prodCook1      bool
-	prodCook2      bool
-	onlinePrices   map[string]int
-	marketLabel    string
-	prodSoilLabel  string
-	noticeText     string
-	booted         bool
+	planUseStock          bool
+	planShopSeeds         bool
+	planAllowAux          bool
+	planBoosted           bool
+	planCacheKey          string
+	planCache             *cookPlan
+	marketMode            int
+	marketMult            float64
+	marketSyncing         bool
+	marketCleared         bool
+	multiplier            float64
+	multiApplied          float64
+	productionOpen        *ui.Signal[bool]
+	productionAnchor      ui.Element
+	productionGrow        dialogGrowAnchor
+	prodLoaded            bool
+	prodFarm              float64
+	prodCraft             float64
+	prodPlant             float64
+	prodWater             float64
+	prodWaterSpeed        float64
+	prodSeedSave          float64
+	prodSoil              int
+	prodTool1             bool
+	prodTool2             bool
+	prodCookMaster        bool
+	prodCook1             bool
+	prodCook2             bool
+	onlinePrices          map[string]int
+	marketLabel           string
+	prodSoilLabel         string
+	noticeText            string
+	booted                bool
 }
 
 // pluginSyncDomain 收拢插件同步桥、后台定时同步与快照元数据状态。
@@ -418,10 +424,10 @@ type nativeApp struct {
 	refreshStarted      time.Time
 	refreshPhase        string  // "" | loading | success | error
 	refreshT            float32 // 当前状态已持续秒数
-	refreshFade           float32 // 指示器可见度 0..1
-	refreshLoop           bool
-	refreshBusy           bool
-	refreshTick           *ui.Signal[int]
+	refreshFade         float32 // 指示器可见度 0..1
+	refreshLoop         bool
+	refreshBusy         bool
+	refreshTick         *ui.Signal[int]
 	pluginSyncDomain
 	topPopoverDomain
 	updateUIDomain
@@ -429,82 +435,85 @@ type nativeApp struct {
 	builtinModsCollapsed  bool
 	externalModsCollapsed bool
 	pluginModExpanded     map[string]bool
-	pluginModsDigest    string
-	pluginModsCache     []petModInfo
-	pluginRuntime       petPluginRuntime
-	pluginRuntimeDigest string
-	pluginRuntimeAt     time.Time
-	pluginSwitchPos     map[string]*ui.Signal[float32]
-	pluginSwitchLoops   map[string]*ui.FrameLoop
-	pluginSwitchTargets map[string]float32
-	pluginModPending    map[string]pluginModIntent
-	pluginHotkeySigs    map[string]*ui.Signal[ui.KeyShortcut]
-	pluginConfigTextSigs map[string]*ui.Signal[string]
-	pluginConfigNumSigs  map[string]*ui.Signal[string]
-	pluginConfigNumEdit  map[string]bool
-	shortcutSearchSig   *ui.Signal[ui.KeyShortcut]
-	shortcutRefreshSig  *ui.Signal[ui.KeyShortcut]
-	shortcutRecording   bool
-	mirrorCustomSig     *ui.Signal[string]
-	pluginPollScheduled bool
-	pluginStatusSig     string
-	hud                 *pluginHUD
-	desktopWidget       *desktopWidgetWindow
-	shuttingDown        bool
-	quitting            bool
-	tray                *mygo.Tray
-	petsHouseDirNow     int
-	scrolls             map[string]*ui.ScrollState
-	selectOpen          map[string]bool
-	rev            *ui.Signal[int]
-	searchRefocus  string
-	searchInputs   map[string]*ui.TextInputElement
-	searchSelKey   string
-	searchSelStart int
-	searchSelEnd   int
-	settingsOpen        *ui.Signal[bool]
-	settingsTab         string
-	settingsOpenSeq     int
-	settingsTabSeq      int
-	settingsQuery       string
-	settingsSpotlight   string
-	settingsReleaseTab  string
-	currentSwitchKey    string
-	settingsError       string
-	settingsAnchor      ui.Element
-	settingsShiftX      float32
-	settingsShiftY      float32
-	settingsScale       float32
-	dataSyncNoticeOpen  *ui.Signal[bool]
-	pal                 nativePalette
-	assets              *thumbCache
+	pluginModsDigest      string
+	pluginModsCache       []petModInfo
+	pluginRuntime         petPluginRuntime
+	pluginRuntimeDigest   string
+	pluginRuntimeAt       time.Time
+	pluginSwitchPos       map[string]*ui.Signal[float32]
+	pluginSwitchLoops     map[string]*ui.FrameLoop
+	pluginSwitchTargets   map[string]float32
+	pluginModPending      map[string]pluginModIntent
+	pluginHotkeySigs      map[string]*ui.Signal[ui.KeyShortcut]
+	pluginConfigTextSigs  map[string]*ui.Signal[string]
+	pluginConfigNumSigs   map[string]*ui.Signal[string]
+	pluginConfigNumEdit   map[string]bool
+	hudMsgSeen            map[string]string
+	hudMsgAt              map[string]time.Time
+	shortcutSearchSig     *ui.Signal[ui.KeyShortcut]
+	shortcutRefreshSig    *ui.Signal[ui.KeyShortcut]
+	shortcutRecording     bool
+	mirrorCustomSig       *ui.Signal[string]
+	pluginPollScheduled   bool
+	pluginStatusSig       string
+	hud                   *pluginHUD
+	desktopWidget         *desktopWidgetWindow
+	shuttingDown          bool
+	quitting              bool
+	tray                  *mygo.Tray
+	petsHouseDirNow       int
+	scrolls               map[string]*ui.ScrollState
+	selectOpen            map[string]bool
+	rev                   *ui.Signal[int]
+	searchRefocus         string
+	searchInputs          map[string]*ui.TextInputElement
+	searchSelKey          string
+	searchSelStart        int
+	searchSelEnd          int
+	settingsOpen          *ui.Signal[bool]
+	settingsTab           string
+	settingsOpenSeq       int
+	settingsTabSeq        int
+	settingsQuery         string
+	settingsSpotlight     string
+	settingsReleaseTab    string
+	currentSwitchKey      string
+	settingsError         string
+	settingsAnchor        ui.Element
+	settingsShiftX        float32
+	settingsShiftY        float32
+	settingsScale         float32
+	dataSyncNoticeOpen    *ui.Signal[bool]
+	pal                   nativePalette
+	assets                *thumbCache
 
 	settings UserSettings
 
-	inventory        *nativeInventory
-	crafting         *nativeCrafting
-	forging          *nativeForging
-	forgeCraftByID   map[string]*nativeForgeItem
-	forgePoolByID    map[int]*nativeForgePool
-	catalog          *nativeCatalog
-	pets             *nativePetExport
-	petSourcePath    string
-	petSourceUpdated string
-	homestead        *nativeHomestead
-	ratings          map[string]map[string]nativeRating
-	teams            []nativeTeam
-	evolutions       map[string][]nativeEvolutionStep
-	capturePoints    map[string]nativeCaptureGroups
-	mapLandmarks     map[string]nativeMapLandmarkSet
-	captureCache     map[string]*ui.Bitmap
-	guides           *nativeHomesteadGuides
-	outputRates      *nativeOutputRates
-	inventoryErr     error
-	craftingErr      error
-	forgingErr       error
-	catalogErr       error
-	petsErr          error
-	homesteadErr     error
+	inventory          *nativeInventory
+	crafting           *nativeCrafting
+	forging            *nativeForging
+	forgePoolByCraftID map[string]*nativeForgePool
+	forgeItemByID      map[string]*nativeForgeItem
+	forgePoolByID      map[int]*nativeForgePool
+	catalog            *nativeCatalog
+	pets               *nativePetExport
+	petSourcePath      string
+	petSourceUpdated   string
+	homestead          *nativeHomestead
+	ratings            map[string]map[string]nativeRating
+	teams              []nativeTeam
+	evolutions         map[string][]nativeEvolutionStep
+	capturePoints      map[string]nativeCaptureGroups
+	mapLandmarks       map[string]nativeMapLandmarkSet
+	captureCache       map[string]*ui.Bitmap
+	guides             *nativeHomesteadGuides
+	outputRates        *nativeOutputRates
+	inventoryErr       error
+	craftingErr        error
+	forgingErr         error
+	catalogErr         error
+	petsErr            error
+	homesteadErr       error
 
 	storageRows       []nativeStorageRow
 	stock             map[string]float64
@@ -568,11 +577,11 @@ var (
 
 func newNativeApp(build buildInfo, pinned bool) *nativeApp {
 	return &nativeApp{
-		build:        build,
-		pinned:       pinned,
-		assets:       newThumbCache(128 << 20),
-		page:         ui.NewSignal(nativePagePets),
-		rev:          ui.NewSignal(0),
+		build:              build,
+		pinned:             pinned,
+		assets:             newThumbCache(128 << 20),
+		page:               ui.NewSignal(nativePagePets),
+		rev:                ui.NewSignal(0),
 		settingsTab:        settingsPagePets,
 		settingsOpen:       ui.NewSignal(false),
 		splashDone:         ui.NewSignal(false),
@@ -588,15 +597,15 @@ func newNativeApp(build buildInfo, pinned bool) *nativeApp {
 		toastHovered:       map[int]bool{},
 		refreshTick:        ui.NewSignal(0),
 		petsState: nativePetsState{
-			selectedByHouse: map[string]string{},
-			filter:          newFilterState(),
-			sort:            "box",
-			assignments:     map[string]bool{},
-			release:         map[string]bool{},
+			selectedByHouse:    map[string]string{},
+			filter:             newFilterState(),
+			sort:               "box",
+			assignments:        map[string]bool{},
+			release:            map[string]bool{},
 			filterOpen:         ui.NewSignal(false),
 			housePickerOpen:    ui.NewSignal(false),
 			toolbarPopoverOpen: ui.NewSignal(false),
-			detailOpen:      true,
+			detailOpen:         true,
 			sections: map[string]bool{
 				"skills":  true,
 				"six":     false,
@@ -1085,6 +1094,9 @@ func (a *nativeApp) setPage(page nativePage) {
 		a.searchSelKey = ""
 		a.searchInputs = nil
 		a.selectOpen = map[string]bool{}
+		if page == nativePageCraft {
+			a.craft.facilityPillKey = ""
+		}
 		a.page.Set(page)
 		if name := nativePageKey(page); name != "" && a.settings.LastPage != name {
 			a.settings.LastPage = name

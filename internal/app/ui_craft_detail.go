@@ -10,8 +10,15 @@ import (
 func (a *nativeApp) craftDetail(items []*nativeCraftItem, width, maxHeight float32, stacked bool) {
 	ui.Shortcut(0, ui.KeyEscape, func() {
 		if a.page.Peek() == nativePageCraft && a.craft.detailOpen.Peek() && !a.settingsOpen.Peek() {
-			a.craft.selected = ""
-			a.craft.detailOpen.Set(false)
+			// 在装备详情里按 Esc 先回到所属副本，再按一次才关闭详情面板。
+			if a.craft.forgeItemID != "" && a.forgePoolByCraftID[a.craft.selected] != nil {
+				a.craft.forgeItemID = ""
+				a.playForgeDetailSlide(-1)
+			} else {
+				a.craft.selected = ""
+				a.craft.forgeItemID = ""
+				a.craft.detailOpen.Set(false)
+			}
 			a.invalidate()
 		}
 	})
@@ -22,11 +29,28 @@ func (a *nativeApp) craftDetail(items []*nativeCraftItem, width, maxHeight float
 			break
 		}
 	}
+	pool := a.forgePoolByCraftID[a.craft.selected]
+	var forgeItem *nativeForgeItem
+	var forgeDrop *nativeForgePoolItem
+	if pool != nil && a.craft.forgeItemID != "" {
+		forgeItem = a.forgeItemByID[a.craft.forgeItemID]
+		forgeDrop = forgePoolItemByID(pool, a.craft.forgeItemID)
+		if forgeItem == nil || forgeDrop == nil {
+			forgeItem, forgeDrop = nil, nil
+		}
+	}
 	detailKey := "craft-detail:empty"
 	detailTitle := "产物详情"
 	if item != nil {
 		detailKey = "craft-detail:" + item.ID
-		if a.forgeCraftByID[item.ID] != nil {
+		if pool != nil {
+			if forgeItem != nil {
+				detailKey += ":item:" + forgeItem.ID
+				detailTitle = "装备详情"
+			} else {
+				detailTitle = "装备制作"
+			}
+		} else if a.forgeItemByID[item.ID] != nil {
 			detailTitle = "装备详情"
 		}
 	}
@@ -43,11 +67,21 @@ func (a *nativeApp) craftDetail(items []*nativeCraftItem, width, maxHeight float
 		panelAttrs = append(panelAttrs, s.MaxHeight(maxHeight), s.Position(s.Sticky), s.Top(12))
 	}
 	ui.Column().Style(panelAttrs...).Label("craft-detail-panel").Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Align(s.Center), s.BorderColor(a.pal.line), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Align(s.Center), s.Gap(8), s.BorderColor(a.pal.line), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 			ui.Text(detailTitle).Style(s.FontSize(12), s.TextColor(a.pal.muted))
-			ui.Box().Style(s.Grow(1))
+			if pool != nil && forgeItem != nil {
+				ui.Box().Style(s.Grow(1))
+				a.forgeBackButton("返回 "+pool.Name, func() {
+					a.craft.forgeItemID = ""
+					a.playForgeDetailSlide(-1)
+					a.invalidate()
+				})
+			} else {
+				ui.Box().Style(s.Grow(1))
+			}
 			a.detailCloseButton(func() {
 				a.craft.selected = ""
+				a.craft.forgeItemID = ""
 				a.craft.detailOpen.Set(false)
 				a.invalidate()
 			})
@@ -60,8 +94,12 @@ func (a *nativeApp) craftDetail(items []*nativeCraftItem, width, maxHeight float
 			return
 		}
 		body := func() {
-			if fi := a.forgeCraftByID[item.ID]; fi != nil {
-				a.forgeDetailBody(item, fi, items)
+			if pool != nil {
+				if forgeItem != nil {
+					a.forgeDetailBody(item, forgeItem, pool, items)
+					return
+				}
+				a.forgePoolDetailBody(item, pool, items)
 				return
 			}
 			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(14, 16, 16, 16), s.Gap(14)).Children(func() {
@@ -289,6 +327,7 @@ func (a *nativeApp) jumpCraftTarget(id string, items []*nativeCraftItem) {
 				a.craft.selected = id
 				a.playPanelEnter()
 			}
+			a.craft.forgeItemID = ""
 			a.craft.revealID = id
 			a.invalidate()
 			return

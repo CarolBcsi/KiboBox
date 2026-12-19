@@ -84,7 +84,7 @@ func TestForgingDataSample(t *testing.T) {
 	if item == nil {
 		t.Fatal("missing 1461711 勇者的锐意")
 	}
-	if item.Name != "勇者的锐意" || item.Facility != "防具铺" || item.SlotName != "上衣" || item.SetName != "藏锋破势" {
+	if item.Name != "勇者的锐意" || item.Facility != "锻造铺" || item.SlotName != "上衣" || item.SetName != "藏锋破势" {
 		t.Fatalf("unexpected item: %+v", item)
 	}
 	if item.PrimaryPoolID != 4 || forgePoolChance(item, 4) != 4.0 {

@@ -408,14 +408,25 @@ func (a *nativeApp) buildCraftLookups() {
 	a.craftByName = map[string]*nativeCraftItem{}
 	a.craftMaterialUses = map[string]int{}
 	if a.crafting != nil {
+		byID := make(map[string]*nativeCraftItem, len(a.crafting.Items))
 		for i := range a.crafting.Items {
 			item := &a.crafting.Items[i]
+			byID[item.ID] = item
 			a.craftByName[item.Name] = item
 			for _, material := range item.Materials {
 				a.craftMaterialUses[material.Name]++
 			}
 			for _, material := range item.MaterialOptions {
 				a.craftMaterialUses[material.Name]++
+			}
+		}
+		// 锻造页按副本池展示，但仓库里点到某件锻造装备时仍应能跳到它所属的主副本配方。
+		for _, fi := range a.forgeItemByID {
+			if fi == nil || a.craftByName[fi.Name] != nil {
+				continue
+			}
+			if poolItem := byID[forgePoolCraftID(fi.PrimaryPoolID)]; poolItem != nil {
+				a.craftByName[fi.Name] = poolItem
 			}
 		}
 	}

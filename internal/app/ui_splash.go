@@ -220,23 +220,88 @@ func (a *nativeApp) collectSplashWarmJobs() []splashWarmJob {
 		add(splashWarmJob{path: path, size: size, pixel: pixel})
 	}
 
-	// 1. 图鉴页（最重：带阴影立绘 126px，最优先预热）
-	if a.catalog != nil {
-		for i := range a.catalog.Items {
-			art, pixel := catalogCardArt(&a.catalog.Items[i], a.settings.PetArtStyle)
-			add(splashWarmJob{path: art, size: 126, pixel: pixel, shadow: true})
+	addCatalog := func() {
+		// 图鉴页（带阴影立绘 126px）
+		if a.catalog != nil {
+			for i := range a.catalog.Items {
+				art, pixel := catalogCardArt(&a.catalog.Items[i], a.settings.PetArtStyle)
+				add(splashWarmJob{path: art, size: 126, pixel: pixel, shadow: true})
+			}
 		}
 	}
 
-	// 2. 加工页产物图标（与 a.image 的 2x 尺寸及 pixel 判定严格一致）
-	if a.crafting != nil {
-		var craftSize float32 = 38
-		if a.craft.mode == 1 {
-			craftSize = 26
+	addCraftAndForge := func() {
+		// 加工页产物图标（与 a.image 的 2x 尺寸及 pixel 判定严格一致）
+		if a.crafting != nil {
+			var craftSize float32 = 38
+			if a.craft.mode == 1 {
+				craftSize = 26
+			}
+			for i := range a.crafting.Items {
+				addImage(nativeDataImagePath(a.crafting.Items[i].Image), craftSize, craftSize)
+			}
 		}
-		for i := range a.crafting.Items {
-			addImage(nativeDataImagePath(a.crafting.Items[i].Image), craftSize, craftSize)
+		// 锻造铺培养目标套装图、首套可能掉落圆标与首套消耗材料，避免首次切到锻造铺时触发异步解码与二次刷新。
+		if a.forging != nil && len(a.forging.Pools) > 0 {
+			maxByName := map[string]*nativeForgePool{}
+			var order []string
+			for i := range a.forging.Pools {
+				p := &a.forging.Pools[i]
+				prev, ok := maxByName[p.Name]
+				if !ok {
+					order = append(order, p.Name)
+					maxByName[p.Name] = p
+				} else if p.Difficulty > prev.Difficulty {
+					maxByName[p.Name] = p
+				}
+			}
+			cardMain, cardRight, cardLeft := forgeHeroSizes(160, 114)
+			for idx, name := range order {
+				p := maxByName[name]
+				mainItem, subRight, subLeft := forgeHeroItems(p)
+				if mainItem != nil {
+					addImage(nativeDataImagePath(mainItem.Image), cardMain, cardMain)
+				}
+				if subRight != nil {
+					addImage(nativeDataImagePath(subRight.Image), cardRight, cardRight)
+				}
+				if subLeft != nil {
+					addImage(nativeDataImagePath(subLeft.Image), cardLeft, cardLeft)
+				}
+				if idx == 0 {
+					heroMain, heroRight, heroLeft := forgeHeroSizes(108, 86)
+					if mainItem != nil {
+						addImage(nativeDataImagePath(mainItem.Image), heroMain, heroMain)
+					}
+					if subRight != nil {
+						addImage(nativeDataImagePath(subRight.Image), heroRight, heroRight)
+					}
+					if subLeft != nil {
+						addImage(nativeDataImagePath(subLeft.Image), heroLeft, heroLeft)
+					}
+					for _, di := range p.Items {
+						addImage(nativeDataImagePath(di.Image), 42, 42)
+					}
+					for _, m := range p.Materials {
+						addImage(a.storageImageByName(m.Name), 38, 38)
+					}
+					for _, g := range p.MaterialGroups {
+						for _, m := range g.Materials {
+							addImage(a.storageImageByName(m.Name), 38, 38)
+						}
+					}
+				}
+			}
 		}
+	}
+
+	// 若启动初始页就是加工页，优先预热加工页与锻造铺资源，确保开屏结束点进锻造铺即全量命中缓存。
+	if a.page != nil && a.page.Peek() == nativePageCraft {
+		addCraftAndForge()
+		addCatalog()
+	} else {
+		addCatalog()
+		addCraftAndForge()
 	}
 
 	// 3. 烹饪页料理图标（列表 38px 缩略图 + 首道料理详情 92px 大图）

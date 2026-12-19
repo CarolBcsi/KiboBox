@@ -420,7 +420,7 @@ func (a *nativeApp) selectionPill(key string, radius float32, color s.Color, mot
 		ui.Animate(&ui.Transition{Animation: motion, Match: selectionPillKey(key)}),
 	}
 	attrs = append(attrs, extra...)
-	return ui.Box().Style(attrs...)
+	return ui.Box().PassThrough(true).Style(attrs...)
 }
 
 // selectionPillStatic 是首次挂载用的静态药丸：不做共享元素过渡，
@@ -431,7 +431,7 @@ func (a *nativeApp) selectionPillStatic(radius float32, color s.Color, extra ...
 		s.Background(color), s.Radius(radius),
 	}
 	attrs = append(attrs, extra...)
-	return ui.Box().Style(attrs...)
+	return ui.Box().PassThrough(true).Style(attrs...)
 }
 
 var iconSearch = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`))
