@@ -127,7 +127,7 @@ func readPetModConfig(digest, id string) (petModConfig, bool) {
 		return petModConfig{}, false
 	}
 	var cfg petModConfig
-	if json.Unmarshal(raw, &cfg) != nil || len(cfg.Fields) == 0 {
+	if json.Unmarshal(raw, &cfg) != nil || (len(cfg.Fields) == 0 && len(cfg.Actions) == 0) {
 		return petModConfig{}, false
 	}
 	cfg.Values = readModOptions(filepath.Join(dir, "runtime", "config", id+".ini"))
