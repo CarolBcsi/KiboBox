@@ -47,6 +47,19 @@ func (a *nativeApp) splashOverlay() {
 		)
 		a.applyGlassDialogSurface(warmup, 4)
 
+		// 预热 Windows 输入法：首次把焦点交给文本输入框时，系统会同步加载 IME 上下文，
+		// 在部分机器上要卡 150ms 以上；趁开屏动画期间先聚焦一个不可见的输入框触发一次，
+		// 避免首次打开设置弹窗时搜索框自动聚焦导致弹出动画掉帧。
+		ui.Box().PassThrough(true).Style(
+			s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(1), s.Height(1),
+			s.Opacity(0.01), s.ZIndex(997),
+		).Children(func() {
+			ui.TextInput(a.imeWarmText).TabStop(false).AutoFocus().Style(
+				s.Width(1), s.Height(1), s.Padding(0), s.BorderWidth(0),
+				s.Background(s.Transparent), s.Opacity(0.01),
+			)
+		})
+
 		ui.Box().PassThrough(true).Style(
 			s.Position(s.Absolute),
 			s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),

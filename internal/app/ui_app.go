@@ -404,6 +404,7 @@ type nativeApp struct {
 	animateLaunch       bool
 	splashAt            time.Time
 	splashDone          *ui.Signal[bool]
+	imeWarmText         *ui.Signal[string]
 	iconEggCount        int
 	iconEggLastAt       time.Time
 	toastText           string
@@ -568,6 +569,7 @@ func newNativeApp(build buildInfo, pinned bool) *nativeApp {
 		settingsTab:        settingsPagePets,
 		settingsOpen:       ui.NewSignal(false),
 		splashDone:         ui.NewSignal(false),
+		imeWarmText:        ui.NewSignal(""),
 		selectOpen:         map[string]bool{},
 		dataSyncNoticeOpen: ui.NewSignal(false),
 		updateOpen:         ui.NewSignal(false),
