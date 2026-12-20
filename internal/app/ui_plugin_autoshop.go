@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"kogyokubox/assets"
 
@@ -66,8 +67,49 @@ type autoShopUIState struct {
 	anchor      dialogGrowAnchor
 	digest      string
 	tab         string // "home" | "uni"
+	tabSlide    *ui.Animated
+	tabDir      int
 	query       string
 	showOneTime bool
+}
+
+func (a *nativeApp) playAutoShopTabSlide(dir int) {
+	if a.autoShopState.tabSlide == nil {
+		a.autoShopState.tabSlide = ui.NewAnimated(1, ui.Animation{
+			Duration: 220 * time.Millisecond,
+			Ease:     ui.CubicBezier(.22, 1, .36, 1),
+		})
+	}
+	a.autoShopState.tabDir = dir
+	a.autoShopState.tabSlide.Jump(0)
+	a.autoShopState.tabSlide.Play([]ui.Keyframe{
+		{At: 0, Value: 0},
+		{At: 220 * time.Millisecond, Value: 1, Ease: ui.CubicBezier(.22, 1, .36, 1)},
+	})
+}
+
+func (a *nativeApp) resetAutoShopTabSlide() {
+	a.autoShopState.tabDir = 0
+	if a.autoShopState.tabSlide != nil {
+		a.autoShopState.tabSlide.Jump(1)
+	}
+}
+
+func (a *nativeApp) autoShopTabSlideStyle() s.Attr {
+	return s.Dynamic(func() s.Attr {
+		if a.autoShopState.tabSlide == nil {
+			return s.Opacity(1)
+		}
+		out := 1 - a.autoShopState.tabSlide.Get()
+		if out <= 0 {
+			return s.Of()
+		}
+		dx := float32(a.autoShopState.tabDir) * 20 * out
+		return s.Of(
+			s.Translate(dx, 0),
+			s.Opacity(1-0.55*out),
+		)
+	})
 }
 
 func (a *nativeApp) autoShopOpenSignal() *ui.Signal[bool] {
@@ -264,6 +306,7 @@ func (a *nativeApp) openAutoShopModal(digest string, anchor ui.Element) {
 		a.autoShopState.tab = "home"
 	}
 	a.autoShopState.query = ""
+	a.resetAutoShopTabSlide()
 	a.prepareDialogGrow(&a.autoShopState.anchor, anchor, 740, 620)
 	a.autoShopOpenSignal().Set(true)
 	a.invalidate()
@@ -393,30 +436,43 @@ func (a *nativeApp) autoShopModal() {
 				s.Width(s.Fill), s.NoShrink(true),
 				s.Padding(12, 20, 10, 20), s.Gap(10), s.Align(s.Center),
 			).Children(func() {
-				tabBtn := func(key, label string) {
-					active := tab == key
-					bg := a.pal.surface
-					fg := a.pal.ink
-					if active {
-						bg = a.pal.accent
-						fg = s.Hex("#ffffff")
+				ui.Row().Key("autoshop-tab-seg").Style(
+					s.Gap(2), s.Padding(3), s.Radius(999), s.NoShrink(true),
+					s.Background(mixColor(a.pal.paper, a.pal.line, 0.25)),
+					s.BorderWidth(1), s.BorderColor(a.pal.line),
+				).Children(func() {
+					tabBtn := func(key, label string, dirOnSelect int) {
+						active := tab == key
+						b := motionButton().Key("autoshop-tab-"+key).Label(label).Style(
+							s.Padding(5, 13), s.Radius(999), s.NoShrink(true),
+							s.Position(s.Relative), s.Background(s.Transparent),
+						).Children(func() {
+							if active {
+								a.selectionPill("autoshop-tab-pill", 999, a.pal.accentSoft, selectionPillMotion,
+									s.BorderWidth(1), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.45))).Key("pill")
+							}
+							tc := a.pal.muted
+							fw := s.Regular
+							if active {
+								tc = a.pal.accent
+								fw = s.Bold
+							}
+							ui.Text(label).Key("label").Style(
+								s.Position(s.Relative), s.ZIndex(1),
+								s.FontSize(12.5), s.FontWeight(fw), s.TextColor(tc), s.NoWrap(true),
+							)
+						})
+						b.OnClick(func() {
+							if a.autoShopState.tab != key {
+								a.autoShopState.tab = key
+								a.playAutoShopTabSlide(dirOnSelect)
+								a.invalidate()
+							}
+						})
 					}
-					b := motionButton().Label(label).Style(
-						s.Height(30), s.Padding(0, 14), s.Radius(15), s.NoShrink(true),
-						s.Background(bg),
-						s.BorderWidth(1), s.BorderColor(a.pal.line),
-					).Children(func() {
-						ui.Text(label).Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(fg))
-					})
-					b.OnClick(func() {
-						if a.autoShopState.tab != key {
-							a.autoShopState.tab = key
-							a.invalidate()
-						}
-					})
-				}
-				tabBtn("home", fmt.Sprintf("家园商店 %d/%d", homeSel, homeTot))
-				tabBtn("uni", fmt.Sprintf("尤尼商店 %d/%d", uniSel, uniTot))
+					tabBtn("home", fmt.Sprintf("家园商店 %d/%d", homeSel, homeTot), -1)
+					tabBtn("uni", fmt.Sprintf("尤尼商店 %d/%d", uniSel, uniTot), 1)
+				})
 
 				ui.Box().Style(s.Grow(1))
 
@@ -430,7 +486,7 @@ func (a *nativeApp) autoShopModal() {
 			// 商店与商品列表
 			ui.ScrollView().TrackScroll(a.scrollState("autoshop-goods")).
 				Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(4, 20, 14, 20)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(12), a.autoShopTabSlideStyle()).Children(func() {
 					renderShopCard := func(shop autoShopGroup, visibleGoods []autoShopGoods, shopSel int) {
 						curShop := shop
 						ui.Column().Style(
@@ -626,9 +682,16 @@ func (a *nativeApp) autoShopModal() {
 							a.invalidate()
 						})
 						if expanded {
-							for i, shop := range onceGroups {
-								renderShopCard(shop, onceGoods[i], onceSels[i])
-							}
+							ui.Column().Key("autoshop-onetime-body").Style(
+								s.Width(s.Fill), s.Gap(12),
+								ui.Animate(iosDialogBodyFadeMotion),
+								s.Enter(s.Opacity(0), s.Translate(0, -6)),
+								s.Exit(s.Opacity(0)),
+							).Children(func() {
+								for i, shop := range onceGroups {
+									renderShopCard(shop, onceGoods[i], onceSels[i])
+								}
+							})
 						}
 					}
 
