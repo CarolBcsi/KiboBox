@@ -20,28 +20,33 @@ func (a *nativeApp) topBar() {
 	}
 	ui.Row().Style(
 		s.Height(topBarHeight), s.Width(s.Fill), s.NoShrink(true),
-		s.Padding(0, 14, 0, 14), s.Gap(8), s.Align(s.Center),
+		s.Padding(0, 14, 0, 0), s.Align(s.Center),
 		s.Background(a.pal.sidebar),
 	).DragWindow().Children(func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-			if bmp := a.iconBitmap(a.currentIconVariant(), 64); bmp != nil {
-				ui.Image(bmp).Fit(ui.Contain).Style(s.Width(24), s.Height(24), s.Radius(6), s.NoShrink(true))
-			}
-			ui.Text("小玉工具箱").Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
-		})
-		toggleBtn := motionButton().Label(toggleTip).Tooltip(toggleTip).Style(
-			s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true),
-			s.Margin(0, 2, 0, 2),
-			s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
-			s.Hover(s.Background(a.pal.hover)),
+		// 左侧 60px 品牌位：头像严格居中对齐下方 60px 图标轨中轴线。
+		ui.Box().Style(
+			s.Width(sidebarCollapsedW), s.Height(s.Fill), s.NoShrink(true),
+			s.Align(s.Center), s.Justify(s.Center),
 		).Children(func() {
-			ui.Icon(toggleIcon).Style(s.Width(16), s.Height(16), s.TextColor(a.pal.muted))
+			if bmp := a.iconBitmap(a.currentIconVariant(), 64); bmp != nil {
+				ui.Image(bmp).Fit(ui.Contain).Style(s.Width(26), s.Height(26), s.Radius(7), s.NoShrink(true))
+			}
 		})
-		toggleBtn.OnClick(a.toggleSidebar)
-		ui.Text("/").Style(s.FontSize(13), s.TextColor(a.pal.muted), s.Opacity(0.42), s.NoShrink(true))
-		ui.Text(nativePageTitle(a.page.Get())).Style(
-			s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true), s.NoShrink(true),
-		)
+		// 紧贴 60px 轨道右侧：固定位置展开/收起按钮 + 极淡竖线 + 当前页标题。
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+			toggleBtn := motionButton().Label(toggleTip).Tooltip(toggleTip).Style(
+				s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true),
+				s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
+				s.Hover(s.Background(a.pal.hover)),
+			).Children(func() {
+				ui.Icon(toggleIcon).Style(s.Width(16), s.Height(16), s.TextColor(a.pal.muted))
+			})
+			toggleBtn.OnClick(a.toggleSidebar)
+			ui.Box().Style(s.Width(1), s.Height(14), s.Background(a.pal.line), s.Opacity(0.75), s.NoShrink(true))
+			ui.Text(nativePageTitle(a.page.Get())).Style(
+				s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true), s.NoShrink(true),
+			)
+		})
 		ui.Box().Style(s.Grow(1), s.MinWidth(0))
 		ui.Row().Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			a.playerNameAnchor = ui.Element{}
