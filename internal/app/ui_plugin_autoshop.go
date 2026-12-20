@@ -545,7 +545,10 @@ func (a *nativeApp) autoShopModal() {
 									if hasRight {
 										renderGoodsCell(right)
 									} else {
-										ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+										ui.Box().Style(
+											s.Grow(1), s.Basis(0), s.MinWidth(0),
+											s.Padding(8, 10), s.BorderWidth(1), s.BorderColor(s.Transparent),
+										)
 									}
 								})
 							}
