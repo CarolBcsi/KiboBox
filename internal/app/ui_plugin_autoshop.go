@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"kogyokubox/assets"
 
@@ -62,7 +63,6 @@ type autoShopRuntime struct {
 
 type autoShopUIState struct {
 	open        *ui.Signal[bool]
-	querySig    *ui.Signal[string]
 	anchor      dialogGrowAnchor
 	digest      string
 	tab         string // "home" | "uni"
@@ -77,20 +77,19 @@ func (a *nativeApp) autoShopOpenSignal() *ui.Signal[bool] {
 	return a.autoShopState.open
 }
 
-func (a *nativeApp) autoShopQuerySignal() *ui.Signal[string] {
-	if a.autoShopState.querySig == nil {
-		a.autoShopState.querySig = ui.NewSignal("")
-	}
-	return a.autoShopState.querySig
-}
+var (
+	autoShopFallbackOnce sync.Once
+	autoShopFallbackData autoShopCatalog
+)
 
 func loadAutoShopFallback() autoShopCatalog {
-	var fallback autoShopCatalog
-	if raw, err := assets.ReadFile("data/shops.json"); err == nil {
-		_ = json.Unmarshal(raw, &fallback)
-	}
-	normalizeAutoShopCatalog(&fallback)
-	return fallback
+	autoShopFallbackOnce.Do(func() {
+		if raw, err := assets.ReadFile("data/shops.json"); err == nil {
+			_ = json.Unmarshal(raw, &autoShopFallbackData)
+		}
+		normalizeAutoShopCatalog(&autoShopFallbackData)
+	})
+	return autoShopFallbackData
 }
 
 func loadAutoShopCatalog(digest string) autoShopCatalog {
@@ -265,8 +264,7 @@ func (a *nativeApp) openAutoShopModal(digest string, anchor ui.Element) {
 		a.autoShopState.tab = "home"
 	}
 	a.autoShopState.query = ""
-	a.autoShopQuerySignal().Set("")
-	a.prepareDialogGrow(&a.autoShopState.anchor, anchor, 740, 600)
+	a.prepareDialogGrow(&a.autoShopState.anchor, anchor, 740, 620)
 	a.autoShopOpenSignal().Set(true)
 	a.invalidate()
 }
@@ -482,7 +480,7 @@ func (a *nativeApp) autoShopModal() {
 									cellBorder = a.pal.accent
 								}
 								row := motionButton().Label(item.Name).Style(
-									s.Grow(1), s.MinWidth(0), s.Padding(8, 10), s.Radius(10),
+									s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(8, 10), s.Radius(10),
 									s.Background(cellBg), s.Hover(s.Background(a.pal.hover)),
 									s.BorderWidth(1), s.BorderColor(cellBorder),
 									s.Align(s.Center), s.Gap(10),
@@ -547,7 +545,7 @@ func (a *nativeApp) autoShopModal() {
 									if hasRight {
 										renderGoodsCell(right)
 									} else {
-										ui.Box().Style(s.Grow(1), s.MinWidth(0))
+										ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 									}
 								})
 							}
@@ -565,13 +563,16 @@ func (a *nativeApp) autoShopModal() {
 							}
 							shopMatch := query == "" || strings.Contains(strings.ToLower(shop.Name), query)
 							visible := make([]autoShopGoods, 0, len(shop.Goods))
-							shopSel := 0
+							shopSel, visibleSel := 0, 0
 							for _, g := range shop.Goods {
 								if selected[g.ID] {
 									shopSel++
 								}
 								if shopMatch || strings.Contains(strings.ToLower(g.Name), query) {
 									visible = append(visible, g)
+									if selected[g.ID] {
+										visibleSel++
+									}
 								}
 							}
 							if len(visible) == 0 {
@@ -581,7 +582,7 @@ func (a *nativeApp) autoShopModal() {
 							goodsList = append(goodsList, visible)
 							sels = append(sels, shopSel)
 							totalCount += len(visible)
-							totalSel += shopSel
+							totalSel += visibleSel
 						}
 						return matched, goodsList, sels, totalCount, totalSel
 					}
