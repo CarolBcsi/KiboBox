@@ -474,6 +474,9 @@ func (a *nativeApp) pluginModRowsFor(digest string, mods []petModInfo, allowRemo
 					petGameSideState(a.petGameInstalledDir(), a.settings.PetPluginPackage) != petGameSideOurs
 				a.petAutoSyncRows(digest, taken)
 			}
+			if item.ID == autoShopModID {
+				a.autoShopInlineRows(digest, cfg)
+			}
 			if hasCfg {
 				a.pluginConfigHeader(item.Name, item.Desc, cfg)
 				lastGroup := ""

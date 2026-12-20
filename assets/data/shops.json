@@ -1,0 +1,703 @@
+{
+    "schema":  1,
+    "currencies":  {
+                       "home":  "闪亮的硬币",
+                       "uni":  "尤尼"
+                   },
+    "shops":  [
+                  {
+                      "id":  1110,
+                      "tab":  "uni",
+                      "name":  "城镇商店-新芽山谷",
+                      "goods":  [
+                                    {
+                                        "id":  1110001,
+                                        "name":  "星结指导手册",
+                                        "price":  5000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1110002,
+                                        "name":  "敦赫雷行记",
+                                        "price":  5000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1110003,
+                                        "name":  "萦光的灵粹",
+                                        "price":  15000,
+                                        "currency":  2,
+                                        "limit":  2,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1110004,
+                                        "name":  "特级星赐启辉礼盒",
+                                        "price":  25000,
+                                        "currency":  2,
+                                        "limit":  2,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1110005,
+                                        "name":  "珍贵的星结卡",
+                                        "price":  400,
+                                        "currency":  2,
+                                        "limit":  10,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1110006,
+                                        "name":  "细碎的星结之辉",
+                                        "price":  30,
+                                        "currency":  2,
+                                        "limit":  20,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1110007,
+                                        "name":  "纤维",
+                                        "price":  20,
+                                        "currency":  2,
+                                        "limit":  35,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1110008,
+                                        "name":  "白糖",
+                                        "price":  20,
+                                        "currency":  2,
+                                        "limit":  15,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1110009,
+                                        "name":  "蜜汁",
+                                        "price":  20,
+                                        "currency":  2,
+                                        "limit":  15,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1110010,
+                                        "name":  "软木",
+                                        "price":  20,
+                                        "currency":  2,
+                                        "limit":  35,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1110011,
+                                        "name":  "尘石",
+                                        "price":  20,
+                                        "currency":  2,
+                                        "limit":  35,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1110012,
+                                        "name":  "风铜矿",
+                                        "price":  40,
+                                        "currency":  2,
+                                        "limit":  55,
+                                        "refresh_type":  4
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  1000,
+                      "tab":  "uni",
+                      "name":  "水果商店-夏露露村",
+                      "goods":  [
+                                    {
+                                        "id":  1000001,
+                                        "name":  "红果",
+                                        "price":  200,
+                                        "currency":  2,
+                                        "limit":  5,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1000002,
+                                        "name":  "清月果",
+                                        "price":  200,
+                                        "currency":  2,
+                                        "limit":  5,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1000003,
+                                        "name":  "苦阳果",
+                                        "price":  200,
+                                        "currency":  2,
+                                        "limit":  5,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1000004,
+                                        "name":  "桃荔子",
+                                        "price":  200,
+                                        "currency":  2,
+                                        "limit":  5,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1000005,
+                                        "name":  "汁石",
+                                        "price":  200,
+                                        "currency":  2,
+                                        "limit":  5,
+                                        "refresh_type":  4
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  1120,
+                      "tab":  "uni",
+                      "name":  "城镇商店-弗利斯",
+                      "goods":  [
+                                    {
+                                        "id":  1120001,
+                                        "name":  "丝绒的回响",
+                                        "price":  2000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  5
+                                    },
+                                    {
+                                        "id":  1120002,
+                                        "name":  "萦光的灵粹",
+                                        "price":  15000,
+                                        "currency":  2,
+                                        "limit":  3,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1120003,
+                                        "name":  "特级星赐启辉礼盒",
+                                        "price":  25000,
+                                        "currency":  2,
+                                        "limit":  3,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1120004,
+                                        "name":  "闪耀的星结卡",
+                                        "price":  1500,
+                                        "currency":  2,
+                                        "limit":  10,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1120005,
+                                        "name":  "出众的星结卡",
+                                        "price":  1000,
+                                        "currency":  2,
+                                        "limit":  20,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1120006,
+                                        "name":  "细碎的星结之辉",
+                                        "price":  30,
+                                        "currency":  2,
+                                        "limit":  30,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1120007,
+                                        "name":  "纤维",
+                                        "price":  20,
+                                        "currency":  2,
+                                        "limit":  50,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1120008,
+                                        "name":  "白糖",
+                                        "price":  20,
+                                        "currency":  2,
+                                        "limit":  15,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1120009,
+                                        "name":  "蜜汁",
+                                        "price":  20,
+                                        "currency":  2,
+                                        "limit":  15,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1120010,
+                                        "name":  "硬木",
+                                        "price":  60,
+                                        "currency":  2,
+                                        "limit":  20,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1120011,
+                                        "name":  "坚岩",
+                                        "price":  60,
+                                        "currency":  2,
+                                        "limit":  10,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1120012,
+                                        "name":  "镜铁矿",
+                                        "price":  80,
+                                        "currency":  2,
+                                        "limit":  20,
+                                        "refresh_type":  4
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  1211,
+                      "tab":  "uni",
+                      "name":  "云游商店-新芽山谷-杂物",
+                      "goods":  [
+                                    {
+                                        "id":  1211001,
+                                        "name":  "粗糙皮革",
+                                        "price":  60,
+                                        "currency":  2,
+                                        "limit":  6,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1211002,
+                                        "name":  "新鲜的兽肉",
+                                        "price":  100,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1211003,
+                                        "name":  "新鲜的禽肉",
+                                        "price":  100,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1211004,
+                                        "name":  "月麻",
+                                        "price":  20,
+                                        "currency":  2,
+                                        "limit":  35,
+                                        "refresh_type":  4
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  1212,
+                      "tab":  "uni",
+                      "name":  "云游商店-新芽山谷-百炼",
+                      "goods":  [
+                                    {
+                                        "id":  1212001,
+                                        "name":  "破晓序曲",
+                                        "price":  30000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1212002,
+                                        "name":  "夜幕终曲",
+                                        "price":  30000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1212003,
+                                        "name":  "断空印记",
+                                        "price":  30000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1212004,
+                                        "name":  "鸣霆余烬",
+                                        "price":  30000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1212005,
+                                        "name":  "青涩的源脉果",
+                                        "price":  10000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1212006,
+                                        "name":  "清莹的星脉结晶",
+                                        "price":  1500,
+                                        "currency":  2,
+                                        "limit":  5,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1212007,
+                                        "name":  "微甜星语果",
+                                        "price":  1500,
+                                        "currency":  2,
+                                        "limit":  5,
+                                        "refresh_type":  4
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  1221,
+                      "tab":  "uni",
+                      "name":  "云游商店-弗利斯-杂物",
+                      "goods":  [
+                                    {
+                                        "id":  1221001,
+                                        "name":  "精鞣皮革",
+                                        "price":  200,
+                                        "currency":  2,
+                                        "limit":  4,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1221002,
+                                        "name":  "新鲜的兽肉",
+                                        "price":  100,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1221003,
+                                        "name":  "新鲜的禽肉",
+                                        "price":  100,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1221004,
+                                        "name":  "云棉",
+                                        "price":  80,
+                                        "currency":  2,
+                                        "limit":  35,
+                                        "refresh_type":  4
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  1222,
+                      "tab":  "uni",
+                      "name":  "云游商店-弗利斯-百炼",
+                      "goods":  [
+                                    {
+                                        "id":  1222001,
+                                        "name":  "先驱之旗",
+                                        "price":  30000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1222002,
+                                        "name":  "决战之心",
+                                        "price":  30000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1222003,
+                                        "name":  "朝雾蒸",
+                                        "price":  30000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1222004,
+                                        "name":  "云霞涌",
+                                        "price":  30000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1222005,
+                                        "name":  "成熟的源脉果",
+                                        "price":  10000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1222006,
+                                        "name":  "纯澈的星脉结晶",
+                                        "price":  6500,
+                                        "currency":  2,
+                                        "limit":  2,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  1222007,
+                                        "name":  "清甜星语果",
+                                        "price":  5500,
+                                        "currency":  2,
+                                        "limit":  2,
+                                        "refresh_type":  4
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  130200,
+                      "tab":  "uni",
+                      "name":  "伊冬书铺",
+                      "goods":  [
+                                    {
+                                        "id":  1302001,
+                                        "name":  "在无名的冰川上默祈",
+                                        "price":  5000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1302002,
+                                        "name":  "昨日的眼泪与未来的荆棘",
+                                        "price":  5000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  1302003,
+                                        "name":  "圣域王者",
+                                        "price":  5000,
+                                        "currency":  2,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  200001,
+                      "tab":  "home",
+                      "name":  "栗栗花商店-种子商店",
+                      "goods":  [
+                                    {
+                                        "id":  2010101,
+                                        "name":  "金麦种子",
+                                        "price":  0,
+                                        "currency":  103,
+                                        "limit":  4,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  2010102,
+                                        "name":  "金麦种子*10",
+                                        "price":  10,
+                                        "currency":  103,
+                                        "limit":  25,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010103,
+                                        "name":  "新月薯种子*10",
+                                        "price":  40,
+                                        "currency":  103,
+                                        "limit":  15,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010104,
+                                        "name":  "月麻种子*10",
+                                        "price":  20,
+                                        "currency":  103,
+                                        "limit":  15,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010105,
+                                        "name":  "丰盈玉米种子*10",
+                                        "price":  20,
+                                        "currency":  103,
+                                        "limit":  15,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010106,
+                                        "name":  "脆心红萝种子*10",
+                                        "price":  30,
+                                        "currency":  103,
+                                        "limit":  15,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010107,
+                                        "name":  "红茄种子*10",
+                                        "price":  80,
+                                        "currency":  103,
+                                        "limit":  10,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010108,
+                                        "name":  "糖心包菜种子*10",
+                                        "price":  60,
+                                        "currency":  103,
+                                        "limit":  10,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010109,
+                                        "name":  "狼椒种子*10",
+                                        "price":  60,
+                                        "currency":  103,
+                                        "limit":  10,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010110,
+                                        "name":  "水灵瓜种子*10",
+                                        "price":  160,
+                                        "currency":  103,
+                                        "limit":  10,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010111,
+                                        "name":  "金沙南瓜种子*10",
+                                        "price":  160,
+                                        "currency":  103,
+                                        "limit":  10,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010112,
+                                        "name":  "派派种子*10",
+                                        "price":  60,
+                                        "currency":  103,
+                                        "limit":  10,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010201,
+                                        "name":  "星语果树种子",
+                                        "price":  5000,
+                                        "currency":  103,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  2010202,
+                                        "name":  "源脉果树种子",
+                                        "price":  5000,
+                                        "currency":  103,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  2010301,
+                                        "name":  "因子果树种子",
+                                        "price":  50000,
+                                        "currency":  103,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  2010302,
+                                        "name":  "云棉种子*10",
+                                        "price":  40,
+                                        "currency":  103,
+                                        "limit":  15,
+                                        "refresh_type":  4
+                                    },
+                                    {
+                                        "id":  2010303,
+                                        "name":  "星语果树种子",
+                                        "price":  50000,
+                                        "currency":  103,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  2010304,
+                                        "name":  "源脉果树种子",
+                                        "price":  50000,
+                                        "currency":  103,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    },
+                                    {
+                                        "id":  2010401,
+                                        "name":  "因子果树种子",
+                                        "price":  100000,
+                                        "currency":  103,
+                                        "limit":  1,
+                                        "refresh_type":  1
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  200011,
+                      "tab":  "home",
+                      "name":  "呱呱商店-食材商店",
+                      "goods":  [
+                                    {
+                                        "id":  2070101,
+                                        "name":  "白糖",
+                                        "price":  2,
+                                        "currency":  103,
+                                        "limit":  999,
+                                        "refresh_type":  5
+                                    },
+                                    {
+                                        "id":  2070102,
+                                        "name":  "盐",
+                                        "price":  4,
+                                        "currency":  103,
+                                        "limit":  999,
+                                        "refresh_type":  5
+                                    },
+                                    {
+                                        "id":  2070103,
+                                        "name":  "新鲜的蛋",
+                                        "price":  2,
+                                        "currency":  103,
+                                        "limit":  999,
+                                        "refresh_type":  5
+                                    },
+                                    {
+                                        "id":  2070104,
+                                        "name":  "醇厚的奶",
+                                        "price":  2,
+                                        "currency":  103,
+                                        "limit":  999,
+                                        "refresh_type":  5
+                                    },
+                                    {
+                                        "id":  2070105,
+                                        "name":  "蜜汁",
+                                        "price":  2,
+                                        "currency":  103,
+                                        "limit":  999,
+                                        "refresh_type":  5
+                                    }
+                                ]
+                  }
+              ]
+}

@@ -435,6 +435,7 @@ type nativeApp struct {
 	builtinModsCollapsed  bool
 	externalModsCollapsed bool
 	pluginModExpanded     map[string]bool
+	autoShopState         autoShopUIState
 	pluginModsDigest      string
 	pluginModsCache       []petModInfo
 	pluginRuntime         petPluginRuntime
@@ -820,6 +821,7 @@ func (a *nativeApp) view() {
 	// 设置弹窗与原初之流弹窗放在 rev 重建之外：只更新弹窗内部内容，
 	// 不再把 Dialog 面板整个换掉重播一次“从按钮长出”的动画。
 	a.settingsModal()
+	a.autoShopModal()
 	a.staminaModal()
 	a.weeklyModal()
 	a.gachaDetailModal()
