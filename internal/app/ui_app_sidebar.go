@@ -152,6 +152,10 @@ func (a *nativeApp) ensureSidebarAnim() {
 }
 
 func (a *nativeApp) setSidebarTooltip(label string, anchor ui.Element, hover bool) {
+	a.setHoverTip(label, anchor, false, hover)
+}
+
+func (a *nativeApp) setHoverTip(label string, anchor ui.Element, below bool, hover bool) {
 	if a.sidebarTooltipText == nil {
 		return
 	}
@@ -162,8 +166,15 @@ func (a *nativeApp) setSidebarTooltip(label string, anchor ui.Element, hover boo
 		return
 	}
 	bounds := anchor.Bounds()
-	if bounds.H > 0 {
-		a.sidebarTooltipY = bounds.Y + bounds.H/2
+	a.sidebarTooltipBelow = below
+	if below {
+		a.sidebarTooltipX = bounds.X
+		a.sidebarTooltipY = bounds.Y + bounds.H + 6
+	} else {
+		a.sidebarTooltipX = sidebarCollapsedW + 8
+		if bounds.H > 0 {
+			a.sidebarTooltipY = bounds.Y + bounds.H/2
+		}
 	}
 	a.sidebarTooltipText.Set(label)
 }
@@ -174,14 +185,13 @@ func (a *nativeApp) clearSidebarTooltip() {
 	}
 }
 
-// sidebarTooltipOverlay 在窄栏折叠态下于图标右侧渲染白底悬浮卡片风提示，
-// 与选中图标的白色卡片质感保持一致，且不遮挡上下相邻图标。
+// sidebarTooltipOverlay 渲染白底悬浮卡片风提示，供窄侧栏图标（右侧弹出）与顶栏折叠按钮（下方弹出）共用。
 func (a *nativeApp) sidebarTooltipOverlay() {
 	a.ensureSidebarAnim()
 	ui.Dynamic(func() {
 		text := a.sidebarTooltipText.Get()
 		_ = a.rev.Get()
-		if text == "" || !a.sidebarIsCollapsed() {
+		if text == "" || (!a.sidebarTooltipBelow && !a.sidebarIsCollapsed()) {
 			return
 		}
 		bg := a.pal.paper
@@ -192,21 +202,32 @@ func (a *nativeApp) sidebarTooltipOverlay() {
 			border = s.RGBA(255, 255, 255, 0.12)
 			shadow = s.BoxShadow{X: 0, Y: 6, Blur: 18, Color: s.RGBA(0, 0, 0, 0.42)}
 		}
-		top := a.sidebarTooltipY - 14
+		left := a.sidebarTooltipX
+		top := a.sidebarTooltipY
+		enterAttr := s.Enter(s.Opacity(0), s.Translate(0, -4))
+		exitAttr := s.Exit(s.Opacity(0), s.Translate(0, -3))
+		if !a.sidebarTooltipBelow {
+			top = a.sidebarTooltipY - 14
+			enterAttr = s.Enter(s.Opacity(0), s.Translate(-4, 0))
+			exitAttr = s.Exit(s.Opacity(0), s.Translate(-3, 0))
+		}
+		if left < 8 {
+			left = 8
+		}
 		if top < 8 {
 			top = 8
 		}
 		ui.Overlay(func() {
 			ui.Box().PassThrough(true).Style(
 				s.Position(s.Absolute),
-				s.Left(sidebarCollapsedW+8), s.Top(top),
+				s.Left(left), s.Top(top),
 				s.Height(28), s.Padding(0, 10), s.Radius(radiusControl),
 				s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
 				s.Shadow(shadow), s.Align(s.Center), s.Justify(s.Center),
 				s.ZIndex(960),
 				ui.Animate(sidebarTooltipMotion),
-				s.Enter(s.Opacity(0), s.Translate(-4, 0)),
-				s.Exit(s.Opacity(0), s.Translate(-3, 0)),
+				enterAttr,
+				exitAttr,
 			).Children(func() {
 				ui.Text(text).Style(
 					s.FontSize(12.5), s.FontWeight(s.Medium),

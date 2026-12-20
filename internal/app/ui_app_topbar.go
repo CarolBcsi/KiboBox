@@ -34,13 +34,15 @@ func (a *nativeApp) topBar() {
 		})
 		// 紧贴 60px 轨道右侧：固定位置展开/收起按钮 + 极淡竖线 + 当前页标题。
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
-			toggleBtn := motionButton().Label(toggleTip).Tooltip(toggleTip).Style(
+			var toggleBtn ui.Element
+			toggleBtn = motionButton().Label(toggleTip).Style(
 				s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true),
 				s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
 				s.Hover(s.Background(a.pal.hover)),
 			).Children(func() {
 				ui.Icon(toggleIcon).Style(s.Width(16), s.Height(16), s.TextColor(a.pal.muted))
 			})
+			toggleBtn.OnHover(func(in bool) { a.setHoverTip(toggleTip, toggleBtn, true, in) })
 			toggleBtn.OnClick(a.toggleSidebar)
 			ui.Box().Style(s.Width(1), s.Height(14), s.Background(a.pal.line), s.Opacity(0.75), s.NoShrink(true))
 			ui.Text(nativePageTitle(a.page.Get())).Style(

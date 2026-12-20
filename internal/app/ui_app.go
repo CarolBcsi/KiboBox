@@ -555,10 +555,12 @@ type nativeApp struct {
 	petAnimStart       time.Time
 	petsPopoverAnimate string
 
-	sidebarCollapsed   *ui.Signal[bool]
-	sidebarWidthAnim   *ui.Animated
-	sidebarTooltipText *ui.Signal[string]
-	sidebarTooltipY    float32
+	sidebarCollapsed    *ui.Signal[bool]
+	sidebarWidthAnim    *ui.Animated
+	sidebarTooltipText  *ui.Signal[string]
+	sidebarTooltipX     float32
+	sidebarTooltipY     float32
+	sidebarTooltipBelow bool
 }
 
 var (
