@@ -10,6 +10,7 @@ const (
 	topBarHeight      float32 = 50
 	sidebarExpandedW  float32 = 196
 	sidebarCollapsedW float32 = 60
+	contentInsetGap   float32 = 8
 
 	radiusControl float32 = 8
 	radiusCard    float32 = 12
@@ -50,15 +51,15 @@ type nativePalette struct {
 func nativePaletteFor(dark bool) nativePalette {
 	if dark {
 		return nativePalette{
-			canvas:      s.Hex("#141416"),
-			sidebar:     s.Hex("#19191d"),
-			paper:       s.Hex("#1c1c1f"),
-			surface:     s.Hex("#252529"),
-			hover:       s.Hex("#303036"),
+			canvas:      s.Hex("#18181b"),
+			sidebar:     s.Hex("#111114"),
+			paper:       s.Hex("#202024"),
+			surface:     s.Hex("#28282e"),
+			hover:       s.Hex("#32323a"),
 			ink:         s.Hex("#f5f5f7"),
 			muted:       s.Hex("#aaaab5"),
 			line:        s.Hex("#35353b"),
-			lineSubtle:  s.RGBA(255, 255, 255, 0.07),
+			lineSubtle:  s.RGBA(255, 255, 255, 0.08),
 			accent:      s.Hex("#f27b8e"),
 			accentFill:  s.Hex("#ae2e43"),
 			accentSoft:  s.Hex("#3b242d"),
@@ -75,7 +76,7 @@ func nativePaletteFor(dark bool) nativePalette {
 		}
 	}
 	return nativePalette{
-		canvas:      s.Hex("#f4f4f6"),
+		canvas:      s.Hex("#f7f7f9"),
 		sidebar:     s.Hex("#ececef"),
 		paper:       s.Hex("#ffffff"),
 		surface:     s.Hex("#f0f0f3"),
@@ -83,7 +84,7 @@ func nativePaletteFor(dark bool) nativePalette {
 		ink:         s.Hex("#1d1d1f"),
 		muted:       s.Hex("#595960"),
 		line:        s.Hex("#e0e0e5"),
-		lineSubtle:  s.RGBA(0, 0, 0, 0.06),
+		lineSubtle:  s.RGBA(0, 0, 0, 0.07),
 		accent:      s.Hex("#bd354b"),
 		accentFill:  s.Hex("#ae2e43"),
 		accentSoft:  s.Hex("#fbeaf0"),

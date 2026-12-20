@@ -555,8 +555,10 @@ type nativeApp struct {
 	petAnimStart       time.Time
 	petsPopoverAnimate string
 
-	sidebarCollapsed *ui.Signal[bool]
-	sidebarWidthAnim *ui.Animated
+	sidebarCollapsed   *ui.Signal[bool]
+	sidebarWidthAnim   *ui.Animated
+	sidebarTooltipText *ui.Signal[string]
+	sidebarTooltipY    float32
 }
 
 var (
@@ -731,10 +733,10 @@ func (a *nativeApp) view() {
 		}
 	})
 
-	// 主壳采用「左侧边栏 + 右侧精简顶栏与页面区」结构；
-	// 侧边栏与顶栏各自响应 page/rev，页面层只按 page 重建以保留切页转场动画。
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Fill(r, a.pal.canvas, 0)
+	// 主壳采用「一体化通栏顶栏 + 左侧无缝导航轨 + 右侧内嵌圆角画布」结构；
+	// 顶栏与侧栏共享 sidebar 外壳底色，页面层只按 page 重建以保留切页转场动画。
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Fill(r, a.pal.sidebar, 0)
 	}).Children(func() {
 		ui.Dynamic(func() {
 			_ = a.page.Get()
@@ -742,17 +744,34 @@ func (a *nativeApp) view() {
 			if a.sidebarCollapsed != nil {
 				_ = a.sidebarCollapsed.Get()
 			}
-			a.sideBar()
+			a.topBar()
 		})
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
 			ui.Dynamic(func() {
 				_ = a.page.Get()
 				_ = a.rev.Get()
-				a.topBar()
+				if a.sidebarCollapsed != nil {
+					_ = a.sidebarCollapsed.Get()
+				}
+				a.sideBar()
 			})
-			ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
-				ui.DynamicOn(func() int { return int(a.page.Get()) }, func(value int) {
-					a.pageSurface(nativePage(value))
+			ui.Box().Style(
+				s.Grow(1), s.MinWidth(0), s.Height(s.Fill),
+				s.Padding(0, contentInsetGap, contentInsetGap, 0),
+			).Children(func() {
+				ui.Box().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Radius(radiusCard),
+					s.BorderWidth(1),
+					s.Overflow(s.Clip),
+					s.Dynamic(func() s.Attr {
+						_ = a.rev.Get()
+						return s.Of(s.Background(a.pal.canvas), s.BorderColor(a.pal.lineSubtle))
+					}),
+				).Children(func() {
+					ui.DynamicOn(func() int { return int(a.page.Get()) }, func(value int) {
+						a.pageSurface(nativePage(value))
+					})
 				})
 			})
 		})
@@ -787,6 +806,7 @@ func (a *nativeApp) view() {
 		_ = a.rev.Get()
 		a.dataSyncNoticeModal()
 	})
+	a.sidebarTooltipOverlay()
 	a.toastOverlay()
 	a.splashOverlay()
 }
@@ -1094,9 +1114,9 @@ func (a *nativeApp) detailCloseButton(action func()) {
 	})
 }
 
-// detailPanelMaxHeight 按精简顶栏高度留出上下呼吸间距。
+// detailPanelMaxHeight 按通栏顶栏与底部内嵌留白计算详情卡最大高度。
 func (a *nativeApp) detailPanelMaxHeight() float32 {
-	h := a.viewportHeight - (topBarHeight + 36)
+	h := a.viewportHeight - (topBarHeight + contentInsetGap + 36)
 	if h < 320 {
 		h = 320
 	}

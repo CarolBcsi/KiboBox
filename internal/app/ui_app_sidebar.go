@@ -109,14 +109,22 @@ func (a *nativeApp) contentWidth() float32 {
 	if total <= 0 {
 		total = 1260
 	}
-	avail := total - a.sidebarWidth()
+	avail := total - a.sidebarWidth() - contentInsetGap
 	if avail < 320 {
 		avail = 320
 	}
 	return avail
 }
 
+var sidebarTooltipMotion = &ui.Transition{
+	Animation:    ui.Animation{Duration: 130 * time.Millisecond, Ease: ui.EaseOut},
+	Pose:         true,
+	Opacity:      true,
+	ExitDuration: 100 * time.Millisecond,
+}
+
 func (a *nativeApp) toggleSidebar() {
+	a.clearSidebarTooltip()
 	next := !a.sidebarIsCollapsed()
 	a.settings.SidebarCollapsed = next
 	if a.sidebarCollapsed != nil {
@@ -130,6 +138,9 @@ func (a *nativeApp) ensureSidebarAnim() {
 	if a.sidebarCollapsed == nil {
 		a.sidebarCollapsed = ui.NewSignal(a.settings.SidebarCollapsed)
 	}
+	if a.sidebarTooltipText == nil {
+		a.sidebarTooltipText = ui.NewSignal("")
+	}
 	if a.sidebarWidthAnim == nil {
 		a.sidebarWidthAnim = ui.Spring(func() float32 {
 			if a.sidebarCollapsed.Get() {
@@ -138,6 +149,72 @@ func (a *nativeApp) ensureSidebarAnim() {
 			return sidebarExpandedW
 		}, ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.04})
 	}
+}
+
+func (a *nativeApp) setSidebarTooltip(label string, anchor ui.Element, hover bool) {
+	if a.sidebarTooltipText == nil {
+		return
+	}
+	if !hover {
+		if a.sidebarTooltipText.Peek() == label {
+			a.sidebarTooltipText.Set("")
+		}
+		return
+	}
+	bounds := anchor.Bounds()
+	if bounds.H > 0 {
+		a.sidebarTooltipY = bounds.Y + bounds.H/2
+	}
+	a.sidebarTooltipText.Set(label)
+}
+
+func (a *nativeApp) clearSidebarTooltip() {
+	if a.sidebarTooltipText != nil && a.sidebarTooltipText.Peek() != "" {
+		a.sidebarTooltipText.Set("")
+	}
+}
+
+// sidebarTooltipOverlay 在窄栏折叠态下于图标右侧渲染白底悬浮卡片风提示，
+// 与选中图标的白色卡片质感保持一致，且不遮挡上下相邻图标。
+func (a *nativeApp) sidebarTooltipOverlay() {
+	a.ensureSidebarAnim()
+	ui.Dynamic(func() {
+		text := a.sidebarTooltipText.Get()
+		_ = a.rev.Get()
+		if text == "" || !a.sidebarIsCollapsed() {
+			return
+		}
+		bg := a.pal.paper
+		border := s.RGBA(0, 0, 0, 0.08)
+		shadow := s.BoxShadow{X: 0, Y: 4, Blur: 14, Color: s.RGBA(15, 23, 42, 0.12)}
+		if a.dark {
+			bg = a.pal.surface
+			border = s.RGBA(255, 255, 255, 0.12)
+			shadow = s.BoxShadow{X: 0, Y: 6, Blur: 18, Color: s.RGBA(0, 0, 0, 0.42)}
+		}
+		top := a.sidebarTooltipY - 14
+		if top < 8 {
+			top = 8
+		}
+		ui.Overlay(func() {
+			ui.Box().PassThrough(true).Style(
+				s.Position(s.Absolute),
+				s.Left(sidebarCollapsedW+8), s.Top(top),
+				s.Height(28), s.Padding(0, 10), s.Radius(radiusControl),
+				s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+				s.Shadow(shadow), s.Align(s.Center), s.Justify(s.Center),
+				s.ZIndex(960),
+				ui.Animate(sidebarTooltipMotion),
+				s.Enter(s.Opacity(0), s.Translate(-4, 0)),
+				s.Exit(s.Opacity(0), s.Translate(-3, 0)),
+			).Children(func() {
+				ui.Text(text).Style(
+					s.FontSize(12.5), s.FontWeight(s.Medium),
+					s.TextColor(a.pal.ink), s.NoWrap(true),
+				)
+			})
+		})
+	})
 }
 
 func (a *nativeApp) sideBar() {
@@ -150,41 +227,9 @@ func (a *nativeApp) sideBar() {
 		s.Height(s.Fill),
 		s.NoShrink(true),
 		s.Background(a.pal.sidebar),
-		s.BorderColor(a.pal.lineSubtle),
-		s.BorderWidth(0, 1, 0, 0),
 		s.Overflow(s.Clip),
 	).Children(func() {
-		// 1. 顶部品牌区（与右侧顶栏等高 50px，支持整段拖拽窗口）
-		if collapsed {
-			ui.Row().Style(
-				s.Width(s.Fill), s.Height(topBarHeight), s.NoShrink(true),
-				s.Align(s.Center), s.Justify(s.Center),
-			).DragWindow().Children(func() {
-				if bmp := a.iconBitmap(a.currentIconVariant(), 64); bmp != nil {
-					ui.Image(bmp).Fit(ui.Contain).Style(s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true))
-				}
-			})
-		} else {
-			ui.Row().Style(
-				s.Width(s.Fill), s.Height(topBarHeight), s.NoShrink(true),
-				s.Padding(0, 10, 0, 14), s.Gap(9), s.Align(s.Center),
-			).DragWindow().Children(func() {
-				if bmp := a.iconBitmap(a.currentIconVariant(), 64); bmp != nil {
-					ui.Image(bmp).Fit(ui.Contain).Style(s.Width(26), s.Height(26), s.Radius(7), s.NoShrink(true))
-				}
-				ui.Text("小玉工具箱").Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true), s.Grow(1))
-				collapseBtn := motionButton().Label("收起侧边栏").Tooltip("收起侧边栏").Style(
-					s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true),
-					s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
-					s.Hover(s.Background(a.pal.hover)),
-				).Children(func() {
-					ui.Icon(iconSidebarCollapse).Style(s.Width(15), s.Height(15), s.TextColor(a.pal.muted))
-				})
-				collapseBtn.OnClick(a.toggleSidebar)
-			})
-		}
-
-		// 2. 中部导航分组列表
+		// 1. 导航分组列表（品牌与折叠按钮已统一至通栏顶栏左上角）
 		ui.ScrollView().Scrollbars(false).Style(
 			s.Width(s.Fill), s.Grow(1), s.MinHeight(0),
 		).Children(func() {
@@ -219,23 +264,12 @@ func (a *nativeApp) sideBar() {
 			})
 		})
 
-		// 3. 底部常驻工具区：展开按钮（收起态）+ 设置入口 + 版本标识
+		// 2. 底部常驻设置入口与版本标识
 		ui.Column().Style(
 			s.Width(s.Fill), s.NoShrink(true),
-			s.Padding(8, 8, 10, 8), s.Gap(4),
-			s.BorderColor(a.pal.lineSubtle), s.BorderWidth(1, 0, 0, 0),
+			s.Padding(8, 8, contentInsetGap+2, 8), s.Gap(4),
 			s.Align(s.Center),
 		).Children(func() {
-			if collapsed {
-				expandBtn := motionButton().Label("展开侧边栏").Tooltip("展开侧边栏").Style(
-					s.Width(40), s.Height(34), s.Radius(9),
-					s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
-					s.Hover(s.Background(a.pal.hover)),
-				).Children(func() {
-					ui.Icon(iconSidebarExpand).Style(s.Width(16), s.Height(16), s.TextColor(a.pal.muted))
-				})
-				expandBtn.OnClick(a.toggleSidebar)
-			}
 			a.settingsAnchor = a.sidebarSettingsButton(collapsed)
 		})
 	})
@@ -270,9 +304,10 @@ func (a *nativeApp) sideNavButton(item sidebarNavItem, collapsed bool) {
 		style = append(style, s.Hover(s.Background(a.pal.hover), s.TextColor(a.pal.ink)))
 	}
 
-	b := ui.ButtonBase().Label(item.label).Style(style...)
+	var b ui.Element
+	b = ui.ButtonBase().Label(item.label).Style(style...)
 	if collapsed {
-		b.Tooltip(item.label)
+		b.OnHover(func(in bool) { a.setSidebarTooltip(item.label, b, in) })
 	}
 	b.Children(func() {
 		if selected {
@@ -301,6 +336,7 @@ func (a *nativeApp) sideNavButton(item sidebarNavItem, collapsed bool) {
 		}
 	})
 	b.OnClick(func() {
+		a.clearSidebarTooltip()
 		a.setPage(item.page)
 	})
 }
@@ -308,7 +344,8 @@ func (a *nativeApp) sideNavButton(item sidebarNavItem, collapsed bool) {
 func (a *nativeApp) sidebarSettingsButton(collapsed bool) ui.Element {
 	showDot := a.updateStatus.State == "ready" || a.updateStatus.State == "applied" || a.petPluginUpdateAvail
 	if collapsed {
-		b := motionButton().Label("设置").Tooltip("设置").Style(
+		var b ui.Element
+		b = motionButton().Label("设置").Style(
 			s.Position(s.Relative), s.Width(40), s.Height(36), s.Radius(9),
 			s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
 			s.Hover(s.Background(a.pal.hover)),
@@ -321,7 +358,11 @@ func (a *nativeApp) sidebarSettingsButton(collapsed bool) ui.Element {
 				)
 			}
 		})
-		b.OnClick(a.openSettings)
+		b.OnHover(func(in bool) { a.setSidebarTooltip("设置", b, in) })
+		b.OnClick(func() {
+			a.clearSidebarTooltip()
+			a.openSettings()
+		})
 		return b
 	}
 

@@ -11,13 +11,36 @@ import (
 )
 
 func (a *nativeApp) topBar() {
+	collapsed := a.sidebarIsCollapsed()
+	toggleIcon := iconSidebarCollapse
+	toggleTip := "收起侧边栏"
+	if collapsed {
+		toggleIcon = iconSidebarExpand
+		toggleTip = "展开侧边栏"
+	}
 	ui.Row().Style(
-		s.Height(topBarHeight), s.Width(s.Fill),
-		s.Padding(0, 14, 0, 22), s.Gap(12), s.Align(s.Center),
-		s.Background(a.pal.canvas), s.BorderColor(a.pal.lineSubtle), s.BorderWidth(0, 0, 1, 0),
+		s.Height(topBarHeight), s.Width(s.Fill), s.NoShrink(true),
+		s.Padding(0, 14, 0, 14), s.Gap(8), s.Align(s.Center),
+		s.Background(a.pal.sidebar),
 	).DragWindow().Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			if bmp := a.iconBitmap(a.currentIconVariant(), 64); bmp != nil {
+				ui.Image(bmp).Fit(ui.Contain).Style(s.Width(24), s.Height(24), s.Radius(6), s.NoShrink(true))
+			}
+			ui.Text("小玉工具箱").Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
+		})
+		toggleBtn := motionButton().Label(toggleTip).Tooltip(toggleTip).Style(
+			s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true),
+			s.Margin(0, 2, 0, 2),
+			s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
+			s.Hover(s.Background(a.pal.hover)),
+		).Children(func() {
+			ui.Icon(toggleIcon).Style(s.Width(16), s.Height(16), s.TextColor(a.pal.muted))
+		})
+		toggleBtn.OnClick(a.toggleSidebar)
+		ui.Text("/").Style(s.FontSize(13), s.TextColor(a.pal.muted), s.Opacity(0.42), s.NoShrink(true))
 		ui.Text(nativePageTitle(a.page.Get())).Style(
-			s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true), s.NoShrink(true),
+			s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true), s.NoShrink(true),
 		)
 		ui.Box().Style(s.Grow(1), s.MinWidth(0))
 		ui.Row().Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {

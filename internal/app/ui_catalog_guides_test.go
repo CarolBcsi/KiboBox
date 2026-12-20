@@ -124,7 +124,7 @@ func TestGuideTargetDefaultsAndKeepsScroll(t *testing.T) {
 			GUID: fmt.Sprintf("worker-%d", i), Name: fmt.Sprintf("工种奇波%d", i), Labor: labor,
 		})
 	}
-	tt := ui.NewTester(app.view, 1260, 730)
+	tt := ui.NewTester(app.view, 1300, 730)
 	tt.Frame()
 
 	click := func(label string) {

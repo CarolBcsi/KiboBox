@@ -253,7 +253,7 @@ func (a *nativeApp) toastOverlay() {
 		ui.Overlay(func() {
 			ui.Column().PassThrough(true).Style(
 				mygostyle.Position(mygostyle.Absolute),
-				mygostyle.Top(topBarHeight+12), mygostyle.Left(a.sidebarWidth()), mygostyle.Right(0),
+				mygostyle.Top(topBarHeight+12), mygostyle.Left(a.sidebarWidth()), mygostyle.Right(contentInsetGap),
 				mygostyle.Align(mygostyle.Center),
 				mygostyle.Gap(8),
 				mygostyle.ZIndex(999),
