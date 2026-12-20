@@ -260,6 +260,7 @@ func (a *nativeApp) pluginsPageHeader(digest string, manifest petPluginManifest,
 		// 右侧快捷操作（含多区服一键互斥切换胶囊）
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			if len(availRegions) >= 2 && !a.petPluginBusy && !a.petPluginRefreshing {
+				regionPillKey := "plugins-region-switch"
 				ui.Row().Style(
 					s.Height(30), s.Padding(2), s.Radius(9), s.NoShrink(true),
 					s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
@@ -269,23 +270,27 @@ func (a *nativeApp) pluginsPageHeader(digest string, manifest petPluginManifest,
 						region := r
 						label := petGameRegionLabel(region)
 						selected := region == activeRegion
-						bg := s.Transparent
-						hoverBg := a.pal.hover
 						fg := a.pal.muted
-						if selected {
-							bg = a.pal.accentFill
-							hoverBg = primaryButtonHover
-							fg = s.Hex("#ffffff")
+						btnAttrs := []s.Attr{
+							s.Position(s.Relative), s.Height(24), s.Padding(0, 9), s.Radius(7), s.NoShrink(true),
+							s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
 						}
-						txtStyle := []s.Attr{s.FontSize(11.5), s.TextColor(fg), s.NoWrap(true)}
+						if selected {
+							fg = s.Hex("#ffffff")
+							btnAttrs = append(btnAttrs, s.ZIndex(1))
+						} else {
+							btnAttrs = append(btnAttrs, s.Hover(s.Background(a.pal.hover)))
+						}
+						txtStyle := []s.Attr{
+							s.Position(s.Relative), s.ZIndex(1), s.FontSize(11.5), s.TextColor(fg), s.NoWrap(true),
+						}
 						if selected {
 							txtStyle = append(txtStyle, s.FontWeight(s.Bold))
 						}
-						btn := motionButton().Label("切换区服 " + label).Style(
-							s.Height(24), s.Padding(0, 9), s.Radius(7), s.NoShrink(true),
-							s.Background(bg), s.Hover(s.Background(hoverBg)),
-							s.Align(s.Center), s.Justify(s.Center),
-						).Children(func() {
+						btn := motionButton().Label("切换区服 " + label).Style(btnAttrs...).Children(func() {
+							if selected {
+								a.selectionPill(regionPillKey, 7, a.pal.accentFill, selectionPillMotion, s.ZIndex(0))
+							}
 							ui.Text(label).Style(txtStyle...)
 						})
 						btn.OnClick(func() {

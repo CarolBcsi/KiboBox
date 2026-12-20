@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -263,6 +264,7 @@ func TestPluginsPageTopbarRegionSwitcher(t *testing.T) {
 	if err := tt.Click("切换区服 台服"); err != nil {
 		t.Fatalf("点击切换台服失败: %v", err)
 	}
+	tt.Advance(260 * time.Millisecond)
 	tt.Frame()
 
 	if app.settings.PetPluginGameRegion != string(petGameRegionTW) {
@@ -270,5 +272,16 @@ func TestPluginsPageTopbarRegionSwitcher(t *testing.T) {
 	}
 	if !strings.EqualFold(app.settings.PetPluginGameDir, twDir) {
 		t.Fatalf("dir=%q, want %q", app.settings.PetPluginGameDir, twDir)
+	}
+	if _, ok := tt.Find("切换区服 国服"); !ok {
+		t.Fatal("切服动画后国服切换按钮消失")
+	}
+	if err := tt.Click("切换区服 国服"); err != nil {
+		t.Fatalf("动画后点击切回国服失败: %v", err)
+	}
+	tt.Advance(260 * time.Millisecond)
+	tt.Frame()
+	if app.settings.PetPluginGameRegion != string(petGameRegionCN) {
+		t.Fatalf("region=%q, want cn", app.settings.PetPluginGameRegion)
 	}
 }
