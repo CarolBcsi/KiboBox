@@ -93,20 +93,6 @@ func (a *nativeApp) innerSwap(key *ui.Signal[int], grow bool, gap float32, rende
 	})
 }
 
-type nativePalette struct {
-	canvas     s.Color
-	paper      s.Color
-	surface    s.Color
-	hover      s.Color
-	ink        s.Color
-	muted      s.Color
-	line       s.Color
-	accent     s.Color
-	accentFill s.Color
-	accentSoft s.Color
-	warn       s.Color
-	warnSoft   s.Color
-}
 
 type nativeStorageState struct {
 	query         string
@@ -569,8 +555,8 @@ type nativeApp struct {
 	petAnimStart       time.Time
 	petsPopoverAnimate string
 
-	topBarGapAnim *ui.Animated
-	topTabPadAnim *ui.Animated
+	sidebarCollapsed *ui.Signal[bool]
+	sidebarWidthAnim *ui.Animated
 }
 
 var (
@@ -642,38 +628,6 @@ func newNativeApp(build buildInfo, pinned bool) *nativeApp {
 	}
 }
 
-func nativePaletteFor(dark bool) nativePalette {
-	if dark {
-		return nativePalette{
-			canvas:     s.Hex("#141416"),
-			paper:      s.Hex("#1c1c1f"),
-			surface:    s.Hex("#252529"),
-			hover:      s.Hex("#303036"),
-			ink:        s.Hex("#f5f5f7"),
-			muted:      s.Hex("#aaaab5"),
-			line:       s.Hex("#35353b"),
-			accent:     s.Hex("#f27b8e"),
-			accentFill: s.Hex("#ae2e43"),
-			accentSoft: s.Hex("#3b242d"),
-			warn:       s.Hex("#e0b072"),
-			warnSoft:   s.Hex("#372a19"),
-		}
-	}
-	return nativePalette{
-		canvas:     s.Hex("#f4f4f6"),
-		paper:      s.Hex("#ffffff"),
-		surface:    s.Hex("#f0f0f3"),
-		hover:      s.Hex("#eaeaee"),
-		ink:        s.Hex("#1d1d1f"),
-		muted:      s.Hex("#595960"),
-		line:       s.Hex("#e0e0e5"),
-		accent:     s.Hex("#bd354b"),
-		accentFill: s.Hex("#ae2e43"),
-		accentSoft: s.Hex("#fbeaf0"),
-		warn:       s.Hex("#a5661b"),
-		warnSoft:   s.Hex("#fdf3e3"),
-	}
-}
 
 func nativeTheme(p nativePalette, dark bool) *ui.Theme {
 	var t *ui.Theme
@@ -749,25 +703,7 @@ func (a *nativeApp) view() {
 		}
 		a.pinTilt = ui.NewAnimated(tilt, ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.CubicBezier(.22, .8, .24, 1)})
 	}
-	winSize := ui.Current().Size()
-	if a.topBarGapAnim == nil {
-		a.topBarGapAnim = ui.Spring(func() float32 {
-			w := winSize.Get().Width
-			if w > 0 && w < 1160 {
-				return 12
-			}
-			return 18
-		}, ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.18})
-	}
-	if a.topTabPadAnim == nil {
-		a.topTabPadAnim = ui.Spring(func() float32 {
-			w := winSize.Get().Width
-			if w > 0 && w < 1160 {
-				return 10
-			}
-			return 13
-		}, ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.18})
-	}
+	a.ensureSidebarAnim()
 
 	// 全局快捷键：随设置动态绑定（默认 Ctrl+R 刷新、Ctrl+K 聚焦搜索、Esc 关闭浮层/详情）。
 	ui.Dynamic(func() {
@@ -795,19 +731,29 @@ func (a *nativeApp) view() {
 		}
 	})
 
-	// 外壳固定，页面层只按 page 重建；页内数据仍由 rev 重建。
-	// 这样切页时旧页能按 s.Exit 退场、新页按 s.Enter 入场，筛选和搜索不会重播转场。
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Draw(func(p *ui.Painter, r ui.Rect) {
+	// 主壳采用「左侧边栏 + 右侧精简顶栏与页面区」结构；
+	// 侧边栏与顶栏各自响应 page/rev，页面层只按 page 重建以保留切页转场动画。
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(r, a.pal.canvas, 0)
 	}).Children(func() {
 		ui.Dynamic(func() {
 			_ = a.page.Get()
 			_ = a.rev.Get()
-			a.topBar()
+			if a.sidebarCollapsed != nil {
+				_ = a.sidebarCollapsed.Get()
+			}
+			a.sideBar()
 		})
-		ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
-			ui.DynamicOn(func() int { return int(a.page.Get()) }, func(value int) {
-				a.pageSurface(nativePage(value))
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
+			ui.Dynamic(func() {
+				_ = a.page.Get()
+				_ = a.rev.Get()
+				a.topBar()
+			})
+			ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
+				ui.DynamicOn(func() int { return int(a.page.Get()) }, func(value int) {
+					a.pageSurface(nativePage(value))
+				})
 			})
 		})
 	})
@@ -1148,9 +1094,9 @@ func (a *nativeApp) detailCloseButton(action func()) {
 	})
 }
 
-// detailPanelMaxHeight mirrors main's `max-height: calc(100vh - 96px)`.
+// detailPanelMaxHeight 按精简顶栏高度留出上下呼吸间距。
 func (a *nativeApp) detailPanelMaxHeight() float32 {
-	h := a.viewportHeight - 96
+	h := a.viewportHeight - (topBarHeight + 36)
 	if h < 320 {
 		h = 320
 	}

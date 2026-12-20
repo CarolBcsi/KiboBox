@@ -37,8 +37,7 @@ var petReleaseChoices = []petMenuChoice{
 }
 
 func (a *nativeApp) petsToolbar() {
-	c := ui.Current()
-	toolbarWidth := c.Size().Get().Width - 84
+	toolbarWidth := a.contentWidth() - 72
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		ui.Row().Style(s.Width(toolbarWidth), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			placeholder := petQueryPlaceholder(a.petsState.queryField)

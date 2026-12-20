@@ -16,13 +16,12 @@ const (
 
 // catalogGuideContent 是「家园配置」分区：上面是劳作 / 牧场两个 tab，下面是内容网格。
 func (a *nativeApp) catalogGuideContent() {
-	c := ui.Current()
 	if a.guides == nil {
 		a.catalogPanelPlaceholder("家园配置")
 		return
 	}
 	owned := a.guideOwnedCounts()
-	width := c.Size().Get().Width
+	width := a.contentWidth()
 	avail := width - 80
 	columns := int((avail + guideGridGap) / (guideMinCard + guideGridGap))
 	if columns < 1 {

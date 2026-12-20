@@ -271,10 +271,11 @@ func (a *nativeApp) cardTags(tags []string) {
 }
 
 func (a *nativeApp) cardBadgeModel(badge cardBadgeModel) {
-	bg, border, text := s.Hex("#edf3f8"), s.Hex("#cfdde8"), s.Hex("#2b5275")
+	bg, text := a.pal.infoSoft, a.pal.info
 	if badge.Tier == "T0" {
-		bg, border, text = s.Hex("#f8ecd0"), s.Hex("#e7cc96"), s.Hex("#785116")
+		bg, text = a.pal.goldSoft, a.pal.gold
 	}
+	border := s.RGBA(text.R, text.G, text.B, 0.24)
 	ui.Text(badge.Text).Style(s.FontSize(11), s.FontWeight(s.Bold), s.NoWrap(true), s.Padding(3, 7), s.Radius(5), s.Background(bg), s.TextColor(text), s.BorderWidth(1), s.BorderColor(border))
 }
 

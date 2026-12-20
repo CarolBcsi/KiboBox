@@ -235,19 +235,27 @@ func TestPetSlotGridMatchesMainColumnsAtMinWindow(t *testing.T) {
 	if !ok {
 		t.Fatal("missing first slot card")
 	}
-	fourth, ok := tt.Find("04 号位 · 奇波四号")
+	second, ok := tt.Find("02 号位 · 奇波二号")
 	if !ok {
-		t.Fatal("missing fourth slot card")
+		t.Fatal("missing second slot card")
+	}
+	third, ok := tt.Find("03 号位 · 奇波三号")
+	if !ok {
+		t.Fatal("missing third slot card")
 	}
 	fifth, ok := tt.Find("05 号位 · 奇波五号")
 	if !ok {
 		t.Fatal("missing fifth slot card")
 	}
-	if first.Y != fourth.Y {
-		t.Fatalf("expected 4 cards on first row at 1000px width, got slot1.Y=%v slot4.Y=%v", first.Y, fourth.Y)
+	// 1000px 最小窗口下展开侧边栏，内容区扣除详情面板后每行可放 2 张卡片。
+	if first.Y != second.Y {
+		t.Fatalf("expected 2 cards on first row at 1000px width, got slot1.Y=%v slot2.Y=%v", first.Y, second.Y)
 	}
-	if fifth.Y <= first.Y {
-		t.Fatalf("expected slot 5 on second row at 1000px width, got slot1.Y=%v slot5.Y=%v", first.Y, fifth.Y)
+	if third.Y <= first.Y {
+		t.Fatalf("expected slot 3 on second row at 1000px width, got slot1.Y=%v slot3.Y=%v", first.Y, third.Y)
+	}
+	if fifth.Y <= third.Y {
+		t.Fatalf("expected slot 5 on third row at 1000px width, got slot3.Y=%v slot5.Y=%v", third.Y, fifth.Y)
 	}
 	if first.W < petCardMinWidth {
 		t.Fatalf("slot card width %v is smaller than petCardMinWidth %v", first.W, petCardMinWidth)

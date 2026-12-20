@@ -325,7 +325,6 @@ func (a *nativeApp) craftTabBar() {
 }
 
 func (a *nativeApp) craftPage() {
-	c := ui.Current()
 	facSig := a.craftFacilitySignal()
 	tabSig := a.craftTabSignal()
 	curFac := a.craft.facility
@@ -343,7 +342,7 @@ func (a *nativeApp) craftPage() {
 		tabSig.Set(curTab)
 	}
 
-	width := c.Size().Get().Width
+	width := a.contentWidth()
 	detailMaxHeight := a.detailPanelMaxHeight()
 	avail := width - craftPagePad*2
 	detailWidth := width * 0.30

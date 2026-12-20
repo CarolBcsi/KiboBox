@@ -11,36 +11,23 @@ import (
 )
 
 func (a *nativeApp) topBar() {
-	gapAttr := s.Gap(18)
-	if a.topBarGapAnim != nil {
-		gapAttr = s.Gap(func() float32 { return a.topBarGapAnim.Get() })
-	}
-	ui.Row().Style(s.Height(60), s.Width(s.Fill), s.Padding(9, 22, 9, 26), gapAttr, s.Align(s.Center), s.Background(a.pal.canvas), s.BorderColor(a.pal.line), s.BorderWidth(0, 0, 1, 0)).DragWindow().Children(func() {
-		ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-			if bmp := a.iconBitmap(a.currentIconVariant(), 64); bmp != nil {
-				ui.Image(bmp).Fit(ui.Contain).Style(s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true))
-			}
-			ui.Text("小玉工具箱").Style(s.FontSize(14), s.FontWeight(s.Bold), s.NoWrap(true))
-		})
-		ui.Row().Style(s.Background(a.pal.surface), s.Radius(14), s.Padding(3), s.Gap(3), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-			a.topTab("我的奇波", nativePagePets)
-			a.topTab("我的角色", nativePageHeroes)
-			a.topTab("图鉴", nativePageCatalog)
-			a.topTab("烹饪", nativePageHome)
-			a.topTab("加工", nativePageCraft)
-			a.topTab("仓库", nativePageStorage)
-			a.topTab("抽卡", nativePageGacha)
-			a.topTab("插件", nativePagePlugins)
-		})
+	ui.Row().Style(
+		s.Height(topBarHeight), s.Width(s.Fill),
+		s.Padding(0, 14, 0, 22), s.Gap(12), s.Align(s.Center),
+		s.Background(a.pal.canvas), s.BorderColor(a.pal.lineSubtle), s.BorderWidth(0, 0, 1, 0),
+	).DragWindow().Children(func() {
+		ui.Text(nativePageTitle(a.page.Get())).Style(
+			s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true), s.NoShrink(true),
+		)
 		ui.Box().Style(s.Grow(1), s.MinWidth(0))
 		ui.Row().Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			a.playerNameAnchor = ui.Element{}
 			if a.inventory != nil && a.inventory.PlayerName != "" {
 				btn := motionButton().Label("player-name-badge").Style(
 					s.Height(28),
-					s.MaxWidth(104),
+					s.MaxWidth(112),
 					s.Padding(0, 10),
-					s.Radius(999),
+					s.Radius(radiusPill),
 					s.Background(a.pal.surface),
 					s.BorderColor(a.pal.line),
 					s.BorderWidth(1),
@@ -49,7 +36,7 @@ func (a *nativeApp) topBar() {
 					s.NoShrink(true),
 					s.Hover(s.Background(a.pal.hover)),
 				).Children(func() {
-					ui.Text(a.inventory.PlayerName).Style(s.FontSize(12), s.TextColor(a.pal.ink), s.NoWrap(true), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(84))
+					ui.Text(a.inventory.PlayerName).Style(s.FontSize(12), s.TextColor(a.pal.ink), s.NoWrap(true), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(92))
 				})
 				btn.OnClick(func() {
 					if a.weeklyOpen.Peek() {
@@ -66,8 +53,7 @@ func (a *nativeApp) topBar() {
 			a.topStaminaBadge()
 			a.refreshButton()
 			a.pinButton()
-			a.settingsAnchor = a.settingsButton()
-			ui.Box().Style(s.Width(1), s.Height(22), s.Background(a.pal.line), s.Margin(6, 8, 6, 4))
+			ui.Box().Style(s.Width(1), s.Height(18), s.Background(a.pal.line), s.Margin(6, 8, 6, 4))
 			a.iconButton(iconMinimize, "最小化", false, func() {
 				if a.win != nil {
 					a.win.Minimize()
@@ -89,37 +75,6 @@ func (a *nativeApp) topBar() {
 				}
 			})
 		})
-	})
-}
-
-func (a *nativeApp) topTab(label string, page nativePage) {
-	selected := a.page.Get() == page
-	text := a.pal.muted
-	textAttrs := []s.Attr{s.Position(s.Relative), s.ZIndex(2), s.FontSize(13), s.NoWrap(true)}
-	if selected {
-		text = a.pal.accent
-		textAttrs = append(textAttrs, s.FontWeight(s.Bold))
-	}
-	textAttrs = append(textAttrs, s.TextColor(text))
-	padAttr := s.Padding(7, 13)
-	if a.topTabPadAnim != nil {
-		padAttr = s.Padding(func() s.Edges { return s.Pad(7, a.topTabPadAnim.Get()) })
-	}
-	style := []s.Attr{s.Position(s.Relative), padAttr, s.Radius(9), s.Background(s.Transparent), s.NoShrink(true)}
-	if selected {
-		style = append(style, s.ZIndex(1))
-	} else {
-		style = append(style, s.Hover(s.Background(s.RGBA(128, 128, 128, 0.08)), s.TextColor(a.pal.ink)))
-	}
-	// 分段导航按钮本身不做按压缩放（对齐 Apple 分段控件），避免按压瞬间带着药丸一起缩放抖动。
-	b := ui.ButtonBase().Style(style...).Children(func() {
-		if selected {
-			a.selectionPill("top-nav", 9, a.pal.paper, selectionPillMotion, s.ZIndex(0), s.Shadow(pillIndicatorShadow))
-		}
-		ui.Text(label).Style(textAttrs...)
-	})
-	b.OnClick(func() {
-		a.setPage(page)
 	})
 }
 

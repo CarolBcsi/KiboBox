@@ -60,7 +60,8 @@ func TestGuideRecommendationLocatesPetInItsHouse(t *testing.T) {
 				app.pets.Pets = append(app.pets.Pets, pet)
 			}
 
-			tt := ui.NewTester(app.view, 1000, 680)
+			const testW, testH = 1200, 900
+			tt := ui.NewTester(app.view, testW, testH)
 			tt.Frame()
 			if _, ok := tt.Find("奇波30"); ok {
 				t.Fatal("mining showed more than five recommendations")
@@ -94,7 +95,7 @@ func TestGuideRecommendationLocatesPetInItsHouse(t *testing.T) {
 				label = "29 号位 · 奇波29"
 			}
 			rect, ok := tt.Find(label)
-			if !ok || rect.Y < 60 || rect.Y+rect.H > 680 {
+			if !ok || rect.Y < topBarHeight || rect.Y+rect.H > testH {
 				t.Fatalf("target %q not scrolled into view: %+v, found=%v", label, rect, ok)
 			}
 		})
@@ -370,7 +371,7 @@ func TestGuideCardsDragReorderAndReset(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTester(app.view, 1200, 900)
+	tt := ui.NewTester(app.view, 1400, 900)
 	tt.Frame()
 
 	j0 := app.guides.Homestead.Jobs[0]

@@ -75,7 +75,7 @@ func TestCraftDetailGrowsAndScrolls(t *testing.T) {
 	if !ok {
 		t.Fatal("short viewport: no detail panel")
 	}
-	want := float32(600 - 96)
+	want := float32(600) - (topBarHeight + 36)
 	if math.Abs(float64(panel.H-want)) > 0.6 {
 		t.Fatalf("short viewport: detail is %.1f high, want the %.1f cap", panel.H, want)
 	}

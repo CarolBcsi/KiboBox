@@ -332,7 +332,7 @@ type scopedQueryBox struct {
 func (a *nativeApp) petQuerySearchBox(querySig *ui.Signal[string]) {
 	current := petQueryFieldValue(a.petsState.queryField)
 	boxWidth := float32(220)
-	if w := ui.Current().Size().Get().Width; w > 0 && w < 1120 {
+	if w := a.contentWidth(); w > 0 && w < 960 {
 		boxWidth = 168
 	}
 	a.scopedQuerySearchBox(scopedQueryBox{

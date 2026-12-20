@@ -424,7 +424,7 @@ func (a *nativeApp) heroBackdrop(host *ui.Context, rows []heroRow) {
 						if sz.Width <= 0 || sz.Height <= 0 {
 							return s.Of(s.Left(0), s.Bottom(0), s.Width(s.Fill), s.Height(s.Fill))
 						}
-						left, _, dw, dh := heroBackdropRect(sz.Width, sz.Height, imgW, imgH)
+						left, _, dw, dh := heroBackdropRect(max32(1, sz.Width-a.sidebarWidth()), max32(1, sz.Height-topBarHeight), imgW, imgH)
 						return s.Of(s.Left(left), s.Bottom(0), s.Width(dw), s.Height(dh))
 					}),
 				)

@@ -233,7 +233,6 @@ func (a *nativeApp) filteredCookingFoods() []*cookFoodRow {
 }
 
 func (a *nativeApp) homeIncome(detailMaxHeight float32) {
-	c := ui.Current()
 	rows := a.filteredCookingFoods()
 	var selected *cookFoodRow
 	for _, row := range rows {
@@ -245,7 +244,7 @@ func (a *nativeApp) homeIncome(detailMaxHeight float32) {
 	if a.homeState.selected != "" && selected == nil {
 		a.homeState.selected = ""
 	}
-	width := c.Size().Get().Width
+	width := a.contentWidth()
 	detailWidth := width * 0.34
 	if detailWidth < 320 {
 		detailWidth = 320

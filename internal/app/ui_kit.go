@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -180,22 +179,11 @@ func (a *nativeApp) glassPopoverCard(width, gap float32, body func()) {
 }
 
 func (a *nativeApp) glassPopoverCardAnimated(width, gap float32, animate bool, body func()) {
-	tint := s.RGBA(250, 250, 252, 0.72)
-	border := s.RGBA(0, 0, 0, 0.10)
-	shadow := s.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: 0, Color: s.RGBA(0, 0, 0, 0.16)}
-	if a.dark {
-		tint = s.RGBA(22, 22, 28, 0.74)
-		border = s.RGBA(255, 255, 255, 0.14)
-		shadow = s.BoxShadow{X: 0, Y: 14, Blur: 32, Spread: 0, Color: s.RGBA(0, 0, 0, 0.36)}
-	}
+	spec := a.glassPopoverSpec()
 	ui.Column().Style(
 		s.Width(width), s.Padding(5), s.Margin(4, 0, 0, 0), s.Radius(16),
-		s.BorderWidth(0.5), s.BorderColor(border), s.Overflow(s.Clip), s.Shadow(shadow),
-	).Material(glass.Glass{
-		Style:   glass.Regular,
-		Tint:    tint,
-		Clarity: 0.25,
-	}).Children(func() {
+		s.BorderWidth(0.5), s.BorderColor(spec.border), s.Overflow(s.Clip), s.Shadow(spec.shadow),
+	).Material(spec.material).Children(func() {
 		attrs := []s.Attr{s.Width(s.Fill), s.Gap(gap)}
 		if animate {
 			attrs = append(attrs,
@@ -253,25 +241,14 @@ func (a *nativeApp) styleGlassDialogBackdrop(backdrop ui.Element) {
 	)
 }
 
-// applyGlassDialogSurface 给弹窗主体套上与「选择小屋」一致的 Liquid Glass 外壳。
+// applyGlassDialogSurface 给弹窗主体套上统一的 Liquid Glass 外壳。
 func (a *nativeApp) applyGlassDialogSurface(el ui.Element, radius float32) ui.Element {
-	tint := s.RGBA(250, 251, 255, 0.74)
-	border := s.RGBA(255, 255, 255, 0.72)
-	shadow := s.BoxShadow{Y: 18, Blur: 48, Color: s.RGBA(0, 0, 0, 0.22)}
-	if a.dark {
-		tint = s.RGBA(22, 24, 30, 0.76)
-		border = s.RGBA(255, 255, 255, 0.16)
-		shadow = s.BoxShadow{Y: 20, Blur: 52, Color: s.RGBA(0, 0, 0, 0.48)}
-	}
+	spec := a.glassModalSpec()
 	return el.Style(
-		s.BorderWidth(1), s.BorderColor(border),
+		s.BorderWidth(1), s.BorderColor(spec.border),
 		s.Radius(radius), s.Overflow(s.Clip),
-		s.Shadow(shadow),
-	).Material(glass.Glass{
-		Style:   glass.Regular,
-		Tint:    tint,
-		Clarity: 0.65,
-	})
+		s.Shadow(spec.shadow),
+	).Material(spec.material)
 }
 
 func styleDialogPanelMotion(panel ui.Element) {
@@ -646,4 +623,146 @@ func nativeFloat(value float64) string {
 		return fmt.Sprintf("%.0f", value)
 	}
 	return fmt.Sprintf("%.1f", value)
+}
+
+// --- 统一基础组件库（供全站页面渐进复用） ---
+
+type uiBtnVariant int
+
+const (
+	uiBtnSecondary uiBtnVariant = iota
+	uiBtnPrimary
+	uiBtnGhost
+	uiBtnDanger
+)
+
+type uiBtnSize int
+
+const (
+	uiBtnMD uiBtnSize = iota
+	uiBtnSM
+	uiBtnLG
+)
+
+func (a *nativeApp) uiButton(label string, variant uiBtnVariant, size uiBtnSize, onClick func()) ui.Element {
+	var h, padX, fontSize, radius float32
+	switch size {
+	case uiBtnSM:
+		h, padX, fontSize, radius = 28, 10, 12, 7
+	case uiBtnLG:
+		h, padX, fontSize, radius = 38, 16, 13.5, 9
+	default:
+		h, padX, fontSize, radius = 32, 13, 12.5, radiusControl
+	}
+
+	bg, hoverBG, fg := a.pal.surface, a.pal.hover, a.pal.ink
+	borderColor := a.pal.line
+	borderWidth := float32(1)
+	weight := s.Medium
+	switch variant {
+	case uiBtnPrimary:
+		bg, hoverBG, fg = a.pal.accentFill, primaryButtonHover, s.Hex("#ffffff")
+		borderWidth = 0
+		weight = s.Bold
+	case uiBtnGhost:
+		bg, hoverBG, fg = s.Transparent, a.pal.hover, a.pal.muted
+		borderWidth = 0
+	case uiBtnDanger:
+		bg, hoverBG, fg = a.pal.dangerSoft, a.pal.dangerSoft, a.pal.danger
+		borderColor = s.RGBA(a.pal.danger.R, a.pal.danger.G, a.pal.danger.B, 0.28)
+		weight = s.Bold
+	}
+
+	attrs := []s.Attr{
+		s.Height(h), s.Padding(0, padX), s.Radius(radius),
+		s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		s.Hover(s.Background(hoverBG)),
+	}
+	if borderWidth > 0 {
+		attrs = append(attrs, s.BorderWidth(borderWidth), s.BorderColor(borderColor))
+	}
+	b := motionButton().Label(label).Style(attrs...).Children(func() {
+		ui.Text(label).Style(s.FontSize(fontSize), s.FontWeight(weight), s.TextColor(fg), s.NoWrap(true))
+	})
+	if onClick != nil {
+		b.OnClick(onClick)
+	}
+	return b
+}
+
+type uiBadgeTone int
+
+const (
+	uiBadgeNeutral uiBadgeTone = iota
+	uiBadgeAccent
+	uiBadgeSuccess
+	uiBadgeWarn
+	uiBadgeDanger
+	uiBadgeInfo
+	uiBadgeGold
+)
+
+func (a *nativeApp) uiBadge(text string, tone uiBadgeTone) {
+	bg, fg := a.pal.surface, a.pal.muted
+	switch tone {
+	case uiBadgeAccent:
+		bg, fg = a.pal.accentSoft, a.pal.accent
+	case uiBadgeSuccess:
+		bg, fg = a.pal.successSoft, a.pal.success
+	case uiBadgeWarn:
+		bg, fg = a.pal.warnSoft, a.pal.warn
+	case uiBadgeDanger:
+		bg, fg = a.pal.dangerSoft, a.pal.danger
+	case uiBadgeInfo:
+		bg, fg = a.pal.infoSoft, a.pal.info
+	case uiBadgeGold:
+		bg, fg = a.pal.goldSoft, a.pal.gold
+	}
+	ui.Box().Style(s.Padding(2.5, 7), s.Radius(6), s.Background(bg), s.NoShrink(true)).Children(func() {
+		ui.Text(text).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(fg), s.NoWrap(true))
+	})
+}
+
+type uiSegmentItem struct {
+	Key   string
+	Label string
+}
+
+func (a *nativeApp) uiSegmented(pillKey string, items []uiSegmentItem, activeKey string, onSelect func(string)) {
+	track, thumb := settingsSegColors(a.dark, a.pal)
+	ui.Row().Style(s.Background(track), s.Radius(10), s.Padding(3), s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		for _, item := range items {
+			it := item
+			selected := it.Key == activeKey
+			fg := a.pal.muted
+			textAttrs := []s.Attr{s.Position(s.Relative), s.ZIndex(2), s.FontSize(12.5), s.NoWrap(true)}
+			if selected {
+				fg = a.pal.ink
+				textAttrs = append(textAttrs, s.FontWeight(s.Bold))
+			} else {
+				textAttrs = append(textAttrs, s.FontWeight(s.Medium))
+			}
+			textAttrs = append(textAttrs, s.TextColor(fg))
+
+			btnStyle := []s.Attr{s.Position(s.Relative), s.Padding(5, 11), s.Radius(7), s.Background(s.Transparent), s.NoShrink(true)}
+			if selected {
+				btnStyle = append(btnStyle, s.ZIndex(1))
+			} else {
+				btnStyle = append(btnStyle, s.Hover(s.TextColor(a.pal.ink)))
+			}
+			b := ui.ButtonBase().Label(it.Label).Style(btnStyle...).Children(func() {
+				if selected {
+					a.selectionPill(pillKey, 7, thumb, selectionPillMotion, s.ZIndex(0), s.Shadow(pillIndicatorShadow))
+				}
+				ui.Text(it.Label).Style(textAttrs...)
+			})
+			if onSelect != nil {
+				b.OnClick(func() { onSelect(it.Key) })
+			}
+		}
+	})
+}
+
+func (a *nativeApp) uiStatusDot(color s.Color, size float32) {
+	ui.Box().Style(s.Width(size), s.Height(size), s.Radius(radiusPill), s.NoShrink(true), s.Background(color))
 }

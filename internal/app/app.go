@@ -66,7 +66,7 @@ func Run() {
 			MinHeight:         680,
 			StateKey:          "catalog",
 			TitleBarStyle:     mygo.TitleBarHidden,
-			TitleBarHeight:    60,
+			TitleBarHeight:    int(topBarHeight),
 			HideWindowButtons: true,
 			AlwaysOnTop:       pinned,
 			BackgroundColor:   "light-dark(#f4f4f6, #141416)",

@@ -1,0 +1,344 @@
+package app
+
+import (
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// 左侧边栏统一线性图标（16×16，1.75px 描边，对齐 Apple / Linear 桌面侧栏质感）。
+var (
+	iconNavPets    = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="9.5" r="1.8"/><circle cx="12" cy="6.8" r="1.8"/><circle cx="16.5" cy="9.5" r="1.8"/><path d="M12 12c-3.1 0-5.4 2.1-5.4 4.6 0 1.4 1.1 2.4 2.6 2.4 1 0 1.8-.4 2.8-.4s1.8.4 2.8.4c1.5 0 2.6-1 2.6-2.4C17.4 14.1 15.1 12 12 12z"/></svg>`))
+	iconNavHeroes  = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M5.2 19.2c1.2-3.2 3.8-4.8 6.8-4.8s5.6 1.6 6.8 4.8"/></svg>`))
+	iconNavGacha   = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.1 5.8L20 11l-5.9 2.2L12 19l-2.1-5.8L4 11l5.9-2.2z"/><path d="M19 4v3"/><path d="M17.5 5.5h3"/></svg>`))
+	iconNavHome    = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11h16v2.5A6.5 6.5 0 0 1 13.5 20h-3A6.5 6.5 0 0 1 4 13.5V11z"/><path d="M9 7.5c0-1.1.8-1.8.8-3"/><path d="M15 7.5c0-1.1.8-1.8.8-3"/><path d="M12 6.8c0-1.1.8-1.8.8-3"/></svg>`))
+	iconNavCraft   = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-5.1 5.1a1.6 1.6 0 1 0 2.3 2.3l5.1-5.1a4 4 0 0 0 5.4-5.4l-2.2 2.2-2.3-2.3z"/></svg>`))
+	iconNavStorage = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/></svg>`))
+	iconNavCatalog = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h12.5v15H7a2.5 2.5 0 0 0-2.5 2.5z"/><path d="M4.5 19.5V6.5"/><path d="M9 8.5h6.5"/><path d="M9 12h4.5"/></svg>`))
+	iconNavPlugins = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><path d="M16.5 13.5v6"/><path d="M13.5 16.5h6"/></svg>`))
+
+	iconSidebarCollapse = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path d="M15.5 9.5L13 12l2.5 2.5"/></svg>`))
+	iconSidebarExpand   = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path d="M13 9.5l2.5 2.5-2.5 2.5"/></svg>`))
+)
+
+type sidebarNavItem struct {
+	page  nativePage
+	label string
+	icon  *ui.SVG
+}
+
+type sidebarNavGroup struct {
+	title string
+	items []sidebarNavItem
+}
+
+var sidebarNavGroups = []sidebarNavGroup{
+	{
+		title: "养成",
+		items: []sidebarNavItem{
+			{page: nativePagePets, label: "我的奇波", icon: iconNavPets},
+			{page: nativePageHeroes, label: "我的角色", icon: iconNavHeroes},
+			{page: nativePageGacha, label: "抽卡", icon: iconNavGacha},
+		},
+	},
+	{
+		title: "家园",
+		items: []sidebarNavItem{
+			{page: nativePageHome, label: "烹饪", icon: iconNavHome},
+			{page: nativePageCraft, label: "加工", icon: iconNavCraft},
+			{page: nativePageStorage, label: "仓库", icon: iconNavStorage},
+		},
+	},
+	{
+		title: "工具",
+		items: []sidebarNavItem{
+			{page: nativePageCatalog, label: "图鉴", icon: iconNavCatalog},
+			{page: nativePagePlugins, label: "插件", icon: iconNavPlugins},
+		},
+	},
+}
+
+func nativePageTitle(page nativePage) string {
+	switch page {
+	case nativePagePets:
+		return "我的奇波"
+	case nativePageHeroes:
+		return "我的角色"
+	case nativePageCatalog:
+		return "图鉴"
+	case nativePageHome:
+		return "烹饪"
+	case nativePageCraft:
+		return "加工"
+	case nativePageStorage:
+		return "仓库"
+	case nativePageGacha:
+		return "抽卡"
+	case nativePagePlugins:
+		return "插件"
+	default:
+		return "小玉工具箱"
+	}
+}
+
+func (a *nativeApp) sidebarIsCollapsed() bool {
+	if a.sidebarCollapsed != nil {
+		return a.sidebarCollapsed.Peek()
+	}
+	return a.settings.SidebarCollapsed
+}
+
+func (a *nativeApp) sidebarWidth() float32 {
+	if a.sidebarIsCollapsed() {
+		return sidebarCollapsedW
+	}
+	return sidebarExpandedW
+}
+
+// contentWidth 返回扣除左侧边栏后的右侧主内容区可用宽度，供所有页面网格与工具栏统一使用。
+func (a *nativeApp) contentWidth() float32 {
+	var total float32
+	if c := ui.Current(); c != nil {
+		total = c.Size().Get().Width
+	}
+	if total <= 0 && a.win != nil {
+		w, _ := a.win.ContentSize()
+		total = float32(w)
+	}
+	if total <= 0 {
+		total = 1260
+	}
+	avail := total - a.sidebarWidth()
+	if avail < 320 {
+		avail = 320
+	}
+	return avail
+}
+
+func (a *nativeApp) toggleSidebar() {
+	next := !a.sidebarIsCollapsed()
+	a.settings.SidebarCollapsed = next
+	if a.sidebarCollapsed != nil {
+		a.sidebarCollapsed.Set(next)
+	}
+	_ = (SettingsService{}).Save(a.settings)
+	a.invalidate()
+}
+
+func (a *nativeApp) ensureSidebarAnim() {
+	if a.sidebarCollapsed == nil {
+		a.sidebarCollapsed = ui.NewSignal(a.settings.SidebarCollapsed)
+	}
+	if a.sidebarWidthAnim == nil {
+		a.sidebarWidthAnim = ui.Spring(func() float32 {
+			if a.sidebarCollapsed.Get() {
+				return sidebarCollapsedW
+			}
+			return sidebarExpandedW
+		}, ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.04})
+	}
+}
+
+func (a *nativeApp) sideBar() {
+	a.ensureSidebarAnim()
+	collapsed := a.sidebarCollapsed.Get()
+	widthAttr := s.Width(func() float32 { return a.sidebarWidthAnim.Get() })
+
+	ui.Column().Style(
+		widthAttr,
+		s.Height(s.Fill),
+		s.NoShrink(true),
+		s.Background(a.pal.sidebar),
+		s.BorderColor(a.pal.lineSubtle),
+		s.BorderWidth(0, 1, 0, 0),
+		s.Overflow(s.Clip),
+	).Children(func() {
+		// 1. 顶部品牌区（与右侧顶栏等高 50px，支持整段拖拽窗口）
+		if collapsed {
+			ui.Row().Style(
+				s.Width(s.Fill), s.Height(topBarHeight), s.NoShrink(true),
+				s.Align(s.Center), s.Justify(s.Center),
+			).DragWindow().Children(func() {
+				if bmp := a.iconBitmap(a.currentIconVariant(), 64); bmp != nil {
+					ui.Image(bmp).Fit(ui.Contain).Style(s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true))
+				}
+			})
+		} else {
+			ui.Row().Style(
+				s.Width(s.Fill), s.Height(topBarHeight), s.NoShrink(true),
+				s.Padding(0, 10, 0, 14), s.Gap(9), s.Align(s.Center),
+			).DragWindow().Children(func() {
+				if bmp := a.iconBitmap(a.currentIconVariant(), 64); bmp != nil {
+					ui.Image(bmp).Fit(ui.Contain).Style(s.Width(26), s.Height(26), s.Radius(7), s.NoShrink(true))
+				}
+				ui.Text("小玉工具箱").Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true), s.Grow(1))
+				collapseBtn := motionButton().Label("收起侧边栏").Tooltip("收起侧边栏").Style(
+					s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true),
+					s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
+					s.Hover(s.Background(a.pal.hover)),
+				).Children(func() {
+					ui.Icon(iconSidebarCollapse).Style(s.Width(15), s.Height(15), s.TextColor(a.pal.muted))
+				})
+				collapseBtn.OnClick(a.toggleSidebar)
+			})
+		}
+
+		// 2. 中部导航分组列表
+		ui.ScrollView().Scrollbars(false).Style(
+			s.Width(s.Fill), s.Grow(1), s.MinHeight(0),
+		).Children(func() {
+			padX := float32(10)
+			if collapsed {
+				padX = 8
+			}
+			ui.Column().Style(
+				s.Width(s.Fill), s.Padding(6, padX, 12, padX), s.Gap(2),
+			).Children(func() {
+				for gi, group := range sidebarNavGroups {
+					if collapsed {
+						if gi > 0 {
+							ui.Box().Style(s.Width(s.Fill), s.Padding(6, 10)).Children(func() {
+								ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.lineSubtle))
+							})
+						}
+					} else {
+						topPad := float32(4)
+						if gi > 0 {
+							topPad = 14
+						}
+						ui.Text(group.title).Style(
+							s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(a.pal.muted),
+							s.Padding(topPad, 10, 4, 10), s.NoWrap(true), s.Opacity(0.78),
+						)
+					}
+					for _, item := range group.items {
+						a.sideNavButton(item, collapsed)
+					}
+				}
+			})
+		})
+
+		// 3. 底部常驻工具区：展开按钮（收起态）+ 设置入口 + 版本标识
+		ui.Column().Style(
+			s.Width(s.Fill), s.NoShrink(true),
+			s.Padding(8, 8, 10, 8), s.Gap(4),
+			s.BorderColor(a.pal.lineSubtle), s.BorderWidth(1, 0, 0, 0),
+			s.Align(s.Center),
+		).Children(func() {
+			if collapsed {
+				expandBtn := motionButton().Label("展开侧边栏").Tooltip("展开侧边栏").Style(
+					s.Width(40), s.Height(34), s.Radius(9),
+					s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
+					s.Hover(s.Background(a.pal.hover)),
+				).Children(func() {
+					ui.Icon(iconSidebarExpand).Style(s.Width(16), s.Height(16), s.TextColor(a.pal.muted))
+				})
+				expandBtn.OnClick(a.toggleSidebar)
+			}
+			a.settingsAnchor = a.sidebarSettingsButton(collapsed)
+		})
+	})
+}
+
+func (a *nativeApp) sideNavButton(item sidebarNavItem, collapsed bool) {
+	selected := a.page.Get() == item.page
+	fg := a.pal.muted
+	if selected {
+		fg = a.pal.accent
+	}
+	pillBG := a.pal.paper
+	if a.dark {
+		pillBG = a.pal.surface
+	}
+
+	var style []s.Attr
+	if collapsed {
+		style = []s.Attr{
+			s.Position(s.Relative), s.Width(s.Fill), s.Height(36), s.Radius(9),
+			s.Align(s.Center), s.Justify(s.Center), s.Background(s.Transparent),
+		}
+	} else {
+		style = []s.Attr{
+			s.Position(s.Relative), s.Width(s.Fill), s.Height(35), s.Padding(0, 10), s.Radius(9),
+			s.Align(s.Center), s.Justify(s.Start), s.Gap(9), s.Background(s.Transparent),
+		}
+	}
+	if selected {
+		style = append(style, s.ZIndex(1))
+	} else {
+		style = append(style, s.Hover(s.Background(a.pal.hover), s.TextColor(a.pal.ink)))
+	}
+
+	b := ui.ButtonBase().Label(item.label).Style(style...)
+	if collapsed {
+		b.Tooltip(item.label)
+	}
+	b.Children(func() {
+		if selected {
+			a.selectionPill("side-nav", 9, pillBG, selectionPillMotion, s.ZIndex(0), s.Shadow(pillIndicatorShadow))
+			// 左侧极细绯红指示条，强化当前定位感而不显厚重。
+			ui.Box().PassThrough(true).Style(
+				s.Position(s.Absolute), s.Left(2), s.Top(8), s.Bottom(8), s.Width(3),
+				s.Radius(999), s.Background(a.pal.accent), s.ZIndex(2),
+			)
+		}
+		ui.Icon(item.icon).Style(
+			s.Position(s.Relative), s.ZIndex(2),
+			s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(fg),
+		)
+		if !collapsed {
+			textAttrs := []s.Attr{
+				s.Position(s.Relative), s.ZIndex(2),
+				s.FontSize(13), s.TextColor(fg), s.NoWrap(true), s.Grow(1),
+			}
+			if selected {
+				textAttrs = append(textAttrs, s.FontWeight(s.Bold))
+			} else {
+				textAttrs = append(textAttrs, s.FontWeight(s.Medium))
+			}
+			ui.Text(item.label).Style(textAttrs...)
+		}
+	})
+	b.OnClick(func() {
+		a.setPage(item.page)
+	})
+}
+
+func (a *nativeApp) sidebarSettingsButton(collapsed bool) ui.Element {
+	showDot := a.updateStatus.State == "ready" || a.updateStatus.State == "applied" || a.petPluginUpdateAvail
+	if collapsed {
+		b := motionButton().Label("设置").Tooltip("设置").Style(
+			s.Position(s.Relative), s.Width(40), s.Height(36), s.Radius(9),
+			s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
+			s.Hover(s.Background(a.pal.hover)),
+		).Children(func() {
+			ui.Icon(iconGear).Style(s.Width(17), s.Height(17), s.TextColor(a.pal.muted))
+			if showDot {
+				ui.Box().Style(
+					s.Position(s.Absolute), s.Top(6), s.Right(6),
+					s.Width(7), s.Height(7), s.Radius(999), s.Background(a.pal.success),
+				)
+			}
+		})
+		b.OnClick(a.openSettings)
+		return b
+	}
+
+	b := motionButton().Label("设置").Style(
+		s.Width(s.Fill), s.Height(36), s.Padding(0, 10), s.Radius(9),
+		s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Start), s.Gap(9),
+		s.Hover(s.Background(a.pal.hover)),
+	).Children(func() {
+		ui.Icon(iconGear).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(a.pal.muted))
+		ui.Text("设置").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(a.pal.ink), s.NoWrap(true), s.Grow(1))
+		if showDot {
+			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(999), s.NoShrink(true), s.Background(a.pal.success))
+		}
+		if a.build.Display != "" {
+			ui.Text("v"+a.build.Display).Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true), s.Opacity(0.72))
+		}
+	})
+	b.OnClick(a.openSettings)
+	return b
+}

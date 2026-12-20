@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -130,8 +131,9 @@ func TestToastTopCenteredCompactAndClickableAction(t *testing.T) {
 		t.Fatalf("expected update card below compact capsule: compact=%+v update=%+v", compactRect, updateRect)
 	}
 	centerX := compactRect.X + compactRect.W/2
-	if centerX < 620 || centerX > 660 {
-		t.Fatalf("toast centerX = %.1f, want centered near 640", centerX)
+	wantCenterX := app.sidebarWidth() + (1280-app.sidebarWidth())/2
+	if math.Abs(float64(centerX-wantCenterX)) > 20 {
+		t.Fatalf("toast centerX = %.1f, want centered near %.1f in content area", centerX, wantCenterX)
 	}
 	if !tt.HasText("发现插件新版本") || !tt.HasText("›") {
 		t.Fatal("update toast missing title or chevron")

@@ -142,12 +142,11 @@ func (a *nativeApp) catalogGuidePanel() {
 
 // catalogFilterCard 是筛选卡：左半按行铺 facet 按钮，右半是搜索、重置、配置筛选。
 func (a *nativeApp) catalogFilterCard() {
-	c := ui.Current()
 	const (
 		toolsWidth float32 = 452
 		gap        float32 = 8
 	)
-	width := c.Size().Get().Width
+	width := a.contentWidth()
 	cardInner := width - 72 - 30
 	available := cardInner - toolsWidth - 12
 	type facetButton struct {

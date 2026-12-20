@@ -13,7 +13,7 @@ func catalogGridWidth(viewWidth float32) float32 {
 // catalogGrid 按行铺卡片。用 Scroll 而不是虚拟 List：List 量到的高度是整窗，
 // 在自己的容器里会被上下居中，首行美术区就被顶出去了。
 func (a *nativeApp) catalogGrid(items []nativeCatalogItem) {
-	available := catalogGridWidth(ui.Current().Size().Get().Width)
+	available := catalogGridWidth(a.contentWidth())
 	columns := catalogColumns(available)
 	cardWidth := (available - float32(columns-1)*catalogCardGap) / float32(columns)
 	ui.ScrollView().TrackScroll(a.scrollState("catalog:grid")).Style(s.Grow(1)).Children(func() {

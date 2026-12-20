@@ -253,13 +253,16 @@ func (a *nativeApp) toastOverlay() {
 	ui.Dynamic(func() {
 		_ = a.toastRev.Get()
 		_ = a.rev.Get()
+		if a.sidebarCollapsed != nil {
+			_ = a.sidebarCollapsed.Get()
+		}
 		if len(a.toasts) == 0 {
 			return
 		}
 		ui.Overlay(func() {
 			ui.Column().PassThrough(true).Style(
 				mygostyle.Position(mygostyle.Absolute),
-				mygostyle.Top(72), mygostyle.Left(0), mygostyle.Right(0),
+				mygostyle.Top(topBarHeight+12), mygostyle.Left(a.sidebarWidth()), mygostyle.Right(0),
 				mygostyle.Align(mygostyle.Center),
 				mygostyle.Gap(8),
 				mygostyle.ZIndex(999),

@@ -12,7 +12,6 @@ import (
 )
 
 func (a *nativeApp) homePlan() {
-	c := ui.Current()
 	plan := a.recommend()
 	ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
 		a.planHead(plan)
@@ -20,7 +19,7 @@ func (a *nativeApp) homePlan() {
 		if a.homeState.noticeText != "" {
 			ui.Text(a.homeState.noticeText).Style(s.FontSize(12), s.TextColor(a.pal.muted))
 		}
-		width := c.Size().Get().Width
+		width := a.contentWidth()
 		contentWidth := width - 80
 		planMetricWidth := (contentWidth - 12) / 2
 		ui.Row().Style(s.Width(s.Fill), s.Height(100), s.Margin(5, 0, 5, 0), s.Gap(12), s.Align(s.Stretch)).Children(func() {
@@ -64,7 +63,7 @@ func (a *nativeApp) homePlan() {
 				ui.Textf("%d 种料理 · %d 种种子", len(plan.Dishes), len(plan.Plants)).
 					Style(s.FontSize(12), s.TextColor(a.pal.muted))
 			})
-			if width <= 1180 {
+			if width <= 980 {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 					a.planDishPanel(plan, contentWidth)
 					a.planPlantPanel(plan, contentWidth)

@@ -64,6 +64,7 @@ type UserSettings struct {
 	IconVariant      string `json:"iconVariant,omitempty"`
 	IconPixel        bool   `json:"iconPixel,omitempty"`
 	LastPage         string          `json:"lastPage,omitempty"`
+	SidebarCollapsed bool            `json:"sidebarCollapsed,omitempty"`
 	CraftView        string          `json:"craftView,omitempty"`
 	StorageView      string          `json:"storageView,omitempty"`
 	StorageSort      string          `json:"storageSort,omitempty"`

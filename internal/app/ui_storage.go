@@ -69,7 +69,6 @@ func (a *nativeApp) setStorageGroup(group string) {
 }
 
 func (a *nativeApp) storagePage() {
-	c := ui.Current()
 	groupSig := a.storageGroupSignal()
 	curGroup := a.storage.group
 	if curGroup == "" {
@@ -79,7 +78,7 @@ func (a *nativeApp) storagePage() {
 		groupSig.Set(curGroup)
 	}
 
-	width := c.Size().Get().Width
+	width := a.contentWidth()
 	detailMaxHeight := a.detailPanelMaxHeight()
 	avail := width - storagePagePad*2
 	detailWidth := width * 0.30

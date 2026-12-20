@@ -40,7 +40,7 @@ func (a *nativeApp) petsContent(pets []nativePet, detailMaxHeight float32) {
 			}
 		}
 	}
-	width := ui.Current().Size().Get().Width
+	width := a.contentWidth()
 	detailW := petDetailWidth(width)
 	const gap float32 = 16
 	showDetail := a.petsState.detailOpen && selected != nil
