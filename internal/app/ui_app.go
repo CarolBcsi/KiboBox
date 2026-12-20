@@ -21,6 +21,7 @@ const (
 	nativePageCraft
 	nativePageStorage
 	nativePageGacha
+	nativePagePlugins
 )
 
 // 一级页切换照 main 的 WAAPI 参数：新页 360ms 从导航方向整幅盖入，
@@ -437,6 +438,8 @@ type nativeApp struct {
 	pluginModExpanded     map[string]bool
 	autoShopState         autoShopUIState
 	pluginModsDigest      string
+	pluginModsIniMod      time.Time
+	pluginModsIniSize     int64
 	pluginModsCache       []petModInfo
 	pluginRuntime         petPluginRuntime
 	pluginRuntimeDigest   string
@@ -448,7 +451,13 @@ type nativeApp struct {
 	pluginHotkeySigs      map[string]*ui.Signal[ui.KeyShortcut]
 	pluginConfigTextSigs  map[string]*ui.Signal[string]
 	pluginConfigNumSigs   map[string]*ui.Signal[string]
-	pluginConfigNumEdit   map[string]bool
+	pluginConfigNumEdit      map[string]bool
+	pluginConfigAdvOpen      map[string]bool
+	pluginChecklistQuery     map[string]string
+	pluginChecklistCollapsed map[string]bool
+	pluginSelectedModID      string
+	pluginDetailSlide     *ui.Animated
+	pluginListSeq         int
 	hudMsgSeen            map[string]string
 	hudMsgAt              map[string]uint64
 	hudMsgSeq             uint64
@@ -466,6 +475,7 @@ type nativeApp struct {
 	petsHouseDirNow       int
 	scrolls               map[string]*ui.ScrollState
 	selectOpen            map[string]bool
+	pluginSelectOpen      map[string]*ui.Signal[bool]
 	rev                   *ui.Signal[int]
 	searchRefocus         string
 	searchInputs          map[string]*ui.TextInputElement
@@ -743,7 +753,7 @@ func (a *nativeApp) view() {
 	if a.topBarGapAnim == nil {
 		a.topBarGapAnim = ui.Spring(func() float32 {
 			w := winSize.Get().Width
-			if w > 0 && w < 1100 {
+			if w > 0 && w < 1160 {
 				return 12
 			}
 			return 18
@@ -752,7 +762,7 @@ func (a *nativeApp) view() {
 	if a.topTabPadAnim == nil {
 		a.topTabPadAnim = ui.Spring(func() float32 {
 			w := winSize.Get().Width
-			if w > 0 && w < 1100 {
+			if w > 0 && w < 1160 {
 				return 10
 			}
 			return 13
@@ -900,6 +910,8 @@ func (a *nativeApp) pageSurface(page nativePage) {
 					a.heroesPage()
 				case nativePageGacha:
 					a.gachaPage()
+				case nativePagePlugins:
+					a.pluginsPage()
 				}
 			})
 		})
@@ -1097,8 +1109,16 @@ func (a *nativeApp) setPage(page nativePage) {
 		a.searchSelKey = ""
 		a.searchInputs = nil
 		a.selectOpen = map[string]bool{}
+		for _, open := range a.pluginSelectOpen {
+			if open != nil && open.Peek() {
+				open.Set(false)
+			}
+		}
 		if page == nativePageCraft {
 			a.craft.facilityPillKey = ""
+		}
+		if page == nativePagePlugins {
+			a.pluginListSeq++
 		}
 		a.page.Set(page)
 		if name := nativePageKey(page); name != "" && a.settings.LastPage != name {

@@ -78,8 +78,12 @@ type UserSettings struct {
 	// 插件是短进程，没有长连接可探活，所以只记"上次成功"而不是"当前可用"。
 	PetPluginLastRead string `json:"petPluginLastRead,omitempty"`
 	// 游戏侧安装需要知道游戏主程序所在目录；只记录游戏目录，启动器不参与安装。
-	PetPluginGameDir       string `json:"petPluginGameDir,omitempty"`
-	PetPluginGameInstalled bool   `json:"petPluginGameInstalled,omitempty"`
+	// PetPluginGameDir 镜像当前激活区服（PetPluginGameRegion）的目录，保持向后兼容；
+	// PetPluginGameDirs 按区服（cn / tw / jp）分类记录已探寻或手动指定的目录。
+	PetPluginGameDir       string            `json:"petPluginGameDir,omitempty"`
+	PetPluginGameDirs      map[string]string `json:"petPluginGameDirs,omitempty"`
+	PetPluginGameRegion    string            `json:"petPluginGameRegion,omitempty"`
+	PetPluginGameInstalled bool              `json:"petPluginGameInstalled,omitempty"`
 	// 写入游戏目录时用的目录单独记一份，即使之后改了设置也能按原路径移除。
 	PetPluginGameDirInstalled string `json:"petPluginGameDirInstalled,omitempty"`
 

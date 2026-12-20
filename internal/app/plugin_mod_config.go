@@ -43,20 +43,36 @@ func (o *petModOption) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// petModChecklistGroupSpec 是 checklist 字段的可选静态大类定义，支持在未扫描出明细前就展示大类开关，
+// 并与动态 catalog.json 的分组按 ID 合并，实现「大类开关 + 点击下拉展开具体条目」的一体化交互。
+type petModChecklistGroupSpec struct {
+	ID        string `json:"id"`
+	Label     string `json:"label"`
+	Desc      string `json:"description"`
+	ToggleKey string `json:"toggle_key"`
+	Default   bool   `json:"default"`
+}
+
 // petModField 对应模组 config.ui.json 里的一个配置项。
 type petModField struct {
-	Key       string         `json:"key"`
-	Type      string         `json:"type"`
-	Label     string         `json:"label"`
-	Desc      string         `json:"description"`
-	Group     string         `json:"group"`
-	Default   any            `json:"default"`
-	Min       float64        `json:"min"`
-	Max       float64        `json:"max"`
-	Step      float64        `json:"step"`
-	MaxLength int            `json:"max_length"`
-	Options   []petModOption `json:"options"`
-	Unit      string
+	Key              string                     `json:"key"`
+	Type             string                     `json:"type"`
+	Label            string                     `json:"label"`
+	Desc             string                     `json:"description"`
+	Group            string                     `json:"group"`
+	Default          any                        `json:"default"`
+	Min              float64                    `json:"min"`
+	Max              float64                    `json:"max"`
+	Step             float64                    `json:"step"`
+	MaxLength        int                        `json:"max_length"`
+	Options          []petModOption             `json:"options"`
+	When             map[string][]string        `json:"when"`
+	Advanced         bool                       `json:"advanced"`
+	Source           string                     `json:"source"`
+	EmptyHint        string                     `json:"empty_hint"`
+	DefaultCollapsed bool                       `json:"default_collapsed"`
+	Groups           []petModChecklistGroupSpec `json:"groups"`
+	Unit             string
 }
 
 // petModAction 对应 config.ui.json 里的动作按钮。
@@ -108,12 +124,67 @@ func (a petModAction) SavesFields() bool {
 }
 
 type petModConfig struct {
-	Schema  int            `json:"schema"`
-	Title   string         `json:"title"`
-	Desc    string         `json:"description"`
-	Fields  []petModField  `json:"fields"`
-	Actions []petModAction `json:"actions"`
-	Values  map[string]string
+	Schema          int            `json:"schema"`
+	Title           string         `json:"title"`
+	Desc            string         `json:"description"`
+	ActionsPosition string         `json:"actions_position"`
+	Fields          []petModField  `json:"fields"`
+	Actions         []petModAction `json:"actions"`
+	Values          map[string]string
+}
+
+// petModEffectiveValue 返回字段当前生效的字符串值（已保存值优先，否则回退默认值），供 when 条件显隐使用。
+func petModEffectiveValue(key string, cfg petModConfig) string {
+	var target *petModField
+	for i := range cfg.Fields {
+		if cfg.Fields[i].Key == key {
+			target = &cfg.Fields[i]
+			break
+		}
+	}
+	raw, hasRaw := cfg.Values[key]
+	if target == nil {
+		return strings.TrimSpace(raw)
+	}
+	switch target.Type {
+	case "checkbox":
+		on, _ := petModCheckboxValue(raw, target.Default)
+		return modBoolText(on)
+	case "select":
+		return pluginSelectCurrentValue(raw, *target)
+	default:
+		if hasRaw && strings.TrimSpace(raw) != "" {
+			return strings.TrimSpace(raw)
+		}
+		if target.Default != nil {
+			return strings.TrimSpace(fmt.Sprint(target.Default))
+		}
+		return ""
+	}
+}
+
+// petModFieldVisible 判断配置项是否满足 when 条件（无条件时默认可见）。
+func petModFieldVisible(field petModField, cfg petModConfig) bool {
+	if len(field.When) == 0 {
+		return true
+	}
+	for depKey, allowed := range field.When {
+		if len(allowed) == 0 {
+			continue
+		}
+		cur := petModEffectiveValue(depKey, cfg)
+		matched := false
+		for _, want := range allowed {
+			if strings.EqualFold(cur, strings.TrimSpace(want)) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
 }
 
 func readPetModConfig(digest, id string) (petModConfig, bool) {
@@ -123,7 +194,7 @@ func readPetModConfig(digest, id string) (petModConfig, bool) {
 	}
 	modDir := filepath.Join(dir, "runtime", "mods", id)
 	raw, err := os.ReadFile(filepath.Join(modDir, "config.ui.json"))
-	if err != nil || len(raw) > 64<<10 {
+	if err != nil || len(raw) > 256<<10 {
 		return petModConfig{}, false
 	}
 	var cfg petModConfig

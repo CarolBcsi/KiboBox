@@ -330,8 +330,8 @@ func (a *nativeApp) autoShopInlineRows(digest string, cfg petModConfig) {
 		sourceTag = "实机目录"
 	}
 	sub := fmt.Sprintf("已选 %d 件（家园 %d/%d · 尤尼 %d/%d）· %s", totalSel, homeSel, homeTot, uniSel, uniTot, sourceTag)
-	a.settingsRow(false, func() {
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2), s.Padding(4, 14)).Children(func() {
+	a.settingsRow(true, func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2), s.Padding(4, 14, 4, 2)).Children(func() {
 			ui.Text("商品清单").Style(s.FontSize(13), s.TextColor(a.pal.ink))
 			ui.Text(sub).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill))
 		})
@@ -363,7 +363,7 @@ func (a *nativeApp) autoShopInlineRows(digest string, cfg petModConfig) {
 		if len(parts) > 0 {
 			a.settingsRow(false, func() {
 				ui.Text(strings.Join(parts, "  ·  ")).Style(
-					s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.Padding(2, 14),
+					s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.Padding(2, 14, 2, 2),
 				)
 			})
 		}

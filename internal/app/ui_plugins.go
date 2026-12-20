@@ -139,63 +139,42 @@ func (a *nativeApp) settingsPluginsPage() {
 		ui.Box().Style(s.Height(10))
 	}
 
-	// 2. 中部：内置模组 & 外部模组卡片
+	// 2. 中部：模组管理已迁移至顶部「插件」工作台，此处仅提供摘要与快捷入口
 	if digest != "" {
 		mods := a.loadPetPluginMods(digest)
-		var builtinMods, externalMods []petModInfo
+		builtinCount, externalCount, enabledCount := 0, 0, 0
 		for _, m := range mods {
 			if m.External {
-				externalMods = append(externalMods, m)
+				externalCount++
 			} else {
-				builtinMods = append(builtinMods, m)
+				builtinCount++
+			}
+			if m.Enabled {
+				enabledCount++
 			}
 		}
+		summary := fmt.Sprintf("内置 %d 个 · 外部 %d 个 · 已启用 %d 个（可在顶部「插件」页直接开关与配置）", builtinCount, externalCount, enabledCount)
+		if !a.settings.PetPluginEnabled {
+			summary = fmt.Sprintf("内置 %d 个 · 外部 %d 个 · 开启上方总开关后即可在顶部「插件」页管理", builtinCount, externalCount)
+		}
 		a.settingsCard(func() {
-			a.pluginModSectionHeader("内置模组", len(builtinMods), a.builtinModsCollapsed, func() {
-				a.builtinModsCollapsed = !a.builtinModsCollapsed
-				a.invalidate()
-			}, func() {
-				if !a.settings.PetPluginEnabled {
-					ui.Text("启用上方总开关后生效").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
-				}
-			})
-			if !a.builtinModsCollapsed {
-				if !a.settings.PetPluginEnabled {
-					a.pluginModMutedRows(builtinMods, "开启上方总开关后可启用与配置")
-				} else {
-					a.pluginModRowsFor(digest, builtinMods, false)
-				}
-			}
-		})
-		ui.Box().Style(s.Height(10))
-
-		a.settingsCard(func() {
-			a.pluginModSectionHeader("外部模组", len(externalMods), a.externalModsCollapsed, func() {
-				a.externalModsCollapsed = !a.externalModsCollapsed
-				a.invalidate()
-			}, func() {
-				ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-					ui.Text("导入后默认关闭，需手动开启").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
-					if !a.petPluginBusy && !a.petPluginRefreshing {
-						a.settingsAction("导入模组…", a.installPetPluginFromFile)
-					}
+			a.settingsRow(true, func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Text("模组管理与配置").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+					ui.Text(summary).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill))
 				})
+				goBtn := motionButton().Label("前往插件工作台").Style(
+					s.Height(30), s.Padding(0, 12), s.Radius(15), s.NoShrink(true),
+					s.Background(a.pal.accentSoft), s.Hover(s.Background(a.pal.hover)),
+					s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Text("前往插件页 →").Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent), s.NoWrap(true))
+				})
+				goBtn.OnClick(a.openPluginsWorkbench)
 			})
-			if !a.externalModsCollapsed {
-				if len(externalMods) == 0 {
-					a.settingsRow(false, func() {
-						ui.Text("暂无外部模组，可通过「本地安装…」或「导入模组…」直接导入单个 .zip 模组。").Style(
-							s.FontSize(12), s.TextColor(a.pal.muted))
-					})
-				} else if !a.settings.PetPluginEnabled {
-					a.pluginModMutedRows(externalMods, "")
-				} else {
-					a.pluginModRowsFor(digest, externalMods, true)
-				}
-			}
 		})
 		ui.Box().Style(s.Height(10))
-		// 游戏 HUD 是通用能力，独立于具体模组配置，与内置模组、外部模组卡片同级。
+		// 游戏 HUD 是通用能力，保留在底层设置页。
 		a.settingsCard(func() {
 			a.hudSettingsRows()
 		})
@@ -352,13 +331,24 @@ type petModInfo struct {
 	External bool
 }
 
-// loadPetPluginMods 读取包内模组与各自的启停状态（带缓存，切换后失效）。
+// loadPetPluginMods 读取包内模组与各自的启停状态（带缓存，切换或 enabled.ini 磁盘变更时自动失效）。
 func (a *nativeApp) loadPetPluginMods(digest string) []petModInfo {
-	if a.pluginModsDigest == digest && a.pluginModsReady {
+	var iniMod time.Time
+	var iniSize int64
+	if dir, err := petPluginPackageDir(configRoot(), digest); err == nil {
+		if st, err := os.Stat(filepath.Join(dir, "runtime", "enabled.ini")); err == nil {
+			iniMod = st.ModTime()
+			iniSize = st.Size()
+		}
+	}
+	if a.pluginModsDigest == digest && a.pluginModsReady &&
+		a.pluginModsIniMod.Equal(iniMod) && a.pluginModsIniSize == iniSize {
 		return a.pluginModsCache
 	}
 	a.pluginModsCache = readPetPluginMods(digest)
 	a.pluginModsDigest = digest
+	a.pluginModsIniMod = iniMod
+	a.pluginModsIniSize = iniSize
 	a.pluginModsReady = true
 	return a.pluginModsCache
 }
@@ -1027,8 +1017,8 @@ func (a *nativeApp) petPluginSyncIntervalSec() int {
 
 func (a *nativeApp) petAutoSyncRows(digest string, taken bool) {
 	canEnable := digest != "" && a.settings.PetPluginEnabled && !taken
-	a.settingsRow(false, func() {
-		ui.Column().Style(s.Grow(1), s.Gap(2), s.Padding(0, 0, 0, 14)).Children(func() {
+	a.settingsRow(true, func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2), s.Padding(4, 14, 4, 2)).Children(func() {
 			ui.Text("后台实时同步").Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
 			ui.Text("按固定间隔静默同步游戏数据，未进大世界或手动刷新时自动跳过").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 		})
@@ -1038,7 +1028,7 @@ func (a *nativeApp) petAutoSyncRows(digest string, taken bool) {
 	})
 	if a.settings.PetPluginAutoSync {
 		a.settingsRow(false, func() {
-			ui.Column().Style(s.Grow(1), s.Gap(2), s.Padding(0, 0, 0, 14)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2), s.Padding(4, 14, 4, 2)).Children(func() {
 				ui.Text("同步间隔").Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
 				ui.Text("默认 3 分钟，间隔过短会增加游戏主线程同步卡顿").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 			})

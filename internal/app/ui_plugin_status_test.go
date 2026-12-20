@@ -52,9 +52,9 @@ func TestSettingsPluginSwitchAnimatesAndUpdatesStateImmediately(t *testing.T) {
 	tester := ui.NewTester(func() {
 		ui.Dynamic(func() {
 			_ = app.rev.Get()
-			app.settingsPluginsPage()
+			app.pluginsPage()
 		})
-	}, 900, 700)
+	}, 1100, 760)
 	tester.Frame()
 
 	key := digest + "|kogyoku.petbridge"
@@ -93,9 +93,9 @@ func TestSettingsPluginSwitchFollowsRuntimeState(t *testing.T) {
 	tester := ui.NewTester(func() {
 		ui.Dynamic(func() {
 			_ = app.rev.Get()
-			app.settingsPluginsPage()
+			app.pluginsPage()
 		})
-	}, 900, 700)
+	}, 1100, 760)
 	tester.Frame()
 	tester.Advance(250 * time.Millisecond)
 
@@ -109,6 +109,37 @@ func TestSettingsPluginSwitchFollowsRuntimeState(t *testing.T) {
 	}
 	if !tester.HasText("运行中") {
 		t.Fatal("状态文案应显示运行中")
+	}
+}
+
+// TestModStateLabelCustomStates 模组自定义状态不能被误判成「等待游戏」。
+func TestModStateLabelCustomStates(t *testing.T) {
+	cases := []struct {
+		state   string
+		enabled bool
+		want    string
+	}{
+		{"active", true, "运行中"},
+		{"idle", true, "待命"},
+		{"idle", false, "已停用"},
+		{"waiting_world", true, "等待进入大世界"},
+		{"paused", true, "已暂停"},
+		{"error", true, "运行异常"},
+		{"hidden", true, "运行中"},
+		{"waiting_bridge", true, "等待同步桥"},
+		{"", true, "等待游戏"},
+		{"disabled", false, "已停用"},
+	}
+	for _, c := range cases {
+		if got := modStateLabel(c.state, c.enabled); got != c.want {
+			t.Fatalf("modStateLabel(%q, %v) = %q, want %q", c.state, c.enabled, got, c.want)
+		}
+	}
+	if got := effectiveModStateLabel("idle", false); got != "已停用" {
+		t.Fatalf("关掉后待命模组应显示已停用，got %q", got)
+	}
+	if !modActuallyOn("idle", true) || modActuallyOn("idle", false) {
+		t.Fatal("idle 模组的开关判定应回落到 enabled")
 	}
 }
 
@@ -156,22 +187,22 @@ func TestSettingsPluginPageShowsRuntimeDetails(t *testing.T) {
 	tester := ui.NewTester(func() {
 		ui.Dynamic(func() {
 			_ = app.rev.Get()
-			app.settingsPluginsPage()
+			app.pluginsPage()
 		})
-	}, 900, 700)
+	}, 1100, 760)
 	tester.Frame()
-	if err := tester.Click("展开或收起 奇波/家园数据采集"); err != nil {
-		t.Fatalf("展开数据采集失败: %v", err)
+	if !tester.HasText("奇波/家园数据采集") || !tester.HasText("按工具箱请求分批采集奇波与家园数据。") {
+		t.Fatal("默认选中的数据采集模组信息缺失")
 	}
-	if err := tester.Click("展开或收起 特殊奇波超视距雷达（安全脉冲优化版）"); err != nil {
-		t.Fatalf("展开雷达失败: %v", err)
+	if err := tester.Click("选择模组 特殊奇波超视距雷达（安全脉冲优化版）"); err != nil {
+		t.Fatalf("切换到雷达模组失败: %v", err)
 	}
 	tester.Frame()
 
 	for _, want := range []string{
 		"奇波/家园数据采集",
 		"特殊奇波超视距雷达（安全脉冲优化版）",
-		"按工具箱请求分批采集奇波与家园数据。",
+		"平时保持原值，按 V 脉冲扫描。",
 		"配置",
 		"探测范围（米）",
 		"10k",
@@ -208,25 +239,28 @@ func TestSettingsPluginPageCollapsesDisabledMod(t *testing.T) {
 	tester := ui.NewTester(func() {
 		ui.Dynamic(func() {
 			_ = app.rev.Get()
-			app.settingsPluginsPage()
+			app.pluginsPage()
 		})
-	}, 900, 700)
+	}, 1100, 760)
+	tester.Frame()
+	if err := tester.Click("选择模组 特殊奇波超视距雷达（安全脉冲优化版）"); err != nil {
+		t.Fatalf("选中停用模组失败: %v", err)
+	}
 	tester.Frame()
 
 	if !tester.HasText("特殊奇波超视距雷达（安全脉冲优化版）") {
-		t.Fatal("停用模组的标题行不应消失")
+		t.Fatal("停用模组的标题不应消失")
 	}
-	if !tester.HasText("已停用") {
-		t.Fatal("停用模组应显示已停用")
+	if !tester.HasText("已停用") || !tester.HasText("该模组当前已停用") {
+		t.Fatal("停用模组应显示已停用提示")
 	}
 	for _, unwanted := range []string{
-		"平时保持原值，按 V 脉冲扫描。",
 		"探测范围（米）",
 		"脉冲时长（秒）",
 		"初始常驻",
 	} {
 		if tester.HasText(unwanted) {
-			t.Fatalf("停用模组不应展示：%s", unwanted)
+			t.Fatalf("停用模组不应展示配置项：%s", unwanted)
 		}
 	}
 }
@@ -305,13 +339,9 @@ func TestPluginNumberStepperAndHotkeyConfig(t *testing.T) {
 	tester := ui.NewTester(func() {
 		ui.Dynamic(func() {
 			_ = app.rev.Get()
-			app.settingsPluginsPage()
+			app.pluginsPage()
 		})
-	}, 900, 700)
-	tester.Frame()
-	if err := tester.Click("展开或收起 全图奇波蛋显示"); err != nil {
-		t.Fatalf("expand mod failed: %v", err)
-	}
+	}, 1100, 760)
 	tester.Frame()
 
 	if !tester.HasText("20") || !tester.HasExactText("增加 奇波蛋标记字号") {
@@ -341,9 +371,9 @@ func TestPluginSwitchSurvivesRebuildDuringAnimation(t *testing.T) {
 	tester := ui.NewTester(func() {
 		ui.Dynamic(func() {
 			_ = app.rev.Get()
-			app.settingsPluginsPage()
+			app.pluginsPage()
 		})
-	}, 900, 700)
+	}, 1100, 760)
 	tester.Frame()
 
 	key := digest + "|kogyoku.petbridge"

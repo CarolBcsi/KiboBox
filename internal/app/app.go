@@ -110,6 +110,8 @@ func Run() {
 		application.syncPetGameConnectWatcher()
 		// 游戏侧注入只补缺口：已被 AzurLua「修复注入」接管时不抢，设置页会提示恢复。
 		application.ensurePetGameSide()
+		// 后台静默探寻本机国服 / 台服 / 日服客户端，自动补齐未配置区服，绝不擅自切换当前指向。
+		application.discoverPetGameClientsAsync(false)
 		// 游戏 HUD：游戏进程在就贴在屏幕右上角，F8 只做临时显隐。
 		application.initPluginHUD()
 		// 桌面卡片独立于游戏和采集桥，离线时沿用本地快照。

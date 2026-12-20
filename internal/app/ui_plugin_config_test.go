@@ -39,13 +39,9 @@ func expandModConfig(t *testing.T, app *nativeApp) *ui.Tester {
 	tester := ui.NewTester(func() {
 		ui.Dynamic(func() {
 			_ = app.rev.Get()
-			app.settingsPluginsPage()
+			app.pluginsPage()
 		})
-	}, 960, 1500)
-	tester.Frame()
-	if err := tester.Click("展开或收起 配置测试模组"); err != nil {
-		t.Fatalf("展开模组失败: %v", err)
-	}
+	}, 1100, 1500)
 	tester.Frame()
 	return tester
 }
@@ -294,5 +290,95 @@ func TestPetModConfigFieldHelpers(t *testing.T) {
 	textField := petModField{Key: "note", Type: "text", MaxLength: 3}
 	if got := normalizeModText("  abcdef\r\n", textField); got != "abc" {
 		t.Fatalf("文本截断=%q", got)
+	}
+}
+
+// TestPluginConfigLongSelectUsesSearchableDropdown 验证选项超过 10 个的 select 渲染为可搜索滚动下拉框，
+// 不再展开成铺满页面的胶囊墙，且搜索筛选与点击写回 ini 正常。
+func TestPluginConfigLongSelectUsesSearchableDropdown(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("75", 32)
+	modID := "test.longselect"
+	descriptor := `{
+		"schema":1,
+		"fields":[
+			{"key":"kibo_series_1","type":"select","label":"指定击杀系列 1","default":"none","options":[
+				{"value":"none","label":"不指定"},
+				{"value":"500043","label":"蝴蝶·小浮蝶"},
+				{"value":"500132","label":"嘟噜"},
+				{"value":"500133","label":"苗鸡、菜鸡"},
+				{"value":"500134","label":"椒鸡、辣鸡"},
+				{"value":"500135","label":"蒜绒、蒜鸟"},
+				{"value":"500136","label":"目绒兔"},
+				{"value":"500137","label":"菇噜噜"},
+				{"value":"500138","label":"火灵仔"},
+				{"value":"500139","label":"风灵仔"},
+				{"value":"500201,500202","label":"爆爆鲨、烈猛鲨、猎燃狂鲨"}
+			]}
+		]
+	}`
+	dir := writeModConfigFixture(t, digest, modID, descriptor)
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := expandModConfig(t, app)
+
+	if tester.HasText("爆爆鲨、烈猛鲨、猎燃狂鲨") {
+		t.Fatal("长列表 select 未收起为下拉框，默认已把全部选项铺在页面上")
+	}
+	if !tester.HasText("不指定") {
+		t.Fatal("下拉框触发按钮未显示默认值 不指定")
+	}
+	if err := tester.Click("下拉选择 指定击杀系列 1"); err != nil {
+		t.Fatalf("点击下拉框触发按钮失败: %v", err)
+	}
+	tester.Frame()
+	if _, ok := tester.Find("plugin-select-popover"); !ok {
+		t.Fatal("点击下拉框后未弹出 plugin-select-popover")
+	}
+	// Escape 必须能关闭弹层（回归：防止 open.Get() 重建外层 Dynamic 把信号重置回 true）。
+	tester.Key(0, ui.KeyEscape)
+	tester.Advance(300 * time.Millisecond)
+	if _, ok := tester.Find("plugin-select-popover"); ok {
+		t.Fatal("按 Escape 后下拉弹层仍未关闭")
+	}
+	// 重新打开并模拟轮询 invalidate 后，点击外部空白处也必须能关闭。
+	if err := tester.Click("下拉选择 指定击杀系列 1"); err != nil {
+		t.Fatalf("Escape 关闭后重新打开下拉框失败: %v", err)
+	}
+	tester.Advance(300 * time.Millisecond)
+	app.invalidate()
+	tester.Advance(300 * time.Millisecond)
+	tester.ClickAt(ui.Point{X: 100, Y: 100})
+	tester.Advance(300 * time.Millisecond)
+	if _, ok := tester.Find("plugin-select-popover"); ok {
+		t.Fatal("轮询刷新后点击外部空白处未能关闭下拉弹层")
+	}
+	// 再次打开并验证搜索筛选与选择写回。
+	if err := tester.Click("下拉选择 指定击杀系列 1"); err != nil {
+		t.Fatalf("空白关闭后重新打开下拉框失败: %v", err)
+	}
+	tester.Advance(300 * time.Millisecond)
+	if err := tester.Focus("搜索选项"); err != nil {
+		t.Fatalf("聚焦下拉搜索框失败: %v", err)
+	}
+	tester.Type("狂鲨")
+	tester.Frame()
+	if tester.HasText("蝴蝶·小浮蝶") {
+		t.Fatal("搜索 狂鲨 后仍显示不匹配的 蝴蝶·小浮蝶")
+	}
+	if err := tester.Click("指定击杀系列 1 爆爆鲨、烈猛鲨、猎燃狂鲨"); err != nil {
+		t.Fatalf("选择筛选后的选项失败: %v", err)
+	}
+	tester.Advance(300 * time.Millisecond)
+	if _, ok := tester.Find("plugin-select-popover"); ok {
+		t.Fatal("选中选项后下拉弹层未关闭")
+	}
+	opts := readModOptions(filepath.Join(dir, "runtime", "config", modID+".ini"))
+	if opts["kibo_series_1"] != "500201,500202" {
+		t.Fatalf("kibo_series_1=%q，期望 500201,500202", opts["kibo_series_1"])
+	}
+	if !tester.HasText("爆爆鲨、烈猛鲨、猎燃狂鲨") {
+		t.Fatal("选中后触发按钮未显示新选项")
 	}
 }

@@ -1,0 +1,939 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+const pluginSidebarWidth = 272
+
+func (a *nativeApp) playPluginDetailSlide() {
+	if a.pluginDetailSlide == nil {
+		a.pluginDetailSlide = ui.NewAnimated(1, ui.Animation{
+			Duration: 190 * time.Millisecond,
+			Ease:     ui.CubicBezier(.22, 1, .36, 1),
+		})
+	}
+	a.pluginDetailSlide.Jump(0)
+	a.pluginDetailSlide.Play([]ui.Keyframe{
+		{At: 0, Value: 0},
+		{At: 190 * time.Millisecond, Value: 1, Ease: ui.CubicBezier(.22, 1, .36, 1)},
+	})
+}
+
+func (a *nativeApp) pluginDetailSlideStyle() s.Attr {
+	return s.Dynamic(func() s.Attr {
+		if a.pluginDetailSlide == nil {
+			return s.Opacity(1)
+		}
+		out := 1 - a.pluginDetailSlide.Get()
+		if out <= 0 {
+			return s.Of()
+		}
+		return s.Of(
+			s.Translate(0, 8*out),
+			s.Opacity(1-0.55*out),
+		)
+	})
+}
+
+func (a *nativeApp) openPluginSettings() {
+	a.settingsTab = settingsPagePlugins
+	a.openSettings()
+}
+
+func (a *nativeApp) openPluginsWorkbench() {
+	if a.settingsOpen != nil && a.settingsOpen.Peek() {
+		a.settingsOpen.Set(false)
+	}
+	a.setPage(nativePagePlugins)
+	a.invalidate()
+}
+
+func (a *nativeApp) modStateColor(state string, enabled bool) s.Color {
+	switch state {
+	case "active", "running", "hidden", "idle":
+		if enabled {
+			return s.Hex("#22a06b")
+		}
+		return a.pal.muted
+	case "starting", "retrying", "waiting_world", "waiting_bridge", "paused":
+		if enabled {
+			return s.Hex("#c57d18")
+		}
+		return a.pal.muted
+	case "failed", "stop_failed", "blocked", "error":
+		if enabled {
+			return s.Hex("#c0492f")
+		}
+		return a.pal.muted
+	case "disabled":
+		if enabled {
+			return s.Hex("#c57d18")
+		}
+		return a.pal.muted
+	}
+	if enabled {
+		return s.Hex("#c57d18")
+	}
+	return a.pal.muted
+}
+
+func (a *nativeApp) resolveModLiveState(digest string, item petModInfo, info petPluginRuntime) (petModRuntime, bool, string) {
+	rt := info.Mods[item.ID]
+	if !info.GameLive {
+		// 游戏未运行时 status.json 是上次退出前留下的过期快照，不拿它覆盖 enabled.ini 开关意图。
+		rt = petModRuntime{}
+	}
+	key := digest + "|" + item.ID
+	running := modActuallyOn(rt.State, item.Enabled)
+	if pending, ok := a.pluginModPending[key]; ok {
+		if running == pending.on || time.Now().After(pending.until) {
+			delete(a.pluginModPending, key)
+		} else {
+			running = pending.on
+		}
+	}
+	return rt, running, effectiveModStateLabel(rt.State, running)
+}
+
+// pluginsPage 渲染顶部一级「插件」工作台：左栏模组列表 + 右栏全宽配置与实时控制面板。
+func (a *nativeApp) pluginsPage() {
+	digest := a.settings.PetPluginPackage
+	manifest, _, pkgErr := installedPetPlugin(configRoot(), digest)
+	taken := a.settings.PetPluginEnabled && a.settings.PetPluginGameInstalled &&
+		petGameSideState(a.petGameInstalledDir(), a.settings.PetPluginPackage) != petGameSideOurs
+
+	if digest != "" && pkgErr == nil && a.settings.PetPluginEnabled {
+		a.ensurePluginModPoll()
+	}
+
+	var mods []petModInfo
+	var info petPluginRuntime
+	if digest != "" && pkgErr == nil {
+		mods = a.loadPetPluginMods(digest)
+		info = a.pluginRuntimeInfo(digest)
+	}
+
+	ui.Column().Style(
+		s.Width(s.Fill), s.Height(s.Fill),
+		s.Padding(18, 28, 22, 28), s.Gap(14),
+		s.Overflow(s.Clip),
+	).Children(func() {
+		// 1. 顶部精简状态与动作栏
+		a.pluginsPageHeader(digest, manifest, pkgErr, taken, mods, info)
+
+		// 2. 关键异常/反馈提示条
+		a.pluginsPageBanner(digest, pkgErr, taken)
+
+		// 3. 未安装底座或安装包损坏时，展示清爽引导卡片
+		if digest == "" || pkgErr != nil {
+			a.pluginsPageInstallGuide(digest)
+			return
+		}
+
+		// 4. 左右双栏主工作台
+		a.pluginsPageWorkbench(digest, taken, mods, info)
+	})
+}
+
+func (a *nativeApp) pluginsPageHeader(digest string, manifest petPluginManifest, pkgErr error, taken bool, mods []petModInfo, info petPluginRuntime) {
+	dotColor := a.pal.muted
+	statusText := "未安装插件底座"
+	subParts := []string{}
+
+	switch {
+	case digest == "":
+		dotColor = a.pal.muted
+		statusText = "未安装插件底座"
+	case pkgErr != nil:
+		dotColor = s.Hex("#c0492f")
+		statusText = "插件安装包不完整"
+	case !a.settings.PetPluginEnabled:
+		dotColor = s.Hex("#c57d18")
+		statusText = "插件总开关已关闭"
+	case taken:
+		dotColor = s.Hex("#c0492f")
+		statusText = "游戏注入被其他加载器接管"
+	case info.GameLive:
+		dotColor = s.Hex("#22a06b")
+		statusText = "游戏运行时已连接"
+	default:
+		dotColor = s.Hex("#c57d18")
+		statusText = "等待游戏启动"
+	}
+
+	if pkgErr == nil && digest != "" {
+		enabledCount := 0
+		if a.settings.PetPluginEnabled {
+			for _, m := range mods {
+				_, running, _ := a.resolveModLiveState(digest, m, info)
+				if running {
+					enabledCount++
+				}
+			}
+		}
+		if manifest.Version != "" {
+			subParts = append(subParts, "v"+manifest.Version)
+		}
+		if len(mods) > 0 {
+			subParts = append(subParts, fmt.Sprintf("已启用 %d / %d 个模组", enabledCount, len(mods)))
+		}
+		if ts := a.petPluginLastReadSignal().Get(); ts != "" {
+			subParts = append(subParts, "上次同步 "+ts)
+		}
+	}
+
+	inlineMsg := strings.TrimSpace(a.petPluginMessage)
+	inlineIsErr := isPluginErrorMessage(inlineMsg)
+
+	// 收集已探寻/配置有效的区服，用于顶栏展示当前指向与一键互斥切服。
+	gameDirs, activeRegion := a.petGameDirs()
+	var availRegions []petGameRegion
+	for _, r := range petGameRegionOrder {
+		if d := strings.TrimSpace(gameDirs[r]); d != "" && resolvePetGameExecutable(d) != "" {
+			availRegions = append(availRegions, r)
+		}
+	}
+
+	ui.Row().Style(
+		s.Width(s.Fill), s.NoShrink(true),
+		s.Padding(12, 16), s.Radius(14),
+		s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line),
+		s.Align(s.Center), s.Gap(12),
+	).Children(func() {
+		// 左侧状态灯 + 摘要 + 内联操作提示（固定单行高度，启停模组不引起下方双栏抖动）
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Box().Style(s.Width(9), s.Height(9), s.Radius(999), s.NoShrink(true), s.Background(dotColor))
+			if len(availRegions) == 1 {
+				ui.Box().Style(
+					s.Padding(2, 8), s.Radius(999), s.Background(a.pal.accentSoft), s.NoShrink(true),
+				).Children(func() {
+					ui.Text(petGameRegionLabel(availRegions[0])).Style(
+						s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent), s.NoWrap(true),
+					)
+				})
+			}
+			ui.Text(statusText).Style(s.FontSize(13.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
+			if len(subParts) > 0 {
+				ui.Text("·  "+strings.Join(subParts, "  ·  ")).Style(
+					s.FontSize(12), s.TextColor(a.pal.muted), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0),
+				)
+			}
+			if inlineMsg != "" {
+				bg := a.pal.surface
+				fg := a.pal.muted
+				border := a.pal.line
+				if inlineIsErr {
+					bg = a.pal.warnSoft
+					fg = a.pal.warn
+					border = a.pal.warn
+				}
+				ui.Row().Style(
+					s.Height(26), s.Padding(0, 6, 0, 10), s.Radius(999),
+					s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+					s.Align(s.Center), s.Gap(4), s.Shrink(1), s.MinWidth(0),
+				).Children(func() {
+					ui.Text(inlineMsg).Style(
+						s.FontSize(11.5), s.TextColor(fg),
+						s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0),
+					)
+					dismissBtn := motionButton().Label("忽略提示").Style(
+						s.Width(18), s.Height(18), s.Radius(999), s.NoShrink(true),
+						s.Background(s.Transparent), s.Hover(s.Background(a.pal.hover)),
+						s.Align(s.Center), s.Justify(s.Center),
+					).Children(func() {
+						ui.Text("×").Style(s.FontSize(12), s.TextColor(fg), s.NoWrap(true))
+					})
+					dismissBtn.OnClick(func() {
+						a.petPluginMessage = ""
+						a.invalidate()
+					})
+				})
+			}
+		})
+
+		// 右侧快捷操作（含多区服一键互斥切换胶囊）
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			if len(availRegions) >= 2 && !a.petPluginBusy && !a.petPluginRefreshing {
+				ui.Row().Style(
+					s.Height(30), s.Padding(2), s.Radius(9), s.NoShrink(true),
+					s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
+					s.Align(s.Center), s.Gap(2),
+				).Children(func() {
+					for _, r := range availRegions {
+						region := r
+						label := petGameRegionLabel(region)
+						selected := region == activeRegion
+						bg := s.Transparent
+						hoverBg := a.pal.hover
+						fg := a.pal.muted
+						if selected {
+							bg = a.pal.accentFill
+							hoverBg = primaryButtonHover
+							fg = s.Hex("#ffffff")
+						}
+						txtStyle := []s.Attr{s.FontSize(11.5), s.TextColor(fg), s.NoWrap(true)}
+						if selected {
+							txtStyle = append(txtStyle, s.FontWeight(s.Bold))
+						}
+						btn := motionButton().Label("切换区服 " + label).Style(
+							s.Height(24), s.Padding(0, 9), s.Radius(7), s.NoShrink(true),
+							s.Background(bg), s.Hover(s.Background(hoverBg)),
+							s.Align(s.Center), s.Justify(s.Center),
+						).Children(func() {
+							ui.Text(label).Style(txtStyle...)
+						})
+						btn.OnClick(func() {
+							if !selected {
+								a.switchPetGameRegion(region)
+							}
+						})
+					}
+				})
+			}
+			if digest != "" && pkgErr == nil && !a.settings.PetPluginEnabled && !a.petPluginBusy && !a.petPluginRefreshing {
+				enableBtn := motionButton().Label("立即启用插件").Style(
+					s.Height(30), s.Padding(0, 12), s.Radius(9), s.NoShrink(true),
+					s.Background(a.pal.accentFill), s.Hover(s.Background(primaryButtonHover)),
+					s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Text("立即启用").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")), s.NoWrap(true))
+				})
+				enableBtn.OnClick(func() { a.savePetPlugin(digest, true) })
+			}
+			if digest != "" && pkgErr == nil && !a.petPluginBusy && !a.petPluginRefreshing {
+				importBtn := motionButton().Label("导入外部模组").Style(
+					s.Height(30), s.Padding(0, 12), s.Radius(9), s.NoShrink(true),
+					s.Background(a.pal.accentSoft), s.Hover(s.Background(a.pal.hover)),
+					s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Text("导入模组…").Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent), s.NoWrap(true))
+				})
+				importBtn.OnClick(a.installPetPluginFromFile)
+
+				logsBtn := motionButton().Label("打开插件日志目录").Style(
+					s.Height(30), s.Padding(0, 11), s.Radius(9), s.NoShrink(true),
+					s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
+					s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Text("日志目录").Style(s.FontSize(12), s.TextColor(a.pal.ink), s.NoWrap(true))
+				})
+				logsBtn.OnClick(func() { a.openPetPluginLogs(digest) })
+			}
+			settingsBtn := motionButton().Label("底座与环境设置").Style(
+				s.Height(30), s.Padding(0, 11), s.Radius(9), s.NoShrink(true),
+				s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
+				s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
+			).Children(func() {
+				ui.Text("底座与环境设置").Style(s.FontSize(12), s.TextColor(a.pal.ink), s.NoWrap(true))
+			})
+			settingsBtn.OnClick(a.openPluginSettings)
+		})
+	})
+}
+
+func isPluginErrorMessage(msg string) bool {
+	if msg == "" {
+		return false
+	}
+	for _, kw := range []string{"失败", "无法", "不可用", "缺失", "退出", "无效", "请输入", "找不到", "没有 AzurPromilia"} {
+		if strings.Contains(msg, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *nativeApp) pluginsPageBanner(digest string, pkgErr error, taken bool) {
+	msg := ""
+	if taken {
+		msg = a.petGameTakenHint()
+	} else if digest != "" && pkgErr == nil && strings.TrimSpace(a.settings.PetPluginGameDir) == "" {
+		msg = "尚未设置游戏目录，请点击右上角「底座与环境设置」选择 AzurPromilia.exe 所在文件夹。"
+	}
+	if msg == "" {
+		return
+	}
+	ui.Row().Style(
+		s.Width(s.Fill), s.NoShrink(true),
+		s.Padding(10, 14), s.Radius(12),
+		s.Background(a.pal.warnSoft), s.BorderWidth(1), s.BorderColor(a.pal.warn),
+		s.Align(s.Center), s.Gap(12),
+	).Children(func() {
+		ui.Text(msg).Style(s.FontSize(12), s.TextColor(a.pal.warn), s.Grow(1), s.MinWidth(0), s.LineHeight(1.5))
+		if taken {
+			fixBtn := motionButton().Label("重新写入注入").Style(
+				s.Height(28), s.Padding(0, 12), s.Radius(8), s.NoShrink(true),
+				s.Background(a.pal.accentFill), s.Hover(s.Background(primaryButtonHover)),
+				s.Align(s.Center), s.Justify(s.Center),
+			).Children(func() {
+				ui.Text("重新写入").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")), s.NoWrap(true))
+			})
+			fixBtn.OnClick(a.reinstallPetGameSide)
+		}
+	})
+}
+
+func (a *nativeApp) pluginsPageInstallGuide(digest string) {
+	title := "尚未安装插件底座"
+	desc := "插件底座包含游戏侧运行时与数据同步、雷达、商店自动购买等内置模组，安装后也可自由导入外部 .zip 模组。"
+	if digest != "" {
+		title = "插件安装包不完整"
+		desc = "本地插件文件可能已被移动或损坏，请重新安装或通过本地安装包修复。"
+	}
+	ui.Column().Style(
+		s.Width(s.Fill), s.Grow(1), s.MinHeight(0),
+		s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Radius(16),
+		s.Padding(36), s.Align(s.Center), s.Justify(s.Center), s.Gap(12),
+	).Children(func() {
+		ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+		ui.Text(desc).Style(s.FontSize(13), s.TextColor(a.pal.muted), s.MaxWidth(480), s.LineHeight(1.6))
+		ui.Row().Style(s.Gap(10), s.Margin(8, 0, 0, 0), s.Align(s.Center)).Children(func() {
+			if a.petPluginBusy || a.petPluginRefreshing {
+				ui.Text("正在处理插件包…").Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
+				return
+			}
+			if petPluginReleaseURL != "" {
+				btn := motionButton().Label("在线安装插件底座").Style(
+					s.Height(34), s.Padding(0, 16), s.Radius(10),
+					s.Background(a.pal.accentFill), s.Hover(s.Background(primaryButtonHover)),
+					s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Text("在线安装").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")))
+				})
+				btn.OnClick(a.installPetPlugin)
+			}
+			localBtn := motionButton().Label("本地安装插件包").Style(
+				s.Height(34), s.Padding(0, 16), s.Radius(10),
+				s.Background(a.pal.accentSoft), s.Hover(s.Background(a.pal.hover)),
+				s.Align(s.Center), s.Justify(s.Center),
+			).Children(func() {
+				ui.Text("本地安装…").Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent))
+			})
+			localBtn.OnClick(a.installPetPluginFromFile)
+
+			setBtn := motionButton().Label("前往设置配置底座").Style(
+				s.Height(34), s.Padding(0, 14), s.Radius(10),
+				s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
+				s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
+			).Children(func() {
+				ui.Text("前往设置").Style(s.FontSize(13), s.TextColor(a.pal.ink))
+			})
+			setBtn.OnClick(a.openPluginSettings)
+		})
+	})
+}
+
+func (a *nativeApp) pluginsPageWorkbench(digest string, taken bool, mods []petModInfo, info petPluginRuntime) {
+	var builtinMods, externalMods []petModInfo
+	for _, m := range mods {
+		if m.External {
+			externalMods = append(externalMods, m)
+		} else {
+			builtinMods = append(builtinMods, m)
+		}
+	}
+	ordered := make([]petModInfo, 0, len(mods))
+	ordered = append(ordered, builtinMods...)
+	ordered = append(ordered, externalMods...)
+
+	if len(ordered) == 0 {
+		ui.Column().Style(
+			s.Width(s.Fill), s.Grow(1), s.MinHeight(0),
+			s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Radius(16),
+			s.Padding(32), s.Align(s.Center), s.Justify(s.Center), s.Gap(8),
+		).Children(func() {
+			ui.Text("当前插件包里没有可管理的模组").Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+			ui.Text("可点击右上角「导入模组…」导入外部 .zip 模组。").Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
+		})
+		return
+	}
+
+	// 确保当前选中的模组有效
+	selectedMod := ordered[0]
+	matched := false
+	for _, m := range ordered {
+		if m.ID == a.pluginSelectedModID {
+			selectedMod = m
+			matched = true
+			break
+		}
+	}
+	if !matched {
+		a.pluginSelectedModID = selectedMod.ID
+	}
+
+	ui.Row().Style(
+		s.Width(s.Fill), s.Grow(1), s.MinHeight(0),
+		s.Gap(16), s.Align(s.Stretch),
+	).Children(func() {
+		// 左栏：模组导航列表
+		a.pluginsSidebar(digest, builtinMods, externalMods, selectedMod.ID, info)
+
+		// 右栏：选中模组主工作台
+		a.pluginsDetailPanel(digest, taken, selectedMod, info)
+	})
+}
+
+func (a *nativeApp) pluginsSidebar(digest string, builtinMods, externalMods []petModInfo, selectedID string, info petPluginRuntime) {
+	pillKey := fmt.Sprintf("plugins-sidebar#%d", a.pluginListSeq)
+	ui.Column().Style(
+		s.Width(pluginSidebarWidth), s.Height(s.Fill), s.NoShrink(true),
+		s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Radius(16),
+		s.Overflow(s.Clip),
+	).Children(func() {
+		ui.ScrollView().TrackScroll(a.scrollState("plugins-sidebar")).Style(
+			s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(12, 10, 14, 10),
+		).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+				a.pluginsSidebarSectionLabel("内置模组", len(builtinMods), true)
+				if len(builtinMods) == 0 {
+					ui.Text("暂无内置模组").Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Padding(4, 10))
+				} else {
+					for _, mod := range builtinMods {
+						a.pluginsSidebarItem(digest, mod, mod.ID == selectedID, pillKey, info)
+					}
+				}
+
+				a.pluginsSidebarSectionLabel("外部模组", len(externalMods), false)
+				if len(externalMods) == 0 {
+					ui.Text("暂无外部模组，可点右上角「导入模组…」").Style(
+						s.FontSize(11.5), s.TextColor(a.pal.muted), s.Padding(4, 10), s.LineHeight(1.5),
+					)
+				} else {
+					for _, mod := range externalMods {
+						a.pluginsSidebarItem(digest, mod, mod.ID == selectedID, pillKey, info)
+					}
+				}
+			})
+		})
+	})
+}
+
+func (a *nativeApp) pluginsSidebarSectionLabel(title string, count int, first bool) {
+	topPad := float32(12)
+	if first {
+		topPad = 2
+	}
+	ui.Row().Style(
+		s.Width(s.Fill), s.Padding(topPad, 10, 4, 10), s.Align(s.Center), s.Justify(s.SpaceBetween),
+	).Children(func() {
+		ui.Text(title).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(a.pal.muted))
+		ui.Text(fmt.Sprintf("%d", count)).Style(s.FontSize(11), s.TextColor(a.pal.muted))
+	})
+}
+
+func (a *nativeApp) pluginsSidebarItem(digest string, mod petModInfo, selected bool, pillKey string, info petPluginRuntime) {
+	item := mod
+	rt, running, stateText := a.resolveModLiveState(digest, item, info)
+	if !a.settings.PetPluginEnabled {
+		running = false
+		stateText = "未启用"
+	}
+	key := digest + "|" + item.ID
+	stateSig := ui.NewSignal(stateText)
+	dotColor := a.modStateColor(rt.State, running)
+	if !a.settings.PetPluginEnabled {
+		dotColor = a.pal.muted
+	}
+
+	rowAttrs := []s.Attr{
+		s.Position(s.Relative), s.Width(s.Fill), s.Radius(11),
+		s.Padding(8, 10, 8, 10), s.Gap(8), s.Align(s.Center),
+		s.Background(s.Transparent),
+	}
+	if selected {
+		rowAttrs = append(rowAttrs, s.ZIndex(1))
+	} else {
+		rowAttrs = append(rowAttrs, s.Hover(s.Background(a.pal.surface)))
+	}
+
+	ui.Row().Style(rowAttrs...).Children(func() {
+		if selected {
+			a.selectionPill(pillKey, 11, a.pal.accentSoft, selectionPillMotion, s.ZIndex(0))
+		}
+		// 左侧可选中主体
+		selBtn := ui.ButtonBase().Label("选择模组 "+item.Name).Style(
+			s.Position(s.Relative), s.ZIndex(1),
+			s.Grow(1), s.MinWidth(0),
+			s.Background(s.Transparent), s.Padding(0),
+			s.Align(s.Start), s.Justify(s.Center),
+		).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
+				nameColor := a.pal.ink
+				nameAttrs := []s.Attr{
+					s.FontSize(13),
+					s.Width(s.Fill), s.SingleLine(true), s.Ellipsis("…"),
+				}
+				if selected {
+					nameColor = a.pal.accent
+					nameAttrs = append(nameAttrs, s.FontWeight(s.Bold))
+				} else if !a.settings.PetPluginEnabled {
+					nameColor = a.pal.muted
+				}
+				nameAttrs = append(nameAttrs, s.TextColor(nameColor))
+				ui.Text(item.Name).Style(nameAttrs...)
+				ui.Row().Style(s.Width(s.Fill), s.Gap(5), s.Align(s.Center)).Children(func() {
+					ui.Box().Style(s.Width(6), s.Height(6), s.Radius(999), s.NoShrink(true), s.Background(dotColor))
+					ui.Dynamic(func() {
+						ui.Text(stateSig.Get()).Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
+					})
+					if item.Version != "" {
+						ui.Text("· "+item.Version).Style(s.FontSize(10.5), s.TextColor(a.pal.muted), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1))
+					}
+				})
+			})
+		})
+		selBtn.OnClick(func() {
+			if a.pluginSelectedModID == item.ID {
+				return
+			}
+			a.pluginSelectedModID = item.ID
+			a.scrollState("plugin-workbench-detail").ScrollTo(0, 0)
+			a.playPluginDetailSlide()
+			a.invalidate()
+		})
+
+		// 右侧独立开关（仅总开关开启时可切换）
+		if a.settings.PetPluginEnabled {
+			ui.Box().Style(s.Position(s.Relative), s.ZIndex(2), s.NoShrink(true)).Children(func() {
+				a.pluginSwitchSized(key, running, true, func(on bool) {
+					if on {
+						stateSig.Set("启动中")
+					} else {
+						stateSig.Set("已停用")
+					}
+					a.setPetPluginModEnabled(digest, item.ID, on)
+				}, 38, 22)
+			})
+		}
+	})
+}
+
+func (a *nativeApp) pluginsDetailPanel(digest string, taken bool, item petModInfo, info petPluginRuntime) {
+	rt, running, stateText := a.resolveModLiveState(digest, item, info)
+	if !a.settings.PetPluginEnabled {
+		running = false
+		stateText = "未启用"
+	}
+	cfg, hasCfg := readPetModConfig(digest, item.ID)
+	actionsTop := hasCfg && strings.EqualFold(strings.TrimSpace(cfg.ActionsPosition), "top") && len(cfg.Actions) > 0
+
+	ui.Column().Style(
+		s.Grow(1), s.MinWidth(0), s.Height(s.Fill),
+		s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Radius(16),
+		s.Overflow(s.Clip),
+	).Children(func() {
+		// 顶部固定头栏（标题 + 开关 + 实时状态条 + 置顶主操作按钮）
+		a.pluginsDetailHeader(digest, item, rt, running, stateText, cfg, hasCfg, actionsTop)
+
+		// 下方可滚动配置工作区
+		ui.ScrollView().TrackScroll(a.scrollState("plugin-workbench-detail")).Style(
+			s.Width(s.Fill), s.Grow(1), s.MinHeight(0),
+			s.Padding(18, 22, 24, 22),
+		).Children(func() {
+			ui.Column().Style(
+				s.Width(s.Fill), s.Gap(12),
+				a.pluginDetailSlideStyle(),
+			).Children(func() {
+				if !a.settings.PetPluginEnabled {
+					a.pluginsDetailDisabledState(
+						"插件总开关未开启",
+						"开启插件总开关后，即可单独启停并配置此模组。",
+						"立即启用插件",
+						func() { a.savePetPlugin(digest, true) },
+					)
+					return
+				}
+				if !running {
+					a.pluginsDetailDisabledState(
+						"该模组当前已停用",
+						"停用状态下不会在游戏内加载，也不会占用资源。开启后可查看和调整全部配置项。",
+						"启用此模组",
+						func() { a.setPetPluginModEnabled(digest, item.ID, true) },
+					)
+					return
+				}
+
+				hasContent := false
+				if item.ID == "kogyoku.petbridge" {
+					hasContent = true
+					a.pluginWorkbenchGroupCard("数据同步设置", func() {
+						a.petAutoSyncRows(digest, taken)
+					})
+				}
+				if item.ID == autoShopModID {
+					hasContent = true
+					a.pluginWorkbenchGroupCard("商店清单与余额", func() {
+						a.autoShopInlineRows(digest, cfg)
+					})
+				}
+				if hasCfg {
+					hasContent = true
+					a.pluginsDetailConfigBody(digest, item, cfg, actionsTop)
+				}
+				if !hasContent {
+					a.settingsCard(func() {
+						a.settingsRow(true, func() {
+							ui.Text("该模组无需额外配置，开启后进入游戏大世界即可自动生效。").Style(
+								s.FontSize(12.5), s.TextColor(a.pal.muted), s.Padding(8, 2),
+							)
+						})
+					})
+				}
+			})
+		})
+	})
+}
+
+func (a *nativeApp) pluginsDetailHeader(digest string, item petModInfo, rt petModRuntime, running bool, stateText string, cfg petModConfig, hasCfg, actionsTop bool) {
+	headerSwitchKey := "workbench|" + digest + "|" + item.ID
+	sourceLabel := "内置"
+	if item.External {
+		sourceLabel = "外部"
+	}
+
+	ui.Column().Style(
+		s.Width(s.Fill), s.NoShrink(true),
+		s.Padding(18, 22, 16, 22), s.Gap(10),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(a.pal.line),
+	).Children(func() {
+		// 第一行：模组名 + 版本 + 来源 + 移除 + 开关
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(item.Name).Style(
+				s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(a.pal.ink),
+				s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1),
+			)
+			if item.Version != "" {
+				ui.Text("v"+item.Version).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
+			}
+			a.tag(sourceLabel, !item.External)
+			ui.Box().Style(s.Grow(1))
+			if item.External {
+				rmBtn := motionButton().Label("移除 "+item.Name).Style(
+					s.Height(28), s.Padding(0, 10), s.Radius(8), s.NoShrink(true),
+					s.Background(s.Transparent), s.Hover(s.Background(a.pal.hover)),
+					s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Text("移除").Style(s.FontSize(12.5), s.TextColor(s.Hex("#c0492f")), s.NoWrap(true))
+				})
+				rmBtn.OnClick(func() { a.removeExternalMod(digest, item) })
+			}
+			if a.settings.PetPluginEnabled {
+				a.pluginSwitch(headerSwitchKey, running, true, func(on bool) {
+					a.setPetPluginModEnabled(digest, item.ID, on)
+				})
+			}
+		})
+
+		// 第二行：模组简介
+		if desc := strings.TrimSpace(item.Desc); desc != "" {
+			ui.Text(desc).Style(s.FontSize(12.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.55))
+		}
+
+		// 第三行：实时运行状态条（开启状态下常驻展示）
+		if a.settings.PetPluginEnabled && running {
+			dotColor := a.modStateColor(rt.State, running)
+			liveMsg := strings.TrimSpace(rt.Message)
+			if liveMsg == "" {
+				switch {
+				case rt.State == "failed" || rt.State == "stop_failed":
+					liveMsg = "运行异常，请点击顶部「日志目录」查看详情"
+				case running && rt.State == "active":
+					liveMsg = "模组已在游戏内正常运行"
+				default:
+					liveMsg = "等待游戏运行并进入大世界…"
+				}
+			}
+			ui.Row().Style(
+				s.Width(s.Fill), s.Padding(8, 12), s.Radius(10),
+				s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
+				s.Align(s.Center), s.Gap(8),
+			).Children(func() {
+				ui.Box().Style(s.Width(8), s.Height(8), s.Radius(999), s.NoShrink(true), s.Background(dotColor))
+				ui.Text(stateText).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
+				ui.Text("·").Style(s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
+				ui.Text(liveMsg).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Grow(1), s.MinWidth(0), s.LineHeight(1.4))
+			})
+		}
+
+		// 第四行：actions_position=="top" 时，把操作按钮直接固定在顶栏
+		if a.settings.PetPluginEnabled && running && actionsTop {
+			a.pluginWorkbenchActionsBar(digest, item.ID, cfg, true)
+		}
+	})
+}
+
+func (a *nativeApp) pluginsDetailDisabledState(title, desc, btnLabel string, onAction func()) {
+	ui.Column().Style(
+		s.Width(s.Fill), s.Padding(28, 24), s.Radius(14),
+		s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
+		s.Align(s.Start), s.Gap(8),
+	).Children(func() {
+		ui.Text(title).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
+		ui.Text(desc).Style(s.FontSize(12.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.55))
+		if btnLabel != "" && onAction != nil {
+			btn := motionButton().Label(btnLabel).Style(
+				s.Height(32), s.Padding(0, 14), s.Radius(9), s.Margin(4, 0, 0, 0),
+				s.Background(a.pal.accentFill), s.Hover(s.Background(primaryButtonHover)),
+				s.Align(s.Center), s.Justify(s.Center),
+			).Children(func() {
+				ui.Text(btnLabel).Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")), s.NoWrap(true))
+			})
+			btn.OnClick(onAction)
+		}
+	})
+}
+
+func (a *nativeApp) pluginWorkbenchGroupCard(title string, body func()) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		if strings.TrimSpace(title) != "" {
+			ui.Text(title).Style(
+				s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink),
+				s.Padding(0, 4),
+			)
+		}
+		a.settingsCard(body)
+	})
+}
+
+func (a *nativeApp) pluginWorkbenchActionsBar(digest, modID string, cfg petModConfig, primaryFirst bool) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
+			for i, act := range cfg.Actions {
+				action := act
+				label := strings.TrimSpace(action.Label)
+				if label == "" {
+					label = action.ID
+				}
+				bg := a.pal.surface
+				border := a.pal.line
+				fg := a.pal.accent
+				hoverBg := a.pal.hover
+				if primaryFirst && i == 0 {
+					bg = a.pal.accentFill
+					border = a.pal.accentFill
+					fg = s.Hex("#ffffff")
+					hoverBg = primaryButtonHover
+				}
+				btn := motionButton().Label("执行 "+label).Style(
+					s.Height(32), s.Padding(0, 14), s.Radius(9), s.NoShrink(true),
+					s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+					s.Hover(s.Background(hoverBg)), s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					lblAttrs := []s.Attr{s.FontSize(12.5), s.TextColor(fg), s.NoWrap(true)}
+					if primaryFirst && i == 0 {
+						lblAttrs = append(lblAttrs, s.FontWeight(s.Bold))
+					}
+					ui.Text(label).Style(lblAttrs...)
+				})
+				btn.OnClick(func() { a.runModAction(digest, modID, cfg, action) })
+			}
+		})
+		ui.Text("操作 · 修改即保存").Style(s.FontSize(11), s.TextColor(a.pal.muted))
+	})
+}
+
+func (a *nativeApp) pluginsDetailConfigBody(digest string, item petModInfo, cfg petModConfig, actionsTop bool) {
+	if desc := strings.TrimSpace(cfg.Desc); desc != "" && desc != strings.TrimSpace(item.Desc) {
+		a.settingsCard(func() {
+			a.settingsRow(true, func() {
+				ui.Text(desc).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.55), s.Padding(6, 2))
+			})
+		})
+	}
+
+	type fieldGroup struct {
+		name   string
+		fields []petModField
+	}
+	var groups []fieldGroup
+	var advFields []petModField
+
+	for _, field := range cfg.Fields {
+		if !petModFieldVisible(field, cfg) {
+			continue
+		}
+		if field.Advanced {
+			advFields = append(advFields, field)
+			continue
+		}
+		gName := strings.TrimSpace(field.Group)
+		if len(groups) == 0 || groups[len(groups)-1].name != gName {
+			groups = append(groups, fieldGroup{name: gName})
+		}
+		groups[len(groups)-1].fields = append(groups[len(groups)-1].fields, field)
+	}
+
+	for _, grp := range groups {
+		title := grp.name
+		if title == "" {
+			title = "配置"
+		}
+		fields := grp.fields
+		a.pluginWorkbenchGroupCard(title, func() {
+			for idx, field := range fields {
+				a.pluginConfigRowAt(digest, item.ID, field, cfg.Values, idx == 0)
+			}
+		})
+	}
+
+	if len(advFields) > 0 {
+		advKey := digest + "|" + item.ID
+		advOpen := a.pluginConfigAdvOpen[advKey]
+		arrow := "▸"
+		hint := "点击展开"
+		if advOpen {
+			arrow = "▾"
+			hint = "点击收起"
+		}
+		a.settingsCard(func() {
+			a.settingsRow(true, func() {
+				btn := motionButton().Label("切换高级设置").Style(
+					s.Grow(1), s.MinWidth(0), s.Padding(6, 4), s.Radius(8),
+					s.Background(s.Transparent), s.Hover(s.Background(a.pal.hover)),
+					s.Align(s.Center), s.Justify(s.SpaceBetween),
+				).Children(func() {
+					ui.Text(fmt.Sprintf("%s 高级设置与快捷键（%d 项）", arrow, len(advFields))).Style(
+						s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(a.pal.ink),
+					)
+					ui.Text(hint).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+				})
+				btn.OnClick(func() {
+					if a.pluginConfigAdvOpen == nil {
+						a.pluginConfigAdvOpen = map[string]bool{}
+					}
+					a.pluginConfigAdvOpen[advKey] = !advOpen
+					a.invalidate()
+				})
+			})
+			if advOpen {
+				advGroup := ""
+				for _, field := range advFields {
+					if field.Group != advGroup {
+						advGroup = field.Group
+						if advGroup != "" {
+							a.pluginConfigGroupRow(advGroup)
+						}
+					}
+					a.pluginConfigRowAt(digest, item.ID, field, cfg.Values, false)
+				}
+			}
+		})
+	}
+
+	if !actionsTop && len(cfg.Actions) > 0 {
+		a.settingsCard(func() {
+			a.settingsRow(true, func() {
+				ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Padding(6, 2)).Children(func() {
+					a.pluginWorkbenchActionsBar(digest, item.ID, cfg, false)
+				})
+			})
+		})
+	}
+}

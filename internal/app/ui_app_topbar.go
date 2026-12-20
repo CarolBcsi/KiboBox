@@ -30,6 +30,7 @@ func (a *nativeApp) topBar() {
 			a.topTab("加工", nativePageCraft)
 			a.topTab("仓库", nativePageStorage)
 			a.topTab("抽卡", nativePageGacha)
+			a.topTab("插件", nativePagePlugins)
 		})
 		ui.Box().Style(s.Grow(1), s.MinWidth(0))
 		ui.Row().Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
@@ -138,6 +139,8 @@ func nativePageKey(page nativePage) string {
 		return "heroes"
 	case nativePageGacha:
 		return "gacha"
+	case nativePagePlugins:
+		return "plugins"
 	}
 	return ""
 }
@@ -158,6 +161,8 @@ func parseNativePageKey(name string) (nativePage, bool) {
 		return nativePageHeroes, true
 	case "gacha":
 		return nativePageGacha, true
+	case "plugins":
+		return nativePagePlugins, true
 	}
 	return nativePagePets, false
 }

@@ -114,12 +114,44 @@ func readActivePetBridgeGamePID(digest string) (int, bool) {
 }
 
 // modStateLabel 把宿主上报的状态翻成中文；没有上报过时按开关状态兜底。
+// 模组可以用自己的状态名（如 qibo.farm 的 idle / waiting_world / error），
+// 已启动的模组不应再被误显示成「等待游戏」。
 func modStateLabel(state string, enabled bool) string {
 	switch state {
-	case "active", "running":
+	case "active", "running", "hidden":
+		if !enabled {
+			return "已停用"
+		}
 		return "运行中"
+	case "idle":
+		if !enabled {
+			return "已停用"
+		}
+		return "待命"
 	case "starting":
 		return "启动中"
+	case "retrying":
+		return "重试中"
+	case "waiting_world":
+		if !enabled {
+			return "已停用"
+		}
+		return "等待进入大世界"
+	case "waiting_bridge":
+		if !enabled {
+			return "已停用"
+		}
+		return "等待同步桥"
+	case "paused":
+		if !enabled {
+			return "已停用"
+		}
+		return "已暂停"
+	case "error":
+		if !enabled {
+			return "已停用"
+		}
+		return "运行异常"
 	case "disabled":
 		return "已停用"
 	case "failed":
@@ -128,8 +160,6 @@ func modStateLabel(state string, enabled bool) string {
 		return "依赖缺失"
 	case "stop_failed":
 		return "停止失败"
-	case "retrying":
-		return "重试中"
 	}
 	if enabled {
 		return "等待游戏"
@@ -297,7 +327,9 @@ func (a *nativeApp) ensurePluginModPoll() {
 				return
 			}
 			a.win.Update(func() {
-				if a.settingsOpen == nil || !a.settingsOpen.Peek() {
+				onPluginsPage := a.page != nil && a.page.Peek() == nativePagePlugins
+				inSettings := a.settingsOpen != nil && a.settingsOpen.Peek()
+				if !onPluginsPage && !inSettings {
 					a.pluginPollScheduled = false
 					return
 				}
@@ -309,13 +341,19 @@ func (a *nativeApp) ensurePluginModPoll() {
 				}
 				sort.Strings(ids)
 				var b strings.Builder
+				if info.GameLive {
+					b.WriteString("live|")
+				} else {
+					b.WriteString("idle|")
+				}
 				for _, id := range ids {
 					mod := info.Mods[id]
-					message := mod.Message
-					if runes := []rune(message); len(runes) > 6 {
-						message = string(runes[:6])
+					b.WriteString(id + "=" + mod.State + "|" + mod.Message + ";")
+				}
+				if onPluginsPage && a.pluginSelectedModID != "" {
+					if stamp := pluginChecklistSourceStamp(a.settings.PetPluginPackage, a.pluginSelectedModID); stamp != "" {
+						b.WriteString("cl=" + stamp + ";")
 					}
-					b.WriteString(id + "=" + mod.State + "|" + message + ";")
 				}
 				if sig := b.String(); sig != a.pluginStatusSig {
 					a.pluginStatusSig = sig
@@ -478,9 +516,21 @@ func (a *nativeApp) pluginModRowsFor(digest string, mods []petModInfo, allowRemo
 				a.autoShopInlineRows(digest, cfg)
 			}
 			if hasCfg {
+				actionsTop := strings.EqualFold(strings.TrimSpace(cfg.ActionsPosition), "top")
+				if actionsTop && len(cfg.Actions) > 0 {
+					a.pluginConfigActionsRow(digest, item.ID, cfg)
+				}
 				a.pluginConfigHeader(item.Name, item.Desc, cfg)
+				var advFields []petModField
 				lastGroup := ""
 				for _, field := range cfg.Fields {
+					if !petModFieldVisible(field, cfg) {
+						continue
+					}
+					if field.Advanced {
+						advFields = append(advFields, field)
+						continue
+					}
 					if field.Group != lastGroup {
 						lastGroup = field.Group
 						if lastGroup != "" {
@@ -489,7 +539,48 @@ func (a *nativeApp) pluginModRowsFor(digest string, mods []petModInfo, allowRemo
 					}
 					a.pluginConfigRow(digest, item.ID, field, cfg.Values)
 				}
-				if len(cfg.Actions) > 0 {
+				if len(advFields) > 0 {
+					advKey := digest + "|" + item.ID
+					advOpen := a.pluginConfigAdvOpen[advKey]
+					arrow := "▸"
+					hint := "点击展开"
+					if advOpen {
+						arrow = "▾"
+						hint = "点击收起"
+					}
+					a.settingsRow(false, func() {
+						btn := motionButton().Label("切换高级设置").Style(
+							s.Grow(1), s.MinWidth(0), s.Padding(8, 12), s.Radius(10),
+							s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line),
+							s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.SpaceBetween),
+						).Children(func() {
+							ui.Text(fmt.Sprintf("%s 高级设置与快捷键（%d 项）", arrow, len(advFields))).Style(
+								s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(a.pal.ink),
+							)
+							ui.Text(hint).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+						})
+						btn.OnClick(func() {
+							if a.pluginConfigAdvOpen == nil {
+								a.pluginConfigAdvOpen = map[string]bool{}
+							}
+							a.pluginConfigAdvOpen[advKey] = !advOpen
+							a.invalidate()
+						})
+					})
+					if advOpen {
+						advGroup := ""
+						for _, field := range advFields {
+							if field.Group != advGroup {
+								advGroup = field.Group
+								if advGroup != "" {
+									a.pluginConfigGroupRow(advGroup)
+								}
+							}
+							a.pluginConfigRow(digest, item.ID, field, cfg.Values)
+						}
+					}
+				}
+				if !actionsTop && len(cfg.Actions) > 0 {
 					a.pluginConfigActionsRow(digest, item.ID, cfg)
 				}
 			}
@@ -527,18 +618,29 @@ func (a *nativeApp) pluginConfigActionsRow(digest, modID string, cfg petModConfi
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Padding(8, 14)).Children(func() {
 			ui.Text("操作 · 修改即保存").Style(s.FontSize(12), s.TextColor(a.pal.muted))
 			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
-				for _, act := range cfg.Actions {
+				primaryTop := strings.EqualFold(strings.TrimSpace(cfg.ActionsPosition), "top")
+				for i, act := range cfg.Actions {
 					action := act
 					label := strings.TrimSpace(action.Label)
 					if label == "" {
 						label = action.ID
 					}
+					bg := a.pal.paper
+					border := a.pal.line
+					fg := a.pal.accent
+					hoverBg := a.pal.hover
+					if primaryTop && i == 0 {
+						bg = a.pal.accent
+						border = a.pal.accent
+						fg = s.Hex("#ffffff")
+						hoverBg = a.pal.accent
+					}
 					btn := motionButton().Label("执行 "+label).Style(
 						s.Height(30), s.Padding(0, 12), s.Radius(8), s.NoShrink(true),
-						s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line),
-						s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
+						s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+						s.Hover(s.Background(hoverBg)), s.Align(s.Center), s.Justify(s.Center),
 					).Children(func() {
-						ui.Text(label).Style(s.FontSize(12.5), s.TextColor(a.pal.accent), s.NoWrap(true))
+						ui.Text(label).Style(s.FontSize(12.5), s.TextColor(fg), s.NoWrap(true))
 					})
 					btn.OnClick(func() { a.runModAction(digest, modID, cfg, action) })
 				}
@@ -619,6 +721,10 @@ func (a *nativeApp) pendingModFieldUpdate(digest, modID string, field petModFiel
 
 // pluginConfigRow 把 config.ui.json 的项渲染成可改的控件，写入 [options] 段。
 func (a *nativeApp) pluginConfigRow(digest, modID string, field petModField, values map[string]string) {
+	a.pluginConfigRowAt(digest, modID, field, values, false)
+}
+
+func (a *nativeApp) pluginConfigRowAt(digest, modID string, field petModField, values map[string]string, first bool) {
 	raw, hasRaw := values[field.Key]
 	label := strings.TrimSpace(field.Label)
 	if label == "" {
@@ -656,7 +762,62 @@ func (a *nativeApp) pluginConfigRow(digest, modID string, field petModField, val
 			notice = "已保存的热键无效，当前显示默认值"
 		}
 	}
-	a.settingsRow(false, func() {
+	if field.Type == "checklist" {
+		a.pluginChecklistRow(digest, modID, field, values, raw, first)
+		return
+	}
+	if field.Type == "select" && !pluginSelectUsesDropdown(field.Options) && pluginSelectNeedsWrap(field.Options) {
+		curVal := pluginSelectCurrentValue(raw, field)
+		a.settingsRow(first, func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Padding(6, 14, 8, 2)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+					ui.Text(label).Style(s.FontSize(12.5), s.TextColor(a.pal.ink), s.Width(s.Fill))
+					if field.Desc != "" {
+						ui.Text(field.Desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.5))
+					}
+					if notice != "" {
+						ui.Text(notice).Style(s.FontSize(11), s.TextColor(s.Hex("#c08a2f")), s.Width(s.Fill))
+					}
+				})
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+					for _, opt := range field.Options {
+						option := opt
+						selected := option.Value == curVal
+						bg := a.pal.paper
+						border := a.pal.line
+						fg := a.pal.ink
+						hoverBg := a.pal.hover
+						if selected {
+							bg = a.pal.accent
+							border = a.pal.accent
+							fg = s.Hex("#ffffff")
+							hoverBg = a.pal.accent
+						}
+						btn := motionButton().Label(label + " " + option.Label).Style(
+							s.Height(28), s.Padding(0, 12), s.Radius(14), s.NoShrink(true),
+							s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+							s.Hover(s.Background(hoverBg)), s.Align(s.Center), s.Justify(s.Center),
+						).Children(func() {
+							ui.Text(option.Label).Style(s.FontSize(12), s.TextColor(fg), s.NoWrap(true))
+						})
+						btn.OnClick(func() {
+							if option.Value == curVal {
+								return
+							}
+							if err := writeModOption(digest, modID, field.Key, option.Value); err != nil {
+								a.petPluginMessage = "写入模组配置失败：" + err.Error()
+							} else {
+								a.petPluginMessage = ""
+							}
+							a.invalidate()
+						})
+					}
+				})
+			})
+		})
+		return
+	}
+	a.settingsRow(first, func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2), s.Padding(4, 14, 4, 2)).Children(func() {
 			ui.Text(label).Style(s.FontSize(12.5), s.TextColor(a.pal.ink), s.Width(s.Fill))
 			if field.Desc != "" {
@@ -720,28 +881,11 @@ func (a *nativeApp) pluginConfigRow(digest, modID string, field petModField, val
 			})
 		case "select":
 			if len(field.Options) > 0 {
-				hasOption := func(v string) bool {
-					for _, opt := range field.Options {
-						if opt.Value == v {
-							return true
-						}
-					}
-					return false
+				if pluginSelectUsesDropdown(field.Options) {
+					a.pluginSelectDropdown(digest, modID, field, raw)
+					break
 				}
-				rawVal := strings.TrimSpace(raw)
-				defVal := ""
-				if field.Default != nil {
-					defVal = strings.TrimSpace(fmt.Sprint(field.Default))
-				}
-				curVal := ""
-				switch {
-				case hasOption(rawVal):
-					curVal = rawVal
-				case hasOption(defVal):
-					curVal = defVal
-				default:
-					curVal = field.Options[0].Value
-				}
+				curVal := pluginSelectCurrentValue(raw, field)
 				labels := make([]string, len(field.Options))
 				values := make([]string, len(field.Options))
 				for i, opt := range field.Options {
@@ -765,6 +909,201 @@ func (a *nativeApp) pluginConfigRow(digest, modID string, field petModField, val
 		a.settingsRow(false, func() {
 			ui.Text("开关会跟随游戏内 F9 的实时状态；这里改动只决定进图时的初始常驻，重载模组后生效").Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.Padding(4, 14))
 		})
+	}
+}
+
+// pluginSelectUsesDropdown 对选项较多的 select 改用可搜索滚动下拉框，避免像 68 项奇波系列把页面铺满。
+func pluginSelectUsesDropdown(options []petModOption) bool {
+	return len(options) > 10
+}
+
+// pluginSelectDropdown 渲染带搜索和滚动的单选下拉框，复用工具箱现有玻璃弹层。
+func (a *nativeApp) pluginSelectDropdown(digest, modID string, field petModField, raw string) {
+	if a.pluginSelectOpen == nil {
+		a.pluginSelectOpen = map[string]*ui.Signal[bool]{}
+	}
+	curVal := pluginSelectCurrentValue(raw, field)
+	curLabel := curVal
+	defVal := field.Options[0].Value
+	if field.Default != nil {
+		defVal = strings.TrimSpace(fmt.Sprint(field.Default))
+	}
+	for _, opt := range field.Options {
+		if opt.Value == curVal {
+			curLabel = opt.Label
+			break
+		}
+	}
+	active := curVal != defVal
+	label := strings.TrimSpace(field.Label)
+	if label == "" {
+		label = field.Key
+	}
+	openKey := "modcfg|" + digest + "|" + modID + "|" + field.Key
+	open := a.pluginSelectOpen[openKey]
+	if open == nil {
+		open = ui.NewSignal(false)
+		a.pluginSelectOpen[openKey] = open
+	}
+
+	triggerW := float32(240)
+	bg, border := a.pal.paper, a.pal.line
+	textColor := a.pal.ink
+	if active {
+		bg, border = a.pal.accentSoft, a.pal.accent
+		textColor = a.pal.accent
+	}
+	triggerAttrs := []s.Attr{
+		s.Width(triggerW), s.Height(36), s.Padding(0, 11), s.Radius(8), s.NoShrink(true),
+		s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+	}
+	if !active {
+		triggerAttrs = append(triggerAttrs, s.Hover(s.Background(a.pal.hover)))
+	}
+	trigger := motionButton().Style(triggerAttrs...).Label("下拉选择 "+label).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
+			tAttrs := []s.Attr{s.FontSize(12.5), s.TextColor(textColor), s.Grow(1), s.MinWidth(0), s.Ellipsis(curLabel), s.NoWrap(true)}
+			if active {
+				tAttrs = append(tAttrs, s.FontWeight(s.Bold))
+			}
+			ui.Text(curLabel).Style(tAttrs...)
+			// 包一层 Dynamic，开关状态变化时只翻转箭头，避免重建整页导致弹层信号被重置而关不掉。
+			ui.Dynamic(func() {
+				a.petChevron(open.Get())
+			})
+		})
+	})
+
+	optLabels := make([]string, len(field.Options))
+	for i, opt := range field.Options {
+		optLabels[i] = opt.Label
+	}
+	panelW := max32(triggerW, min32(360, petSelectPanelWidth(optLabels, 12.5)))
+	innerW := panelW - 10
+	maxViewH := float32(280)
+	fullListH := float32(len(field.Options)*33 + 2)
+	estListH := min32(fullListH, maxViewH)
+	estPanelH := estListH + 48
+	popLayout := a.popoverLayout("select:" + openKey)
+
+	trigger.OnClick(func() {
+		next := !open.Peek()
+		for k, sig := range a.pluginSelectOpen {
+			if k != openKey && sig != nil && sig.Peek() {
+				sig.Set(false)
+			}
+		}
+		if next {
+			a.scrollState("popover:" + openKey).ScrollTo(0, 0)
+			a.prepareAnchoredPopover(popLayout, trigger, panelW, estPanelH)
+		}
+		open.Set(next)
+	})
+
+	a.anchoredPopoverDialog(trigger, open, popLayout, "plugin-select-popover", panelW, estPanelH, nil, func() {
+		querySig := ui.NewSignal("")
+		a.glassPopoverCard(panelW, 5, func() {
+			a.searchField("搜索选项", querySig, s.Width(innerW), s.Height(32), s.Radius(9), s.Padding(0, 6, 0, 9))
+			ui.Dynamic(func() {
+				q := strings.ToLower(strings.TrimSpace(querySig.Get()))
+				filtered := make([]petModOption, 0, len(field.Options))
+				for _, opt := range field.Options {
+					if q == "" || strings.Contains(strings.ToLower(opt.Label), q) || strings.Contains(strings.ToLower(opt.Value), q) {
+						filtered = append(filtered, opt)
+					}
+				}
+				if len(filtered) == 0 {
+					ui.Box().Style(s.Width(innerW), s.Height(40), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Text("没有匹配的选项").Style(s.FontSize(12), s.TextColor(a.pal.muted))
+					})
+					return
+				}
+				listH := float32(len(filtered)*33 + 2)
+				viewH := min32(listH, maxViewH)
+				ui.ScrollView().TrackScroll(a.scrollState("popover:"+openKey)).Style(s.Width(innerW), s.Height(viewH), s.MinHeight(0)).Children(func() {
+					ui.Column().Style(s.Width(innerW), s.Height(listH), s.Gap(1)).Children(func() {
+						for _, opt := range filtered {
+							option := opt
+							selected := option.Value == curVal
+							rowBG := s.RGBA(0, 0, 0, 0)
+							rowFG := a.pal.ink
+							if selected {
+								rowBG = a.pal.accentSoft
+								rowFG = a.pal.accent
+							}
+							rowAttrs := []s.Attr{
+								s.Width(innerW), s.MinHeight(32), s.Padding(7, 9), s.Radius(9), s.Gap(8),
+								s.Align(s.Center), s.Background(rowBG), s.Cursor(s.CursorPointer),
+							}
+							optTextAttrs := []s.Attr{s.FontSize(12.5), s.TextColor(rowFG), s.Grow(1), s.MinWidth(0), s.Ellipsis(option.Label), s.NoWrap(true)}
+							if selected {
+								optTextAttrs = append(optTextAttrs, s.FontWeight(s.Bold))
+							} else {
+								rowAttrs = append(rowAttrs, s.Hover(s.Background(a.pal.hover)))
+							}
+							row := ui.ButtonBase().Label(label+" "+option.Label).Style(rowAttrs...).Children(func() {
+								a.petSelectDot(selected)
+								ui.Text(option.Label).Style(optTextAttrs...)
+							})
+							row.OnClick(func() {
+								open.Set(false)
+								if option.Value == curVal {
+									return
+								}
+								if err := writeModOption(digest, modID, field.Key, option.Value); err != nil {
+									a.petPluginMessage = "写入模组配置失败：" + err.Error()
+								} else {
+									a.petPluginMessage = ""
+								}
+								a.invalidate()
+							})
+						}
+					})
+				})
+			})
+		})
+	})
+}
+
+// pluginSelectNeedsWrap 判断 select 选项是否过多或过长，避免横向分段控件挤扁左侧标题或向右裁切。
+func pluginSelectNeedsWrap(options []petModOption) bool {
+	if len(options) == 0 {
+		return false
+	}
+	if len(options) > 3 {
+		return true
+	}
+	totalRunes := 0
+	for _, opt := range options {
+		totalRunes += len([]rune(strings.TrimSpace(opt.Label)))
+	}
+	return totalRunes > 12
+}
+
+func pluginSelectCurrentValue(raw string, field petModField) string {
+	if len(field.Options) == 0 {
+		return ""
+	}
+	hasOption := func(v string) bool {
+		for _, opt := range field.Options {
+			if opt.Value == v {
+				return true
+			}
+		}
+		return false
+	}
+	rawVal := strings.TrimSpace(raw)
+	defVal := ""
+	if field.Default != nil {
+		defVal = strings.TrimSpace(fmt.Sprint(field.Default))
+	}
+	switch {
+	case hasOption(rawVal):
+		return rawVal
+	case hasOption(defVal):
+		return defVal
+	default:
+		return field.Options[0].Value
 	}
 }
 
