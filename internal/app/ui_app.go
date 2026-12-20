@@ -749,14 +749,7 @@ func (a *nativeApp) view() {
 			a.topBar()
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
-			ui.Dynamic(func() {
-				_ = a.page.Get()
-				_ = a.rev.Get()
-				if a.sidebarCollapsed != nil {
-					_ = a.sidebarCollapsed.Get()
-				}
-				a.sideBar()
-			})
+			a.sideBar()
 			ui.Box().Style(
 				s.Grow(1), s.MinWidth(0), s.Height(s.Fill),
 				s.Padding(0, contentInsetGap, contentInsetGap, 0),

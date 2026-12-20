@@ -240,48 +240,58 @@ func (a *nativeApp) sidebarTooltipOverlay() {
 
 func (a *nativeApp) sideBar() {
 	a.ensureSidebarAnim()
-	collapsed := a.sidebarCollapsed.Get()
 	widthAttr := s.Width(func() float32 { return a.sidebarWidthAnim.Get() })
 
+	// 外层侧栏容器与 ScrollView 常驻不销毁：切页只局部更新按钮选中态，
+	// 保证白色选中块共享元素滑动与宽度弹簧动画丝滑无卡顿。
 	ui.Column().Style(
 		widthAttr,
 		s.Height(s.Fill),
 		s.NoShrink(true),
-		s.Background(a.pal.sidebar),
 		s.Overflow(s.Clip),
+		s.Dynamic(func() s.Attr {
+			_ = a.rev.Get()
+			return s.Background(a.pal.sidebar)
+		}),
 	).Children(func() {
 		// 1. 导航分组列表（品牌与折叠按钮已统一至通栏顶栏左上角）
 		ui.ScrollView().Scrollbars(false).Style(
 			s.Width(s.Fill), s.Grow(1), s.MinHeight(0),
 		).Children(func() {
-			padX := float32(10)
-			if collapsed {
-				padX = 8
-			}
-			ui.Column().Style(
-				s.Width(s.Fill), s.Padding(6, padX, 12, padX), s.Gap(2),
-			).Children(func() {
-				for gi, group := range sidebarNavGroups {
-					if collapsed {
-						if gi > 0 {
-							ui.Box().Style(s.Width(s.Fill), s.Padding(6, 10)).Children(func() {
-								ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.lineSubtle))
-							})
-						}
-					} else {
-						topPad := float32(4)
-						if gi > 0 {
-							topPad = 14
-						}
-						ui.Text(group.title).Style(
-							s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(a.pal.muted),
-							s.Padding(topPad, 10, 4, 10), s.NoWrap(true), s.Opacity(0.78),
-						)
-					}
-					for _, item := range group.items {
-						a.sideNavButton(item, collapsed)
-					}
+			ui.Dynamic(func() {
+				collapsed := a.sidebarCollapsed.Get()
+				_ = a.rev.Get()
+				pillKey := "side-nav-exp"
+				padX := float32(10)
+				if collapsed {
+					pillKey = "side-nav-col"
+					padX = 8
 				}
+				ui.Column().Style(
+					s.Width(s.Fill), s.Padding(6, padX, 12, padX), s.Gap(2),
+				).Children(func() {
+					for gi, group := range sidebarNavGroups {
+						if collapsed {
+							if gi > 0 {
+								ui.Box().Style(s.Width(s.Fill), s.Padding(6, 10)).Children(func() {
+									ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.lineSubtle))
+								})
+							}
+						} else {
+							topPad := float32(4)
+							if gi > 0 {
+								topPad = 14
+							}
+							ui.Text(group.title).Style(
+								s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(a.pal.muted),
+								s.Padding(topPad, 10, 4, 10), s.NoWrap(true), s.Opacity(0.78),
+							)
+						}
+						for _, item := range group.items {
+							a.sideNavButton(item, collapsed, pillKey)
+						}
+					}
+				})
 			})
 		})
 
@@ -291,74 +301,81 @@ func (a *nativeApp) sideBar() {
 			s.Padding(8, 8, contentInsetGap+2, 8), s.Gap(4),
 			s.Align(s.Center),
 		).Children(func() {
-			a.settingsAnchor = a.sidebarSettingsButton(collapsed)
+			ui.Dynamic(func() {
+				collapsed := a.sidebarCollapsed.Get()
+				_ = a.rev.Get()
+				a.settingsAnchor = a.sidebarSettingsButton(collapsed)
+			})
 		})
 	})
 }
 
-func (a *nativeApp) sideNavButton(item sidebarNavItem, collapsed bool) {
-	selected := a.page.Get() == item.page
-	fg := a.pal.muted
-	if selected {
-		fg = a.pal.accent
-	}
-	pillBG := a.pal.paper
-	if a.dark {
-		pillBG = a.pal.surface
-	}
-
-	var style []s.Attr
-	if collapsed {
-		style = []s.Attr{
-			s.Position(s.Relative), s.Width(s.Fill), s.Height(36), s.Radius(9),
-			s.Align(s.Center), s.Justify(s.Center), s.Background(s.Transparent),
-		}
-	} else {
-		style = []s.Attr{
-			s.Position(s.Relative), s.Width(s.Fill), s.Height(35), s.Padding(0, 10), s.Radius(9),
-			s.Align(s.Center), s.Justify(s.Start), s.Gap(9), s.Background(s.Transparent),
-		}
-	}
-	if selected {
-		style = append(style, s.ZIndex(1))
-	} else {
-		style = append(style, s.Hover(s.Background(a.pal.hover), s.TextColor(a.pal.ink)))
-	}
-
-	var b ui.Element
-	b = ui.ButtonBase().Label(item.label).Style(style...)
-	if collapsed {
-		b.OnHover(func(in bool) { a.setSidebarTooltip(item.label, b, in) })
-	}
-	b.Children(func() {
+func (a *nativeApp) sideNavButton(item sidebarNavItem, collapsed bool, pillKey string) {
+	ui.Dynamic(func() {
+		selected := a.page.Get() == item.page
+		fg := a.pal.muted
 		if selected {
-			a.selectionPill("side-nav", 9, pillBG, selectionPillMotion, s.ZIndex(0), s.Shadow(pillIndicatorShadow))
-			// 左侧极细绯红指示条，强化当前定位感而不显厚重。
-			ui.Box().PassThrough(true).Style(
-				s.Position(s.Absolute), s.Left(2), s.Top(8), s.Bottom(8), s.Width(3),
-				s.Radius(999), s.Background(a.pal.accent), s.ZIndex(2),
-			)
+			fg = a.pal.accent
 		}
-		ui.Icon(item.icon).Style(
-			s.Position(s.Relative), s.ZIndex(2),
-			s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(fg),
-		)
-		if !collapsed {
-			textAttrs := []s.Attr{
-				s.Position(s.Relative), s.ZIndex(2),
-				s.FontSize(13), s.TextColor(fg), s.NoWrap(true), s.Grow(1),
+		pillBG := a.pal.paper
+		if a.dark {
+			pillBG = a.pal.surface
+		}
+
+		var style []s.Attr
+		if collapsed {
+			style = []s.Attr{
+				s.Position(s.Relative), s.Width(s.Fill), s.Height(36), s.Radius(9),
+				s.Align(s.Center), s.Justify(s.Center), s.Background(s.Transparent),
 			}
+		} else {
+			style = []s.Attr{
+				s.Position(s.Relative), s.Width(s.Fill), s.Height(35), s.Padding(0, 10), s.Radius(9),
+				s.Align(s.Center), s.Justify(s.Start), s.Gap(9), s.Background(s.Transparent),
+			}
+		}
+		if selected {
+			style = append(style, s.ZIndex(1))
+		} else {
+			style = append(style, s.Hover(s.Background(a.pal.hover), s.TextColor(a.pal.ink)))
+		}
+
+		var b ui.Element
+		b = ui.ButtonBase().Key("side-nav-btn-" + item.label).Label(item.label).Style(style...)
+		if collapsed {
+			b.OnHover(func(in bool) { a.setSidebarTooltip(item.label, b, in) })
+		}
+		b.Children(func() {
 			if selected {
-				textAttrs = append(textAttrs, s.FontWeight(s.Bold))
-			} else {
-				textAttrs = append(textAttrs, s.FontWeight(s.Medium))
+				// 绯红细指示条挂在白框内部，随选中药丸作为整体一起滑动，不再提前瞬移。
+				a.selectionPill(pillKey, 9, pillBG, selectionPillMotion, s.ZIndex(0), s.Shadow(pillIndicatorShadow)).Key("pill").Children(func() {
+					ui.Box().PassThrough(true).Style(
+						s.Position(s.Absolute), s.Left(2), s.Top(8), s.Bottom(8), s.Width(3),
+						s.Radius(999), s.Background(a.pal.accent),
+					)
+				})
 			}
-			ui.Text(item.label).Style(textAttrs...)
-		}
-	})
-	b.OnClick(func() {
-		a.clearSidebarTooltip()
-		a.setPage(item.page)
+			ui.Icon(item.icon).Style(
+				s.Position(s.Relative), s.ZIndex(2),
+				s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(fg),
+			)
+			if !collapsed {
+				textAttrs := []s.Attr{
+					s.Position(s.Relative), s.ZIndex(2),
+					s.FontSize(13), s.TextColor(fg), s.NoWrap(true), s.Grow(1),
+				}
+				if selected {
+					textAttrs = append(textAttrs, s.FontWeight(s.Bold))
+				} else {
+					textAttrs = append(textAttrs, s.FontWeight(s.Medium))
+				}
+				ui.Text(item.label).Style(textAttrs...)
+			}
+		})
+		b.OnClick(func() {
+			a.clearSidebarTooltip()
+			a.setPage(item.page)
+		})
 	})
 }
 
