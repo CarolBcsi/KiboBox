@@ -825,10 +825,7 @@ func (a *nativeApp) constBadgePalette(unlocked, full bool) (bg, fg s.Color) {
 		return a.pal.accentSoft, a.pal.accent
 	}
 	if unlocked {
-		if a.dark {
-			return s.RGBA(245, 158, 11, 0.20), s.Hex("#fbbf24")
-		}
-		return s.Hex("#fef3c7"), s.Hex("#b45309")
+		return a.pal.goldSoft, a.pal.gold
 	}
 	return a.pal.surface, a.pal.muted
 }

@@ -225,20 +225,11 @@ func (a *nativeApp) ensureToastTicker() {
 func (a *nativeApp) toastLevelColor(level ToastLevel) (mygostyle.Color, bool) {
 	switch level {
 	case ToastSuccess:
-		if a.dark {
-			return mygostyle.Hex("#34d399"), true
-		}
-		return mygostyle.Hex("#16a34a"), true
+		return a.pal.success, true
 	case ToastWarn:
-		if a.dark {
-			return mygostyle.Hex("#fbbf24"), true
-		}
-		return mygostyle.Hex("#d97706"), true
+		return a.pal.warn, true
 	case ToastError:
-		if a.dark {
-			return mygostyle.Hex("#f87171"), true
-		}
-		return mygostyle.Hex("#dc2626"), true
+		return a.pal.danger, true
 	default:
 		return mygostyle.Transparent, false
 	}

@@ -71,12 +71,13 @@ func (a *nativeApp) catalogSegmented(selected int, items []catalogSegment, onSel
 	for _, item := range items {
 		group += "|" + item.Label
 	}
-	ui.Row().Style(s.Background(a.pal.surface), s.Radius(14), s.Padding(3), s.Gap(3), s.Align(s.Center)).Children(func() {
+	track, thumb := settingsSegColors(a.dark, a.pal)
+	ui.Row().Style(s.Background(track), s.Radius(radiusCard), s.Padding(3), s.Gap(3), s.Align(s.Center)).Children(func() {
 		for i := range items {
 			index := i
 			item := items[index]
 			active := selected == index && !item.Disabled
-			attrs := []s.Attr{s.Height(30), s.Padding(0, 11), s.Radius(9), s.Align(s.Center), s.Gap(4), s.Position(s.Relative)}
+			attrs := []s.Attr{s.Height(30), s.Padding(0, 11), s.Radius(radiusControl), s.Align(s.Center), s.Gap(4), s.Position(s.Relative)}
 			var b ui.Element
 			if item.Disabled {
 				attrs = append(attrs, s.Background(s.RGBA(0, 0, 0, 0)), s.Opacity(0.45), s.Cursor(s.CursorDefault))
@@ -91,7 +92,7 @@ func (a *nativeApp) catalogSegmented(selected int, items []catalogSegment, onSel
 			}
 			b.Children(func() {
 				if active {
-					a.selectionPill(group, 9, a.pal.paper, selectionPillMotion, s.Shadow(pillIndicatorShadow)).Key("pill")
+					a.selectionPill(group, radiusControl, thumb, selectionPillMotion, s.Shadow(pillIndicatorShadow)).Key("pill")
 				}
 				labelColor := a.pal.muted
 				if active {

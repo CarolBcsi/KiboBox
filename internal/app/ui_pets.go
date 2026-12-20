@@ -75,23 +75,13 @@ func (a *nativeApp) petsPage() {
 					ui.Text(msg+a.errorSuffix(a.petsErr)).Style(s.FontSize(13), s.TextColor(a.pal.muted))
 					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 						if pluginReady {
-							collectBtn := motionButton().Style(s.Padding(7, 14), s.Radius(9), s.Background(a.pal.accentFill), s.Hover(s.Background(primaryButtonHover))).Children(func() {
-								ui.Text("立即同步数据").Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")))
-							})
-							collectBtn.OnClick(a.refreshData)
-
-							pluginBtn := motionButton().Style(s.Padding(7, 14), s.Radius(9), s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Hover(s.Background(a.pal.hover))).Children(func() {
-								ui.Text("插件设置").Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
-							})
-							pluginBtn.OnClick(func() {
+							a.uiButton("立即同步数据", uiBtnPrimary, uiBtnMD, a.refreshData)
+							a.uiButton("插件设置", uiBtnSecondary, uiBtnMD, func() {
 								a.settingsTab = settingsPagePlugins
 								a.openSettings()
 							})
 						} else {
-							pluginBtn := motionButton().Style(s.Padding(7, 14), s.Radius(9), s.Background(a.pal.accentFill), s.Hover(s.Background(primaryButtonHover))).Children(func() {
-								ui.Text("前往插件设置").Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")))
-							})
-							pluginBtn.OnClick(func() {
+							a.uiButton("前往插件设置", uiBtnPrimary, uiBtnMD, func() {
 								a.settingsTab = settingsPagePlugins
 								a.openSettings()
 							})

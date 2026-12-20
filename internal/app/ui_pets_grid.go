@@ -360,19 +360,9 @@ func (a *nativeApp) petCard(pet *nativePet, width, height float32, slot int, mat
 			ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
 				grade := petGradeLetter(pet.GradeRank)
 				if grade != "" {
-					letterBG := s.Hex("#e8efe4")
-					letterFG := s.Hex("#3c6a4f")
-					if a.dark {
-						letterBG = s.Hex("#28362c")
-						letterFG = s.Hex("#9cd0ad")
-					}
+					letterBG, letterFG := a.pal.successSoft, a.pal.success
 					if grade == "S" || grade == "SS" || grade == "SSS" {
-						letterBG = s.Hex("#f8ecd0")
-						letterFG = s.Hex("#815414")
-						if a.dark {
-							letterBG = s.Hex("#3d311c")
-							letterFG = s.Hex("#f0c476")
-						}
+						letterBG, letterFG = a.pal.goldSoft, a.pal.gold
 					}
 					ui.Box().Style(s.Padding(1, 4), s.Radius(4), s.Background(letterBG)).Children(func() {
 						ui.Text(grade).Style(s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(letterFG), s.NoWrap(true))
@@ -513,19 +503,9 @@ func (a *nativeApp) petCompactCard(pet *nativePet, width, height float32, slot i
 			ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
 				grade := petGradeLetter(pet.GradeRank)
 				if grade != "" {
-					letterBG := s.Hex("#e8efe4")
-					letterFG := s.Hex("#3c6a4f")
-					if a.dark {
-						letterBG = s.Hex("#28362c")
-						letterFG = s.Hex("#9cd0ad")
-					}
+					letterBG, letterFG := a.pal.successSoft, a.pal.success
 					if grade == "S" || grade == "SS" || grade == "SSS" {
-						letterBG = s.Hex("#f8ecd0")
-						letterFG = s.Hex("#815414")
-						if a.dark {
-							letterBG = s.Hex("#3d311c")
-							letterFG = s.Hex("#f0c476")
-						}
+						letterBG, letterFG = a.pal.goldSoft, a.pal.gold
 					}
 					ui.Box().Style(s.Padding(0, 3), s.Radius(3), s.Background(letterBG)).Children(func() {
 						ui.Text(grade).Style(s.FontSize(9), s.FontWeight(s.Bold), s.TextColor(letterFG), s.NoWrap(true))

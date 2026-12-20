@@ -302,18 +302,11 @@ func (a *nativeApp) pluginsPageHeader(digest string, manifest petPluginManifest,
 				})
 			}
 			if digest != "" && pkgErr == nil && !a.settings.PetPluginEnabled && !a.petPluginBusy && !a.petPluginRefreshing {
-				enableBtn := motionButton().Label("立即启用插件").Style(
-					s.Height(30), s.Padding(0, 12), s.Radius(9), s.NoShrink(true),
-					s.Background(a.pal.accentFill), s.Hover(s.Background(primaryButtonHover)),
-					s.Align(s.Center), s.Justify(s.Center),
-				).Children(func() {
-					ui.Text("立即启用").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")), s.NoWrap(true))
-				})
-				enableBtn.OnClick(func() { a.savePetPlugin(digest, true) })
+				a.uiButton("立即启用", uiBtnPrimary, uiBtnSM, func() { a.savePetPlugin(digest, true) }).Label("立即启用插件")
 			}
 			if digest != "" && pkgErr == nil && !a.petPluginBusy && !a.petPluginRefreshing {
 				importBtn := motionButton().Label("导入外部模组").Style(
-					s.Height(30), s.Padding(0, 12), s.Radius(9), s.NoShrink(true),
+					s.Height(28), s.Padding(0, 10), s.Radius(7), s.NoShrink(true),
 					s.Background(a.pal.accentSoft), s.Hover(s.Background(a.pal.hover)),
 					s.Align(s.Center), s.Justify(s.Center),
 				).Children(func() {
@@ -321,23 +314,9 @@ func (a *nativeApp) pluginsPageHeader(digest string, manifest petPluginManifest,
 				})
 				importBtn.OnClick(a.installPetPluginFromFile)
 
-				logsBtn := motionButton().Label("打开插件日志目录").Style(
-					s.Height(30), s.Padding(0, 11), s.Radius(9), s.NoShrink(true),
-					s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
-					s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
-				).Children(func() {
-					ui.Text("日志目录").Style(s.FontSize(12), s.TextColor(a.pal.ink), s.NoWrap(true))
-				})
-				logsBtn.OnClick(func() { a.openPetPluginLogs(digest) })
+				a.uiButton("日志目录", uiBtnSecondary, uiBtnSM, func() { a.openPetPluginLogs(digest) }).Label("打开插件日志目录")
 			}
-			settingsBtn := motionButton().Label("底座与环境设置").Style(
-				s.Height(30), s.Padding(0, 11), s.Radius(9), s.NoShrink(true),
-				s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
-				s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
-			).Children(func() {
-				ui.Text("底座与环境设置").Style(s.FontSize(12), s.TextColor(a.pal.ink), s.NoWrap(true))
-			})
-			settingsBtn.OnClick(a.openPluginSettings)
+			a.uiButton("底座与环境设置", uiBtnSecondary, uiBtnSM, a.openPluginSettings).Label("底座与环境设置")
 		})
 	})
 }
@@ -372,14 +351,7 @@ func (a *nativeApp) pluginsPageBanner(digest string, pkgErr error, taken bool) {
 	).Children(func() {
 		ui.Text(msg).Style(s.FontSize(12), s.TextColor(a.pal.warn), s.Grow(1), s.MinWidth(0), s.LineHeight(1.5))
 		if taken {
-			fixBtn := motionButton().Label("重新写入注入").Style(
-				s.Height(28), s.Padding(0, 12), s.Radius(8), s.NoShrink(true),
-				s.Background(a.pal.accentFill), s.Hover(s.Background(primaryButtonHover)),
-				s.Align(s.Center), s.Justify(s.Center),
-			).Children(func() {
-				ui.Text("重新写入").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")), s.NoWrap(true))
-			})
-			fixBtn.OnClick(a.reinstallPetGameSide)
+			a.uiButton("重新写入", uiBtnPrimary, uiBtnSM, a.reinstallPetGameSide).Label("重新写入注入")
 		}
 	})
 }
@@ -404,32 +376,18 @@ func (a *nativeApp) pluginsPageInstallGuide(digest string) {
 				return
 			}
 			if petPluginReleaseURL != "" {
-				btn := motionButton().Label("在线安装插件底座").Style(
-					s.Height(34), s.Padding(0, 16), s.Radius(10),
-					s.Background(a.pal.accentFill), s.Hover(s.Background(primaryButtonHover)),
-					s.Align(s.Center), s.Justify(s.Center),
-				).Children(func() {
-					ui.Text("在线安装").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")))
-				})
-				btn.OnClick(a.installPetPlugin)
+				a.uiButton("在线安装", uiBtnPrimary, uiBtnMD, a.installPetPlugin).Label("在线安装插件底座")
 			}
 			localBtn := motionButton().Label("本地安装插件包").Style(
-				s.Height(34), s.Padding(0, 16), s.Radius(10),
+				s.Height(32), s.Padding(0, 14), s.Radius(radiusControl),
 				s.Background(a.pal.accentSoft), s.Hover(s.Background(a.pal.hover)),
 				s.Align(s.Center), s.Justify(s.Center),
 			).Children(func() {
-				ui.Text("本地安装…").Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent))
+				ui.Text("本地安装…").Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent))
 			})
 			localBtn.OnClick(a.installPetPluginFromFile)
 
-			setBtn := motionButton().Label("前往设置配置底座").Style(
-				s.Height(34), s.Padding(0, 14), s.Radius(10),
-				s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
-				s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
-			).Children(func() {
-				ui.Text("前往设置").Style(s.FontSize(13), s.TextColor(a.pal.ink))
-			})
-			setBtn.OnClick(a.openPluginSettings)
+			a.uiButton("前往设置", uiBtnSecondary, uiBtnMD, a.openPluginSettings).Label("前往设置配置底座")
 		})
 	})
 }

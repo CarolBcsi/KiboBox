@@ -559,7 +559,7 @@ func (a *nativeApp) guideCandidateRow(row guideCandidateOutput) {
 						} else if talent.Effect != nil {
 							text += fmt.Sprintf(" · %s %g%%", talent.Effect.Label, talent.Effect.Percent)
 						}
-						ui.Text(text).Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(s.Hex("#2f6b47")), s.NoWrap(true), s.Padding(1, 5), s.Radius(5), s.Background(s.Hex("#e4f0e8"))).Tooltip(talent.Desc)
+						ui.Text(text).Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(a.pal.success), s.NoWrap(true), s.Padding(1, 5), s.Radius(5), s.Background(a.pal.successSoft)).Tooltip(talent.Desc)
 					}
 				})
 			}

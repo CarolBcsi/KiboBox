@@ -137,3 +137,19 @@ func (a *nativeApp) glassPopoverSpec() glassSurfaceSpec {
 		shadow:   s.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: 0, Color: s.RGBA(0, 0, 0, 0.16)},
 	}
 }
+
+// glassFloatingCardSpec 统一顶栏轻浮卡片（体力/周常等）的通透 Liquid Glass 外壳参数。
+func (a *nativeApp) glassFloatingCardSpec() glassSurfaceSpec {
+	if a.dark {
+		return glassSurfaceSpec{
+			material: glass.Glass{Style: glass.Regular, Tint: s.RGBA(22, 24, 30, 0.55), Clarity: 0.65},
+			border:   s.RGBA(255, 255, 255, 0.18),
+			shadow:   s.BoxShadow{X: 0, Y: 18, Blur: 44, Color: s.RGBA(0, 0, 0, 0.45)},
+		}
+	}
+	return glassSurfaceSpec{
+		material: glass.Glass{Style: glass.Regular, Tint: s.RGBA(250, 251, 255, 0.42), Clarity: 0.65},
+		border:   s.RGBA(255, 255, 255, 0.78),
+		shadow:   s.BoxShadow{X: 0, Y: 16, Blur: 40, Color: s.RGBA(0, 0, 0, 0.20)},
+	}
+}

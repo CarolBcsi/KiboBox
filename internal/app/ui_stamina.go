@@ -5,7 +5,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -495,22 +494,11 @@ func (a *nativeApp) staminaModal() {
 			),
 		).Label("stamina-popover")
 		panel.Children(func() {
-			tint := s.RGBA(250, 251, 255, 0.42)
-			border := s.RGBA(255, 255, 255, 0.78)
-			shadow := s.BoxShadow{X: 0, Y: 16, Blur: 40, Color: s.RGBA(0, 0, 0, 0.20)}
-			if a.dark {
-				tint = s.RGBA(22, 24, 30, 0.55)
-				border = s.RGBA(255, 255, 255, 0.18)
-				shadow = s.BoxShadow{X: 0, Y: 18, Blur: 44, Color: s.RGBA(0, 0, 0, 0.45)}
-			}
+			spec := a.glassFloatingCardSpec()
 			ui.Column().Style(
-				s.Width(s.Fill), s.Radius(18), s.Overflow(s.Clip),
-				s.BorderWidth(1), s.BorderColor(border), s.Shadow(shadow),
-			).Material(glass.Glass{
-				Style:   glass.Regular,
-				Tint:    tint,
-				Clarity: 0.65,
-			}).Children(func() {
+				s.Width(s.Fill), s.Radius(radiusDialog), s.Overflow(s.Clip),
+				s.BorderWidth(1), s.BorderColor(spec.border), s.Shadow(spec.shadow),
+			).Material(spec.material).Children(func() {
 				ui.Column().Style(
 					s.Width(s.Fill),
 					ui.Animate(settingsBodyFadeMotion),

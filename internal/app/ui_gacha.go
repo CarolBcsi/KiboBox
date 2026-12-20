@@ -395,36 +395,23 @@ func (a *nativeApp) gachaPage() {
 					ui.Text(sub).Style(s.FontSize(12), s.TextColor(a.pal.muted))
 				})
 				ui.Box().Style(s.Grow(1))
-				// 视图切换：卡池总览 / 历史明细（带滑动药丸动画）
-				ui.Row().Style(s.Background(a.pal.surface), s.Radius(10), s.Padding(3), s.Gap(2)).Children(func() {
-					modes := []string{"卡池总览", "历史明细"}
-					for i, label := range modes {
-						idx := i
-						active := a.gachaState.viewMode == idx
-						mfg := a.pal.muted
-						if active {
-							mfg = a.pal.ink
-						}
-						b := ui.ButtonBase().Style(
-							s.Height(28), s.Padding(0, 12), s.Radius(8),
-							s.Position(s.Relative), s.Align(s.Center), s.Justify(s.Center),
-						).Children(func() {
-							if active {
-								a.selectionPill("gacha-view-mode", 8, a.pal.paper, selectionPillMotion,
-									s.ZIndex(0), s.Shadow(pillIndicatorShadow)).Key("pill")
-							}
-							ui.Text(label).Style(
-								s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(mfg),
-								s.NoWrap(true), s.Position(s.Relative), s.ZIndex(1),
-							)
-						})
-						b.OnClick(func() {
-							if a.gachaState.viewMode != idx {
-								a.gachaState.viewMode = idx
-								a.gachaState.pageIndex = 0
-								a.invalidate()
-							}
-						})
+				// 视图切换：卡池总览 / 历史明细（复用全站统一分段控件）
+				activeKey := "overview"
+				if a.gachaState.viewMode == 1 {
+					activeKey = "history"
+				}
+				a.uiSegmented("gacha-view-mode", []uiSegmentItem{
+					{Key: "overview", Label: "卡池总览"},
+					{Key: "history", Label: "历史明细"},
+				}, activeKey, func(key string) {
+					idx := 0
+					if key == "history" {
+						idx = 1
+					}
+					if a.gachaState.viewMode != idx {
+						a.gachaState.viewMode = idx
+						a.gachaState.pageIndex = 0
+						a.invalidate()
 					}
 				})
 				a.gachaSecondaryButton("导入", a.importGachaJSON)
@@ -1118,33 +1105,21 @@ func gachaLuckColors(tag string) (fg, bg s.Color) {
 }
 
 func (a *nativeApp) gachaPrimaryButton(label string, enabled bool, onClick func()) {
-	bg := a.pal.accent
 	if !enabled {
-		bg = a.pal.muted
+		ui.Box().Style(
+			s.Height(32), s.Padding(0, 13), s.Radius(radiusControl),
+			s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
+			s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Opacity(0.55),
+		).Children(func() {
+			ui.Text(label).Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(a.pal.muted), s.NoWrap(true))
+		})
+		return
 	}
-	btn := motionButton().Style(
-		s.Height(32), s.Padding(0, 14), s.Radius(9),
-		s.Background(bg), s.Align(s.Center), s.NoShrink(true),
-	).Children(func() {
-		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(s.RGB(255, 255, 255)), s.NoWrap(true))
-	})
-	if enabled && onClick != nil {
-		btn.OnClick(onClick)
-	}
+	a.uiButton(label, uiBtnPrimary, uiBtnMD, onClick)
 }
 
 func (a *nativeApp) gachaSecondaryButton(label string, onClick func()) {
-	btn := motionButton().Style(
-		s.Height(32), s.Padding(0, 12), s.Radius(9),
-		s.Background(a.pal.paper), s.BorderColor(a.pal.line), s.BorderWidth(1),
-		s.Align(s.Center), s.NoShrink(true),
-		s.Hover(s.Background(a.pal.hover)),
-	).Children(func() {
-		ui.Text(label).Style(s.FontSize(12), s.TextColor(a.pal.ink), s.NoWrap(true))
-	})
-	if onClick != nil {
-		btn.OnClick(onClick)
-	}
+	a.uiButton(label, uiBtnSecondary, uiBtnMD, onClick)
 }
 
 func (a *nativeApp) gachaPageButton(label string, enabled bool, onClick func()) {

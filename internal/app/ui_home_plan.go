@@ -615,12 +615,7 @@ func (a *nativeApp) productionDialog() {
 				})
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
 					ui.Text("这些加成同样作用于作物与推荐。").Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Grow(1))
-					done := motionButton().Style(s.Padding(7, 14), s.Radius(9), s.Background(a.pal.accentFill), s.Hover(s.Background(primaryButtonHover))).Children(func() {
-						ui.Text("完成").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(s.Hex("#ffffff")))
-					})
-					done.OnClick(func() {
-						a.applyProduction()
-					})
+					a.uiButton("完成", uiBtnPrimary, uiBtnMD, a.applyProduction)
 				})
 			})
 		})

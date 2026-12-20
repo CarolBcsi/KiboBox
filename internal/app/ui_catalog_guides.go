@@ -361,7 +361,7 @@ func (a *nativeApp) guideKibo(id string, owned map[int]int) {
 		a.catalogPicture(item, 28, 28)
 		ui.Text(item.Name).Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.NoWrap(true))
 		if count > 0 {
-			ui.Textf("已有 %d", count).Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.NoWrap(true), s.TextColor(s.Hex("#2f6b47")), s.Padding(1, 5), s.Radius(5), s.Background(s.Hex("#e4f0e8")))
+			ui.Textf("已有 %d", count).Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.NoWrap(true), s.TextColor(a.pal.success), s.Padding(1, 5), s.Radius(5), s.Background(a.pal.successSoft))
 		}
 	})
 	button.OnClick(func() {

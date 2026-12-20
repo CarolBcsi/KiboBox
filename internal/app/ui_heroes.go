@@ -602,11 +602,7 @@ func (a *nativeApp) heroGradeTag(grade int) {
 		bg, fg = a.pal.accentSoft, a.pal.accent
 		bold = true
 	} else if grade > 0 {
-		if a.dark {
-			bg, fg = s.RGBA(245, 158, 11, 0.18), s.Hex("#fbbf24")
-		} else {
-			bg, fg = s.Hex("#fef3c7"), s.Hex("#b45309")
-		}
+		bg, fg = a.pal.goldSoft, a.pal.gold
 		bold = true
 	}
 	attrs := []s.Attr{s.FontSize(10), s.TextColor(fg), s.NoWrap(true)}
@@ -788,15 +784,9 @@ func (a *nativeApp) heroBoundPetCard(r heroRow) {
 					s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(a.pal.muted), s.NoWrap(true),
 				)
 				if grade := petGradeLetter(pet.GradeRank); grade != "" {
-					letterBG, letterFG := s.Hex("#e8efe4"), s.Hex("#3c6a4f")
-					if a.dark {
-						letterBG, letterFG = s.Hex("#28362c"), s.Hex("#9cd0ad")
-					}
+					letterBG, letterFG := a.pal.successSoft, a.pal.success
 					if grade == "S" || grade == "SS" || grade == "SSS" {
-						letterBG, letterFG = s.Hex("#f8ecd0"), s.Hex("#815414")
-						if a.dark {
-							letterBG, letterFG = s.Hex("#3d311c"), s.Hex("#f0c476")
-						}
+						letterBG, letterFG = a.pal.goldSoft, a.pal.gold
 					}
 					ui.Box().Style(s.Padding(1, 5), s.Radius(4), s.Background(letterBG), s.NoShrink(true)).Children(func() {
 						ui.Text(grade).Style(s.FontSize(9.5), s.FontWeight(s.Bold), s.TextColor(letterFG), s.NoWrap(true))
