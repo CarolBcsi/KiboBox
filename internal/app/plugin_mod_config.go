@@ -195,6 +195,12 @@ func readPetModConfig(digest, id string) (petModConfig, bool) {
 	}
 	modDir := filepath.Join(dir, "runtime", "mods", id)
 	raw, err := os.ReadFile(filepath.Join(modDir, "config.ui.json"))
+	if err != nil {
+		if compat, ok := modConfigCompatDescriptors[id]; ok {
+			raw = []byte(compat)
+			err = nil
+		}
+	}
 	if err != nil || len(raw) > 256<<10 {
 		return petModConfig{}, false
 	}

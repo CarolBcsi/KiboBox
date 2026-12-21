@@ -363,6 +363,78 @@ func TestPluginConfigNumberInputSupportsValuesBeyondPresets(t *testing.T) {
 	}
 }
 
+// TestPluginConfigUidDisplayCompatDescriptor 覆盖未自带 config.ui.json 的第三方
+// uid.display 模组：应使用内置兼容配置页，读写原版管理器的 mode/custom_uid/name_enabled/custom_name。
+func TestPluginConfigUidDisplayCompatDescriptor(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("75", 32)
+	modID := "uid.display"
+	dir := writeModConfigFixture(t, digest, modID, `{"schema":1,"fields":[{"key":"dummy","type":"text","label":"dummy"}]}`)
+	if err := os.Remove(filepath.Join(dir, "runtime", "mods", modID, "config.ui.json")); err != nil {
+		t.Fatal(err)
+	}
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := expandModConfig(t, app)
+
+	for _, want := range []string{
+		"UID 显示模式", "原始显示", "隐藏 UID", "自定义 UID",
+		"自定义玩家名称", "执行 恢复原始显示",
+	} {
+		if !tester.HasText(want) {
+			t.Fatalf("缺少 UID 配置页内容：%s", want)
+		}
+	}
+	if tester.HasText("该模组无需额外配置") {
+		t.Fatalf("uid.display 不应显示为无需配置")
+	}
+	if tester.HasText("显示名称") {
+		t.Fatalf("未开启自定义名称时不应显示名称输入项")
+	}
+
+	if err := tester.Click("自定义 UID"); err != nil {
+		t.Fatalf("切换自定义 UID 失败：%v", err)
+	}
+	tester.Advance(200 * time.Millisecond)
+	if err := tester.Focus("配置文本 自定义 UID"); err != nil {
+		t.Fatalf("聚焦自定义 UID 输入失败：%v", err)
+	}
+	tester.Key(ui.Ctrl, ui.KeyA)
+	tester.Type("000123")
+	tester.Key(0, ui.KeyEnter)
+	tester.Advance(200 * time.Millisecond)
+
+	if err := tester.Click("选项开关 cfg|" + digest + "|" + modID + "|name_enabled"); err != nil {
+		t.Fatalf("开启自定义玩家名称失败：%v", err)
+	}
+	tester.Advance(200 * time.Millisecond)
+	if !tester.HasText("显示名称") {
+		t.Fatalf("开启自定义玩家名称后应显示名称输入项")
+	}
+	if err := tester.Focus("配置文本 显示名称"); err != nil {
+		t.Fatalf("聚焦显示名称输入失败：%v", err)
+	}
+	tester.Type("小玉")
+	tester.Key(0, ui.KeyEnter)
+	tester.Advance(200 * time.Millisecond)
+
+	iniPath := filepath.Join(dir, "runtime", "config", modID+".ini")
+	opts := readModOptions(iniPath)
+	if opts["mode"] != "custom" || opts["custom_uid"] != "000123" || opts["name_enabled"] != "true" || opts["custom_name"] != "小玉" {
+		t.Fatalf("uid.display 配置写入异常：%v", opts)
+	}
+
+	if err := tester.Click("执行 恢复原始显示"); err != nil {
+		t.Fatalf("点击恢复原始显示失败：%v", err)
+	}
+	tester.Advance(200 * time.Millisecond)
+	opts = readModOptions(iniPath)
+	if opts["mode"] != "original" || opts["name_enabled"] != "false" {
+		t.Fatalf("恢复原始显示写入异常：%v", opts)
+	}
+}
+
 // TestPluginConfigHotkeyWritesModifiers 覆盖热键字段的修饰键读写。
 func TestPluginConfigHotkeyWritesModifiers(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
