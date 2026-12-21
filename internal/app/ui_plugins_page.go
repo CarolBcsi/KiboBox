@@ -54,6 +54,26 @@ func (a *nativeApp) openPluginsWorkbench() {
 	a.invalidate()
 }
 
+func (a *nativeApp) openPluginModWorkbench(modID string) {
+	if id := strings.TrimSpace(modID); id != "" {
+		a.pluginSelectedModID = id
+	}
+	a.openPluginsWorkbench()
+}
+
+func (a *nativeApp) openHomeSeedsWarehouse() {
+	if a.settingsOpen != nil && a.settingsOpen.Peek() {
+		a.settingsOpen.Set(false)
+	}
+	a.homeState.tab = 2
+	a.homeState.seedView = 0
+	if a.homeState.seedViewSig != nil {
+		a.homeState.seedViewSig.Set(0)
+	}
+	a.setPage(nativePageHome)
+	a.invalidate()
+}
+
 func (a *nativeApp) modStateColor(state string, enabled bool) s.Color {
 	switch state {
 	case "active", "running", "hidden", "idle":
@@ -708,6 +728,20 @@ func (a *nativeApp) pluginsDetailHeader(digest string, item petModInfo, rt petMo
 				ui.Text(stateText).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
 				ui.Text("·").Style(s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
 				ui.Text(liveMsg).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Grow(1), s.MinWidth(0), s.LineHeight(1.4))
+				if item.ID == seedKeeperModID {
+					jumpBtn := motionButton().Label("前往烹饪-种子").Style(
+						s.Height(24), s.Padding(0, 10), s.Radius(999), s.NoShrink(true),
+						s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line),
+						s.Hover(s.Background(a.pal.accentSoft), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.45))),
+						s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+					).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(3)).Children(func() {
+							ui.Text("查看种子库").Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent), s.NoWrap(true))
+							ui.Text("›").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.Margin(0, 0, 1, 0), s.NoWrap(true))
+						})
+					})
+					jumpBtn.OnClick(a.openHomeSeedsWarehouse)
+				}
 			})
 		}
 

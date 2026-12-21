@@ -1004,12 +1004,19 @@ func (a *nativeApp) seedForecastHeaderControls(board seedBoardData) {
 				if fc.LowStarFirst {
 					ruleLabel = "托管 · 低星优先"
 				}
-				ui.Box().Style(
-					s.Padding(4, 10), s.Radius(999),
-					s.Background(mixColor(s.Hex("#1f7a4c"), a.pal.paper, 0.10)),
-					s.BorderWidth(1), s.BorderColor(mixColor(s.Hex("#1f7a4c"), a.pal.line, 0.30)),
-				).Children(func() {
-					ui.Text(ruleLabel).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(s.Hex("#1f7a4c")), s.NoWrap(true))
+				green := s.Hex("#1f7a4c")
+				motionButton().Key("seed-managed-rule-jump").Label("前往种子仓托管设置").Style(
+					s.Padding(4, 10), s.Radius(999), s.Cursor(s.CursorPointer),
+					s.Background(mixColor(green, a.pal.paper, 0.10)),
+					s.BorderWidth(1), s.BorderColor(mixColor(green, a.pal.line, 0.30)),
+					s.Hover(s.Background(mixColor(green, a.pal.paper, 0.18)), s.BorderColor(mixColor(green, a.pal.line, 0.48))),
+				).OnClick(func() {
+					a.openPluginModWorkbench(seedKeeperModID)
+				}).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+						ui.Text(ruleLabel).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(green), s.NoWrap(true))
+						ui.Text("›").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(green), s.Margin(0, 0, 1, 0), s.NoWrap(true))
+					})
 				})
 			} else {
 				// 「优先播种高星」紧凑开关（还原游戏右下角选项）
