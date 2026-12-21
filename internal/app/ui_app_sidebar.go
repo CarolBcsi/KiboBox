@@ -262,30 +262,17 @@ func (a *nativeApp) sideBar() {
 				collapsed := a.sidebarCollapsed.Get()
 				_ = a.rev.Get()
 				pillKey := "side-nav-exp"
-				padX := float32(10)
 				if collapsed {
 					pillKey = "side-nav-col"
-					padX = 8
 				}
 				ui.Column().Style(
-					s.Width(s.Fill), s.Padding(6, padX, 12, padX), s.Gap(2),
+					s.Width(s.Fill), s.Padding(6, 8, 12, 8), s.Gap(2),
 				).Children(func() {
 					for gi, group := range sidebarNavGroups {
-						if collapsed {
-							if gi > 0 {
-								ui.Box().Style(s.Width(s.Fill), s.Padding(6, 10)).Children(func() {
-									ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.lineSubtle))
-								})
-							}
-						} else {
-							topPad := float32(4)
-							if gi > 0 {
-								topPad = 14
-							}
-							ui.Text(group.title).Style(
-								s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(a.pal.muted),
-								s.Padding(topPad, 10, 4, 10), s.NoWrap(true), s.Opacity(0.78),
-							)
+						if gi > 0 {
+							ui.Box().Style(s.Width(s.Fill), s.Padding(6, 10)).Children(func() {
+								ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.lineSubtle))
+							})
 						}
 						for _, item := range group.items {
 							a.sideNavButton(item, collapsed, pillKey)
@@ -322,6 +309,7 @@ func (a *nativeApp) sideNavButton(item sidebarNavItem, collapsed bool, pillKey s
 			pillBG = a.pal.surface
 		}
 
+		// 展开与折叠保持完全一致的 36px 行高和 22px 图标左起坐标，切换时零跳动。
 		var style []s.Attr
 		if collapsed {
 			style = []s.Attr{
@@ -330,8 +318,8 @@ func (a *nativeApp) sideNavButton(item sidebarNavItem, collapsed bool, pillKey s
 			}
 		} else {
 			style = []s.Attr{
-				s.Position(s.Relative), s.Width(s.Fill), s.Height(35), s.Padding(0, 10), s.Radius(9),
-				s.Align(s.Center), s.Justify(s.Start), s.Gap(9), s.Background(s.Transparent),
+				s.Position(s.Relative), s.Width(s.Fill), s.Height(36), s.Padding(0, 10, 0, 14), s.Radius(9),
+				s.Align(s.Center), s.Justify(s.Start), s.Gap(10), s.Background(s.Transparent),
 			}
 		}
 		if selected {
@@ -384,14 +372,14 @@ func (a *nativeApp) sidebarSettingsButton(collapsed bool) ui.Element {
 	if collapsed {
 		var b ui.Element
 		b = motionButton().Label("设置").Style(
-			s.Position(s.Relative), s.Width(40), s.Height(36), s.Radius(9),
+			s.Position(s.Relative), s.Width(s.Fill), s.Height(36), s.Radius(9),
 			s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
 			s.Hover(s.Background(a.pal.hover)),
 		).Children(func() {
-			ui.Icon(iconGear).Style(s.Width(17), s.Height(17), s.TextColor(a.pal.muted))
+			ui.Icon(iconGear).Style(s.Width(16), s.Height(16), s.TextColor(a.pal.muted))
 			if showDot {
 				ui.Box().Style(
-					s.Position(s.Absolute), s.Top(6), s.Right(6),
+					s.Position(s.Absolute), s.Top(6), s.Right(8),
 					s.Width(7), s.Height(7), s.Radius(999), s.Background(a.pal.success),
 				)
 			}
@@ -405,8 +393,8 @@ func (a *nativeApp) sidebarSettingsButton(collapsed bool) ui.Element {
 	}
 
 	b := motionButton().Label("设置").Style(
-		s.Width(s.Fill), s.Height(36), s.Padding(0, 10), s.Radius(9),
-		s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Start), s.Gap(9),
+		s.Width(s.Fill), s.Height(36), s.Padding(0, 10, 0, 14), s.Radius(9),
+		s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Start), s.Gap(10),
 		s.Hover(s.Background(a.pal.hover)),
 	).Children(func() {
 		ui.Icon(iconGear).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(a.pal.muted))

@@ -260,7 +260,9 @@ func (a *nativeApp) pluginsPageHeader(digest string, manifest petPluginManifest,
 		// 右侧快捷操作（含多区服一键互斥切换胶囊）
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			if len(availRegions) >= 2 && !a.petPluginBusy && !a.petPluginRefreshing {
-				regionPillKey := "plugins-region-switch"
+				// 将内容区宽度编入 Match Key：同宽下点击切区服依然丝滑滑动，
+				// 窗口缩放或侧边栏展开/收起导致右对齐位置变化时则直接静态贴合，不再滞后乱飞。
+				regionPillKey := fmt.Sprintf("plugins-region-switch@%.0f", a.contentWidth())
 				ui.Row().Style(
 					s.Height(30), s.Padding(2), s.Radius(9), s.NoShrink(true),
 					s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),

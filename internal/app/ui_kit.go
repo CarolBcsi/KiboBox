@@ -730,6 +730,7 @@ type uiSegmentItem struct {
 
 func (a *nativeApp) uiSegmented(pillKey string, items []uiSegmentItem, activeKey string, onSelect func(string)) {
 	track, thumb := settingsSegColors(a.dark, a.pal)
+	scopedPillKey := fmt.Sprintf("%s@%.0f", pillKey, a.contentWidth())
 	ui.Row().Style(s.Background(track), s.Radius(10), s.Padding(3), s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 		for _, item := range items {
 			it := item
@@ -752,7 +753,7 @@ func (a *nativeApp) uiSegmented(pillKey string, items []uiSegmentItem, activeKey
 			}
 			b := ui.ButtonBase().Label(it.Label).Style(btnStyle...).Children(func() {
 				if selected {
-					a.selectionPill(pillKey, 7, thumb, selectionPillMotion, s.ZIndex(0), s.Shadow(pillIndicatorShadow))
+					a.selectionPill(scopedPillKey, 7, thumb, selectionPillMotion, s.ZIndex(0), s.Shadow(pillIndicatorShadow))
 				}
 				ui.Text(it.Label).Style(textAttrs...)
 			})
