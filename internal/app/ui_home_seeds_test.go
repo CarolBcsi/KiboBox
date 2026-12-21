@@ -470,7 +470,8 @@ func TestBuildSeedBoardAndForecastManagedLive(t *testing.T) {
 }
 
 // TestSimulateSeedKeeperForecastStarlessSharesOneStarTier 验证小玉侧托管预测与插件排序一致：
-// 无星级云棉/月麻与 1★ 同档，按 fallback 列表顺序排在 1★ 水灵瓜之前，高于 2★ 的种子仍靠前。
+// 无星云棉与 1★ 同档，按 fallback 列表顺序排在 1★ 水灵瓜之前，高于 2★ 的种子仍靠前；
+// 月麻即使排在 fallback 列表第一也固定垫底，不受低星优先模式影响。
 func TestSimulateSeedKeeperForecastStarlessSharesOneStarTier(t *testing.T) {
 	now := time.Unix(1766300000, 0)
 	row := &cookSeedRow{Seed: &nativeSeed{GrowMinutes: 60, Fields: []string{"旱田", "良田"}}}
@@ -494,7 +495,7 @@ func TestSimulateSeedKeeperForecastStarlessSharesOneStarTier(t *testing.T) {
 			StarPriority:  priority,
 			AutoClaim:     &autoClaim,
 			TargetCrops:   nil,
-			FallbackCrops: []string{"12", "9", "11"}, // 云棉 → 水灵瓜 → 月麻
+			FallbackCrops: []string{"11", "12", "9"}, // 月麻（固定垫底）→ 云棉 → 水灵瓜
 		}
 		fc := simulateSeedKeeperForecast(board, sk, 1, 0, nil, nil, 0, 0, 0, seedFarmBuffs{}, now)
 		if len(fc.Slots) != len(want) {
@@ -516,8 +517,8 @@ func TestSimulateSeedKeeperForecastStarlessSharesOneStarTier(t *testing.T) {
 	assertOrder("low", [][2]any{
 		{"云棉", 0},
 		{"水灵瓜", 1},
-		{"月麻", 0},
 		{"水灵瓜", 2},
+		{"月麻", 0},
 	})
 }
 

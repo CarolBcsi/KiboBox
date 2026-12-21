@@ -773,8 +773,11 @@ func simulateSeedWarehouse(
 	return out
 }
 
-// seedKeeperStarTier 把无星级种子（星等 0，如云棉、月麻）归入 1★ 同档：
+const seedKeeperBottomCropID = 11 // 月麻固定垫底
+
+// seedKeeperStarTier 把无星云棉（星等 0）归入 1★ 同档：
 // 高星优先时排在 2★ 及以上之后，低星优先时与 1★ 同处最低档；同档再按作物列表顺序。
+// 月麻（cropID=11）在排序时单独固定到最底，不受星级模式和列表顺序影响。
 func seedKeeperStarTier(star int) int {
 	if star <= 0 {
 		return 1
@@ -883,6 +886,11 @@ func simulateSeedKeeperForecast(
 	sortPhase := func(list []*pooledSeed) {
 		sort.SliceStable(list, func(i, j int) bool {
 			a, b := list[i], list[j]
+			aBottom := a.cropID == seedKeeperBottomCropID
+			bBottom := b.cropID == seedKeeperBottomCropID
+			if aBottom != bBottom {
+				return bBottom
+			}
 			at, bt := seedKeeperStarTier(a.star), seedKeeperStarTier(b.star)
 			if at != bt {
 				if lowFirst {
