@@ -55,37 +55,80 @@ func TestWeeklyHelpers(t *testing.T) {
 		}
 	}
 
-	app := newNativeApp(buildInfo{}, false)
-	c5, c4, c2, c3 := 5, 4, 2, 3
-	dec12 := time.Date(2026, 12, 12, 23, 23, 0, 0, time.Local) // 第 5 轮
-	if rem, ok := app.rareKiboRemain("500220", &c5, dec12); !ok || rem != 0 {
-		t.Fatalf("rareKiboRemain(5, dec12) = (%d, %v), want (0, true)", rem, ok)
-	}
-	if rem, ok := app.rareKiboRemain("500220", &c4, dec12); !ok || rem != 1 {
-		t.Fatalf("rareKiboRemain(4, dec12) = (%d, %v), want (1, true)", rem, ok)
+	// 官方周期键校验（UTC+8，对齐游戏 MapStore.BuildMythicalPetExploreTipCycleKey）
+	for _, tc := range []struct {
+		t    time.Time
+		want string
+	}{
+		{time.Date(2026, 12, 20, 23, 0, 0, 0, rareKiboServerLoc), "20261217"},
+		{time.Date(2026, 12, 21, 3, 59, 0, 0, rareKiboServerLoc), "20261217"},
+		{time.Date(2026, 12, 21, 4, 0, 0, 0, rareKiboServerLoc), "20261221"},
+		{time.Date(2026, 12, 21, 19, 48, 0, 0, rareKiboServerLoc), "20261221"},
+		{time.Date(2026, 12, 24, 3, 59, 0, 0, rareKiboServerLoc), "20261221"},
+		{time.Date(2026, 12, 24, 4, 0, 0, 0, rareKiboServerLoc), "20261224"},
+	} {
+		if got := currentRareKiboCycleKey(tc.t); got != tc.want {
+			t.Fatalf("currentRareKiboCycleKey(%v) = %q, want %q", tc.t, got, tc.want)
+		}
 	}
 
-	// 漏抓场景：第 4 轮末记录为 2；第 5 轮先抓成 3 再开工具箱，跨轮继承基线 2 -> 应识别为 0/1。
+	app := newNativeApp(buildInfo{}, false)
 	t.Setenv("LOCALAPPDATA", t.TempDir())
-	dec09 := time.Date(2026, 12, 9, 18, 0, 0, 0, time.Local) // 第 4 轮
+
+	// 1. 新版官方 MapStore 权威数据源：哪怕 obtainCount >= cycles 或上周抓过，只要 cycle != 当前周期就仍是可星结；
+	//    一旦 cycle == 当前周期就立即判已星结；跨过下一次周一/周四 04:00 自动离线翻回可星结。
+	c9 := 9
+	mon21 := time.Date(2026, 12, 21, 19, 48, 0, 0, rareKiboServerLoc)
+	thu24 := time.Date(2026, 12, 24, 4, 1, 0, 0, rareKiboServerLoc)
+	wkOfficial := &nativeWeekly{
+		MythicalReady:          true,
+		NebulaObtainCount:      &c9,
+		VelvetObtainCount:      &c9,
+		NebulaMythicalUnlocked: true,
+		NebulaMythicalCycle:    "20261221",
+		NebulaMythicalCanShow:  false,
+		VelvetMythicalUnlocked: true,
+		VelvetMythicalCycle:    "20261217",
+		VelvetMythicalCanShow:  true,
+		CollectedAt:            mon21.Unix(),
+	}
+	if rem, ok := app.rareKiboRemain(wkOfficial, "500220", &c9, mon21); !ok || rem != 0 {
+		t.Fatalf("official nebula processed this cycle = (%d, %v), want (0, true)", rem, ok)
+	}
+	if rem, ok := app.rareKiboRemain(wkOfficial, "500313", &c9, mon21); !ok || rem != 1 {
+		t.Fatalf("official velvet old cycle (even with obtainCount=9) = (%d, %v), want (1, true)", rem, ok)
+	}
+	// 离线跨过周四 04:00 后，星云伊欧也应自动翻回可星结
+	if rem, ok := app.rareKiboRemain(wkOfficial, "500220", &c9, thu24); !ok || rem != 1 {
+		t.Fatalf("official nebula after Thu 04:00 reset = (%d, %v), want (1, true)", rem, ok)
+	}
+
+	// 2. 老版插件快照回退：去掉 cur >= cycles 误判与跨轮把上一轮晚抓误算成本轮的缺陷。
+	c2, c3, c8 := 2, 3, 8
+	dec09 := time.Date(2026, 12, 9, 18, 0, 0, 0, rareKiboServerLoc) // 第 4 轮
+	dec12 := time.Date(2026, 12, 12, 23, 23, 0, 0, rareKiboServerLoc) // 第 5 轮
+	dec14 := time.Date(2026, 12, 14, 4, 5, 0, 0, rareKiboServerLoc)   // 第 6 轮
 	app.inventory = &nativeInventory{
 		PlayerName: "测试账号",
-		Weekly:     &nativeWeekly{NebulaObtainCount: &c2},
+		Weekly:     &nativeWeekly{NebulaObtainCount: &c2, CollectedAt: dec09.Unix()},
 	}
 	app.syncRareKiboBaselines(dec09)
-	if rem, ok := app.rareKiboRemain("500220", &c2, dec09); !ok || rem != 1 {
-		t.Fatalf("cycle 4 before catch = (%d, %v), want (1, true)", rem, ok)
-	}
+	// 本轮内从 2 增到 3 -> 应识别为已星结
 	app.inventory.Weekly.NebulaObtainCount = &c3
-	app.syncRareKiboBaselines(dec12)
-	if rem, ok := app.rareKiboRemain("500220", &c3, dec12); !ok || rem != 0 {
-		t.Fatalf("cycle 5 after catch-before-open = (%d, %v), want (0, true)", rem, ok)
+	app.syncRareKiboBaselines(dec09.Add(time.Hour))
+	if rem, ok := app.rareKiboRemain(app.inventory.Weekly, "500220", &c3, dec09.Add(time.Hour)); !ok || rem != 0 {
+		t.Fatalf("legacy same-cycle increment = (%d, %v), want (0, true)", rem, ok)
 	}
-	// 到第 6 轮（周一 04:00 后）仍为 3，自动重置为 1/1。
-	dec14 := time.Date(2026, 12, 14, 4, 5, 0, 0, time.Local) // 第 6 轮
+	// 跨轮进入第 5 轮时即便期间由 3 变 8（如上一轮抓完未同步或孵蛋多拿），也不再误判为本轮已星结
+	app.inventory.Weekly = &nativeWeekly{NebulaObtainCount: &c8, CollectedAt: dec12.Unix()}
+	app.syncRareKiboBaselines(dec12)
+	if rem, ok := app.rareKiboRemain(app.inventory.Weekly, "500220", &c8, dec12); !ok || rem != 1 {
+		t.Fatalf("legacy cross-cycle reset with high obtainCount = (%d, %v), want (1, true)", rem, ok)
+	}
+	// 到第 6 轮（周一 04:00 后）保持可星结
 	app.syncRareKiboBaselines(dec14)
-	if rem, ok := app.rareKiboRemain("500220", &c3, dec14); !ok || rem != 1 {
-		t.Fatalf("cycle 6 reset = (%d, %v), want (1, true)", rem, ok)
+	if rem, ok := app.rareKiboRemain(app.inventory.Weekly, "500220", &c8, dec14); !ok || rem != 1 {
+		t.Fatalf("legacy cycle 6 reset = (%d, %v), want (1, true)", rem, ok)
 	}
 }
 

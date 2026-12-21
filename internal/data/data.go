@@ -57,9 +57,16 @@ type nativeWeekly struct {
 	AbyssEndAt        int64 `json:"abyss_end_at"`
 	AbyssStar         int   `json:"abyss_star"`
 	AbyssStarMax      int   `json:"abyss_star_max"`
-	NebulaObtainCount *int  `json:"nebula_obtain_count,omitempty"`
-	VelvetObtainCount *int  `json:"velvet_obtain_count,omitempty"`
-	CollectedAt       int64 `json:"collected_at"`
+	NebulaObtainCount      *int   `json:"nebula_obtain_count,omitempty"`
+	VelvetObtainCount      *int   `json:"velvet_obtain_count,omitempty"`
+	MythicalReady          bool   `json:"mythical_ready,omitempty"`
+	NebulaMythicalUnlocked bool   `json:"nebula_mythical_unlocked,omitempty"`
+	NebulaMythicalCycle    string `json:"nebula_mythical_cycle,omitempty"`
+	NebulaMythicalCanShow  bool   `json:"nebula_mythical_can_show,omitempty"`
+	VelvetMythicalUnlocked bool   `json:"velvet_mythical_unlocked,omitempty"`
+	VelvetMythicalCycle    string `json:"velvet_mythical_cycle,omitempty"`
+	VelvetMythicalCanShow  bool   `json:"velvet_mythical_can_show,omitempty"`
+	CollectedAt            int64  `json:"collected_at"`
 }
 
 // nativeCurrencies 是玩家长期持有的货币资产快照（家园币、尤尼、秘虹晶、星虹）。

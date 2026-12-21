@@ -119,7 +119,7 @@ func (a *nativeApp) widgetWeeklyItem(wk *nativeWeekly, key string, now time.Time
 		if key == "velvet" {
 			id, count = "500313", wk.VelvetObtainCount
 		}
-		remain, known := a.rareKiboRemain(id, count, now)
+		remain, known := a.rareKiboRemain(wk, id, count, now)
 		switch {
 		case !known:
 			item.value = "待同步"

@@ -91,16 +91,33 @@ func formatRemainDHM(d time.Duration) string {
 	return fmt.Sprintf("%d分钟", mins)
 }
 
-// totalRareKiboCycles 计算自 2026-11-26 开服起至今累计经历的周一/周四 04:00 刷新轮数。
+var rareKiboServerLoc = time.FixedZone("CST", 8*3600)
+
+// currentRareKiboCycleKey 返回当前所处的稀有奇波刷新周期键（YYYYMMDD，按服务器时间 UTC+8，
+// 对齐游戏 MapStore.BuildMythicalPetExploreTipCycleKey：取最近一个 <= now 的周一或周四 04:00）。
+func currentRareKiboCycleKey(now time.Time) string {
+	t := now.In(rareKiboServerLoc)
+	base := time.Date(t.Year(), t.Month(), t.Day(), 4, 0, 0, 0, rareKiboServerLoc)
+	for offset := 0; offset <= 7; offset++ {
+		cand := base.AddDate(0, 0, -offset)
+		wd := cand.Weekday()
+		if (wd == time.Monday || wd == time.Thursday) && !cand.After(t) {
+			return cand.Format("20060102")
+		}
+	}
+	return base.Format("20060102")
+}
+
+// totalRareKiboCycles 计算自 2026-11-26 04:00 (UTC+8) 起至今累计经历的周一/周四 04:00 刷新轮数。
 func totalRareKiboCycles(now time.Time) int {
-	loc := now.Location()
-	launch := time.Date(2026, 11, 26, 4, 0, 0, 0, loc)
-	if now.Before(launch) {
+	t := now.In(rareKiboServerLoc)
+	launch := time.Date(2026, 11, 26, 4, 0, 0, 0, rareKiboServerLoc)
+	if t.Before(launch) {
 		return 0
 	}
 	count := 1
 	cur := launch.AddDate(0, 0, 1)
-	for !cur.After(now) {
+	for !cur.After(t) {
 		wd := cur.Weekday()
 		if wd == time.Monday || wd == time.Thursday {
 			count++
@@ -118,13 +135,19 @@ func rareKiboBaselineKey(playerName, kiboID string) string {
 	return p + ":" + kiboID
 }
 
-// syncRareKiboBaselines 在内存和 settings.json 中同步当前角色各稀有奇波的周期基线。
+// syncRareKiboBaselines 在内存和 settings.json 中同步当前角色各稀有奇波的周期基线（仅作旧版插件回退）。
+// 优先采用快照自身 CollectedAt 所属周期，避免跨轮重启后把旧快照的数值写入新周期基线；
+// 跨轮时一律从当前值重置基线，不再把「上一轮抓完未同步」误判成「本轮先抓后开」。
 func (a *nativeApp) syncRareKiboBaselines(now time.Time) {
 	if a.inventory == nil || a.inventory.Weekly == nil {
 		return
 	}
 	wk := a.inventory.Weekly
-	cycles := totalRareKiboCycles(now)
+	sampleAt := now
+	if wk.CollectedAt > 0 {
+		sampleAt = time.Unix(wk.CollectedAt, 0)
+	}
+	cycles := totalRareKiboCycles(sampleAt)
 	if cycles <= 0 {
 		return
 	}
@@ -145,24 +168,10 @@ func (a *nativeApp) syncRareKiboBaselines(now time.Time) {
 		cur := *item.obtain
 		key := rareKiboBaselineKey(a.inventory.PlayerName, item.id)
 		prev, ok := a.settings.RareKiboBaselines[key]
-		if !ok {
+		if !ok || prev.CycleID < cycles {
 			a.settings.RareKiboBaselines[key] = config.RareKiboBaseline{
 				CycleID:        cycles,
 				BaselineObtain: cur,
-				LastObtain:     cur,
-			}
-			changed = true
-			continue
-		}
-		if prev.CycleID < cycles {
-			// 跨入新一轮时：若只隔了 1 轮且已出现增长（先抓后开），继承上一轮末值作为本轮起点基线。
-			base := cur
-			if cycles-prev.CycleID == 1 && cur > prev.LastObtain {
-				base = prev.LastObtain
-			}
-			a.settings.RareKiboBaselines[key] = config.RareKiboBaseline{
-				CycleID:        cycles,
-				BaselineObtain: base,
 				LastObtain:     cur,
 			}
 			changed = true
@@ -182,13 +191,43 @@ func (a *nativeApp) syncRareKiboBaselines(now time.Time) {
 	}
 }
 
-func (a *nativeApp) rareKiboRemain(kiboID string, obtainCount *int, now time.Time) (int, bool) {
+func (a *nativeApp) rareKiboRemain(wk *nativeWeekly, kiboID string, obtainCount *int, now time.Time) (int, bool) {
+	// 1. 优先采用游戏 MapStore 原生同步的幻域兽周期状态（服务器 ClientCustomOptions 权威数据源）。
+	if wk != nil && wk.MythicalReady {
+		var unlocked, canShow bool
+		var processedCycle string
+		switch kiboID {
+		case "500220":
+			unlocked = wk.NebulaMythicalUnlocked
+			processedCycle = strings.TrimSpace(wk.NebulaMythicalCycle)
+			canShow = wk.NebulaMythicalCanShow
+		case "500313":
+			unlocked = wk.VelvetMythicalUnlocked
+			processedCycle = strings.TrimSpace(wk.VelvetMythicalCycle)
+			canShow = wk.VelvetMythicalCanShow
+		}
+		curCycle := currentRareKiboCycleKey(now)
+		if processedCycle != "" && processedCycle == curCycle {
+			return 0, true
+		}
+		if unlocked {
+			return 1, true
+		}
+		if canShow {
+			if wk.CollectedAt <= 0 || currentRareKiboCycleKey(time.Unix(wk.CollectedAt, 0)) == curCycle {
+				return 1, true
+			}
+		}
+		return 0, false
+	}
+
+	// 2. 兼容老版本插件快照（无 mythical_* 字段）：仅按本轮内增量判断，不再用累计总数 >= 轮数硬判已星结。
 	if obtainCount == nil || *obtainCount < 0 {
 		return 0, false
 	}
 	cur := *obtainCount
 	cycles := totalRareKiboCycles(now)
-	if cycles <= 0 || cur >= cycles {
+	if cycles <= 0 {
 		return 0, true
 	}
 	if a.inventory != nil && a.settings.RareKiboBaselines != nil {
@@ -205,25 +244,25 @@ func abyssPeriodEnd(wk *nativeWeekly, now time.Time) time.Time {
 	if wk != nil && wk.AbyssEndAt > 0 {
 		return time.Unix(wk.AbyssEndAt, 0)
 	}
-	endAt := time.Date(2026, 12, 22, 4, 0, 0, 0, now.Location())
+	endAt := time.Date(2026, 12, 22, 4, 0, 0, 0, rareKiboServerLoc)
 	for !endAt.After(now) {
 		endAt = endAt.AddDate(0, 0, 14)
 	}
 	return endAt
 }
 
-// nextRareKiboRefresh 计算下一个周一或周四 04:00（星云伊欧、绒心布里尼刷新时刻）。
+// nextRareKiboRefresh 计算下一个周一或周四 04:00（UTC+8，星云伊欧、绒心布里尼刷新时刻）。
 func nextRareKiboRefresh(now time.Time) time.Time {
-	loc := now.Location()
-	base := time.Date(now.Year(), now.Month(), now.Day(), 4, 0, 0, 0, loc)
+	t := now.In(rareKiboServerLoc)
+	base := time.Date(t.Year(), t.Month(), t.Day(), 4, 0, 0, 0, rareKiboServerLoc)
 	for offset := 0; offset <= 7; offset++ {
 		cand := base.AddDate(0, 0, offset)
 		wd := cand.Weekday()
-		if (wd == time.Monday || wd == time.Thursday) && cand.After(now) {
-			return cand
+		if (wd == time.Monday || wd == time.Thursday) && cand.After(t) {
+			return cand.In(now.Location())
 		}
 	}
-	return base.AddDate(0, 0, 7)
+	return base.AddDate(0, 0, 7).In(now.Location())
 }
 
 func (a *nativeApp) jumpToCatalogByKibo(kiboID, kiboName string) {
@@ -511,7 +550,7 @@ func (a *nativeApp) weeklyProgressBody(innerW float32, cardBG, cardBorder, track
 						{id: "500313", name: "绒心布里尼", obtain: wk.VelvetObtainCount},
 					} {
 						id, name := target.id, target.name
-						remain, known := a.rareKiboRemain(id, target.obtain, now)
+						remain, known := a.rareKiboRemain(wk, id, target.obtain, now)
 						pillBG := s.RGBA(128, 128, 128, 0.08)
 						pillBorder := cardBorder
 						nameColor := a.pal.ink
