@@ -469,6 +469,58 @@ func TestBuildSeedBoardAndForecastManagedLive(t *testing.T) {
 	}
 }
 
+// TestSimulateSeedKeeperForecastStarlessSharesOneStarTier 验证小玉侧托管预测与插件排序一致：
+// 无星级云棉/月麻与 1★ 同档，按 fallback 列表顺序排在 1★ 水灵瓜之前，高于 2★ 的种子仍靠前。
+func TestSimulateSeedKeeperForecastStarlessSharesOneStarTier(t *testing.T) {
+	now := time.Unix(1766300000, 0)
+	row := &cookSeedRow{Seed: &nativeSeed{GrowMinutes: 60, Fields: []string{"旱田", "良田"}}}
+	entry := func(itemID, cropID int, name, short string, star int) seedSlotEntry {
+		return seedSlotEntry{ItemID: itemID, CropID: cropID, Name: name, Short: short, Star: star, Count: 1, Row: row}
+	}
+	board := seedBoardData{
+		bag: []seedSlotEntry{
+			entry(310031, 9, "普通水灵瓜种子", "水灵瓜", 1),
+			entry(310032, 9, "优质水灵瓜种子", "水灵瓜", 2),
+			entry(310901, 11, "月麻种子", "月麻", 0),
+			entry(310902, 12, "云棉种子", "云棉", 0),
+		},
+	}
+	assertOrder := func(priority string, want [][2]any) {
+		t.Helper()
+		autoClaim := true
+		sk := seedKeeperRuntime{
+			Schema:        2,
+			Mode:          "fallback",
+			StarPriority:  priority,
+			AutoClaim:     &autoClaim,
+			TargetCrops:   nil,
+			FallbackCrops: []string{"12", "9", "11"}, // 云棉 → 水灵瓜 → 月麻
+		}
+		fc := simulateSeedKeeperForecast(board, sk, 1, 0, nil, nil, 0, 0, 0, seedFarmBuffs{}, now)
+		if len(fc.Slots) != len(want) {
+			t.Fatalf("%s: slots=%d, want %d (%+v)", priority, len(fc.Slots), len(want), fc.Slots)
+		}
+		for i, w := range want {
+			if fc.Slots[i].Short != w[0] || fc.Slots[i].Star != w[1] {
+				t.Fatalf("%s: slot[%d]=%s(%d★), want %s(%d★); all=%+v",
+					priority, i, fc.Slots[i].Short, fc.Slots[i].Star, w[0], w[1], fc.Slots)
+			}
+		}
+	}
+	assertOrder("high", [][2]any{
+		{"水灵瓜", 2},
+		{"云棉", 0},
+		{"水灵瓜", 1},
+		{"月麻", 0},
+	})
+	assertOrder("low", [][2]any{
+		{"云棉", 0},
+		{"水灵瓜", 1},
+		{"月麻", 0},
+		{"水灵瓜", 2},
+	})
+}
+
 func TestSeedForecastCalibrationHarvestReturnAndNoTruncation(t *testing.T) {
 	now := time.Unix(1797844200, 0)
 

@@ -773,6 +773,15 @@ func simulateSeedWarehouse(
 	return out
 }
 
+// seedKeeperStarTier 把无星级种子（星等 0，如云棉、月麻）归入 1★ 同档：
+// 高星优先时排在 2★ 及以上之后，低星优先时与 1★ 同处最低档；同档再按作物列表顺序。
+func seedKeeperStarTier(star int) int {
+	if star <= 0 {
+		return 1
+	}
+	return star
+}
+
 // simulateSeedKeeperForecast 按 kogyoku.seedkeeper 的真实托管规则分两阶段模拟消耗：
 // 1) 目标阶段：合并仓库 + 背包中命中 target_crops 的全部种子，按 star_priority + 作物顺序消耗；
 // 2) 兜底阶段：全部目标种子耗尽后自动解锁背包/仓库中命中 fallback_crops 的种子继续播种。
@@ -874,14 +883,12 @@ func simulateSeedKeeperForecast(
 	sortPhase := func(list []*pooledSeed) {
 		sort.SliceStable(list, func(i, j int) bool {
 			a, b := list[i], list[j]
-			if a.star != b.star {
-				if a.star <= 0 || b.star <= 0 {
-					return a.star > b.star
-				}
+			at, bt := seedKeeperStarTier(a.star), seedKeeperStarTier(b.star)
+			if at != bt {
 				if lowFirst {
-					return a.star < b.star
+					return at < bt
 				}
-				return a.star > b.star
+				return at > bt
 			}
 			if a.rank != b.rank {
 				return a.rank < b.rank
