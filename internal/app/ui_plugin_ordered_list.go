@@ -15,6 +15,14 @@ type orderedListEntry struct {
 	Known bool
 }
 
+func isPairedOrderedList(primary, secondary petModField) bool {
+	if primary.Type != "ordered_list" || secondary.Type != "ordered_list" {
+		return false
+	}
+	exKey := strings.TrimSpace(secondary.ExcludeField)
+	return exKey != "" && exKey == primary.Key
+}
+
 func orderedListDefaultRaw(field petModField) string {
 	if field.Default == nil {
 		return ""
@@ -101,8 +109,39 @@ func formatOrderedListEntries(entries []orderedListEntry) string {
 	return strings.Join(values, ",")
 }
 
-func (a *nativeApp) saveOrderedListField(digest, modID, key string, entries []orderedListEntry) {
-	if err := writeModOption(digest, modID, key, formatOrderedListEntries(entries)); err != nil {
+func (a *nativeApp) saveOrderedListField(digest, modID string, allFields []petModField, values map[string]string, key string, entries []orderedListEntry) {
+	updates := map[string]string{
+		key: formatOrderedListEntries(entries),
+	}
+	// 若有其他 ordered_list 通过 exclude_field 排除当前字段，写回时顺手清掉其中重复项，避免 UI 隐藏但 INI 残留。
+	if len(entries) > 0 && len(allFields) > 0 {
+		excluded := map[string]bool{}
+		for _, entry := range entries {
+			if v := strings.ToLower(strings.TrimSpace(entry.Value)); v != "" {
+				excluded[v] = true
+			}
+		}
+		for _, other := range allFields {
+			if other.Type != "ordered_list" || strings.TrimSpace(other.ExcludeField) != key {
+				continue
+			}
+			otherRaw, otherHas := values[other.Key]
+			parsed := parseOrderedListField(other, otherRaw, otherHas)
+			kept := make([]orderedListEntry, 0, len(parsed))
+			changed := false
+			for _, e := range parsed {
+				if excluded[strings.ToLower(strings.TrimSpace(e.Value))] {
+					changed = true
+					continue
+				}
+				kept = append(kept, e)
+			}
+			if changed {
+				updates[other.Key] = formatOrderedListEntries(kept)
+			}
+		}
+	}
+	if err := writeModOptions(digest, modID, updates); err != nil {
 		a.petPluginMessage = "写入模组配置失败：" + err.Error()
 	} else {
 		a.petPluginMessage = ""
@@ -114,21 +153,21 @@ func (a *nativeApp) orderedListButton(label, glyph string, disabled bool, danger
 	fg := a.pal.muted
 	hoverBG := a.pal.hover
 	if danger {
-		fg = a.pal.danger
+		hoverBG = a.pal.dangerSoft
 	}
 	attrs := []s.Attr{
-		s.Width(28), s.Height(28), s.Radius(8), s.NoShrink(true),
+		s.Width(26), s.Height(26), s.Radius(7), s.NoShrink(true),
 		s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
 		s.Position(s.Relative),
 	}
 	if disabled {
-		attrs = append(attrs, s.Opacity(0.28), s.Cursor(s.CursorDefault))
+		attrs = append(attrs, s.Opacity(0.26), s.Cursor(s.CursorDefault))
 	} else {
 		attrs = append(attrs, s.Hover(s.Background(hoverBG)))
 	}
 	// 禁用态也保持同一套按钮节点与盒模型，只去掉 hover/点击，避免首/末行按钮宽度或位置漂移。
 	btn := motionButton().Label(label).Style(attrs...).Children(func() {
-		ui.Text(glyph).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(fg), s.NoWrap(true))
+		ui.Text(glyph).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(fg), s.NoWrap(true))
 	})
 	if !disabled && onClick != nil {
 		btn.OnClick(onClick)
@@ -137,21 +176,30 @@ func (a *nativeApp) orderedListButton(label, glyph string, disabled bool, danger
 }
 
 // orderedListExcludedValues 读取 exclude_field 指向列表的当前值（含默认值），
-// 用于让兜底列表不再展示已经加入目标列表的作物。
-func orderedListExcludedValues(digest, modID string, field petModField, values map[string]string) map[string]bool {
+// 优先复用外层传入的 allFields，避免每次渲染重复读盘。
+func orderedListExcludedValues(allFields []petModField, digest, modID string, field petModField, values map[string]string) (map[string]bool, string) {
 	excluded := map[string]bool{}
 	exKey := strings.TrimSpace(field.ExcludeField)
 	if exKey == "" {
-		return excluded
+		return excluded, ""
 	}
 	exRaw, exHas := values[exKey]
 	var exField *petModField
-	if cfg, ok := readPetModConfig(digest, modID); ok {
-		for i := range cfg.Fields {
-			if cfg.Fields[i].Key == exKey {
-				f := cfg.Fields[i]
-				exField = &f
-				break
+	for i := range allFields {
+		if allFields[i].Key == exKey {
+			f := allFields[i]
+			exField = &f
+			break
+		}
+	}
+	if exField == nil {
+		if cfg, ok := readPetModConfig(digest, modID); ok {
+			for i := range cfg.Fields {
+				if cfg.Fields[i].Key == exKey {
+					f := cfg.Fields[i]
+					exField = &f
+					break
+				}
 			}
 		}
 	}
@@ -161,21 +209,57 @@ func orderedListExcludedValues(digest, modID string, field petModField, values m
 				excluded[v] = true
 			}
 		}
-		return excluded
+		exLabel := strings.TrimSpace(exField.Label)
+		if exLabel == "" {
+			exLabel = exField.Key
+		}
+		return excluded, exLabel
 	}
 	for _, token := range splitOrderedListTokens(exRaw) {
 		excluded[strings.ToLower(token)] = true
 	}
-	return excluded
+	return excluded, exKey
 }
 
-// pluginOrderedListRow 渲染可手动增删、上移/下移的优先级列表，值按当前顺序写回逗号分隔字符串。
-func (a *nativeApp) pluginOrderedListRow(digest, modID string, field petModField, values map[string]string, raw string, hasRaw, first bool) {
+// pluginOrderedListRow 渲染单个可手动增删、上移/下移的优先级列表，值按当前顺序写回逗号分隔字符串。
+func (a *nativeApp) pluginOrderedListRow(digest, modID string, allFields []petModField, field petModField, values map[string]string, raw string, hasRaw, first bool) {
+	a.settingsRow(first, func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(8, 2, 10, 2)).Children(func() {
+			a.pluginOrderedListPanel(digest, modID, allFields, field, values, raw, hasRaw, false)
+		})
+	})
+}
+
+// pluginOrderedListPairRow 将主/副（通过 exclude_field 关联）两个优先级列表左右双栏并排渲染，
+// 显著压缩纵向高度与行内留白，并让两栏联动关系一目了然。
+func (a *nativeApp) pluginOrderedListPairRow(digest, modID string, allFields []petModField, primary, secondary petModField, values map[string]string, first bool) {
+	pRaw, pHas := values[primary.Key]
+	sRaw, sHas := values[secondary.Key]
+	a.settingsRow(first, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Stretch), s.Padding(8, 2, 10, 2)).Children(func() {
+			ui.Column().Style(
+				s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(12, 12), s.Radius(12),
+				s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line),
+			).Children(func() {
+				a.pluginOrderedListPanel(digest, modID, allFields, primary, values, pRaw, pHas, true)
+			})
+			ui.Column().Style(
+				s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(12, 12), s.Radius(12),
+				s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line),
+			).Children(func() {
+				a.pluginOrderedListPanel(digest, modID, allFields, secondary, values, sRaw, sHas, true)
+			})
+		})
+	})
+}
+
+func (a *nativeApp) pluginOrderedListPanel(digest, modID string, allFields []petModField, field petModField, values map[string]string, raw string, hasRaw, compact bool) {
 	label := strings.TrimSpace(field.Label)
 	if label == "" {
 		label = field.Key
 	}
-	excluded := orderedListExcludedValues(digest, modID, field, values)
+	secondary := strings.TrimSpace(field.ExcludeField) != ""
+	excluded, excludedLabel := orderedListExcludedValues(allFields, digest, modID, field, values)
 	parsedEntries := parseOrderedListField(field, raw, hasRaw)
 	entries := make([]orderedListEntry, 0, len(parsedEntries))
 	for _, entry := range parsedEntries {
@@ -214,126 +298,147 @@ func (a *nativeApp) pluginOrderedListRow(digest, modID string, field petModField
 		}
 	}
 
-	a.settingsRow(first, func() {
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(10), s.Padding(8, 2, 10, 2)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-						ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
-						ui.Text(fmt.Sprintf("已选 %d 项 · 从上到下优先级由高到低", len(entries))).Style(
-							s.FontSize(11.5), s.TextColor(a.pal.muted),
-						)
-					})
-					if desc := strings.TrimSpace(field.Desc); desc != "" {
-						ui.Text(desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.5))
-					}
+	rowBG := a.pal.paper
+	rowHeight := float32(36)
+	if compact {
+		rowBG = a.pal.surface
+		rowHeight = 34
+	}
+	badgeBG, badgeFG := a.pal.accentSoft, a.pal.accent
+	if secondary {
+		badgeBG, badgeFG = a.pal.hover, a.pal.muted
+	}
+
+	ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
+					ui.Text(fmt.Sprintf("已选 %d 项", len(entries))).Style(
+						s.FontSize(11.5), s.TextColor(a.pal.muted), s.NoWrap(true),
+					)
 				})
-				if len(entries) > 0 {
-					clearBtn := motionButton().Label("清空 " + label).Style(
-						s.Height(28), s.Padding(0, 10), s.Radius(8), s.NoShrink(true),
-						s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line),
-						s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
+				if desc := strings.TrimSpace(field.Desc); desc != "" {
+					ui.Text(desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.45))
+				}
+			})
+			if len(entries) > 0 {
+				clearText := "清空列表"
+				if compact {
+					clearText = "清空"
+				}
+				clearBtn := motionButton().Label("清空 " + label).Style(
+					s.Height(26), s.Padding(0, 9), s.Radius(7), s.NoShrink(true),
+					s.Background(rowBG), s.BorderWidth(1), s.BorderColor(a.pal.line),
+					s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Text(clearText).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.NoWrap(true))
+				})
+				clearBtn.OnClick(func() {
+					a.saveOrderedListField(digest, modID, allFields, values, field.Key, nil)
+				})
+			}
+		})
+
+		if len(entries) == 0 {
+			emptyHint := strings.TrimSpace(field.EmptyHint)
+			if emptyHint == "" {
+				emptyHint = "列表为空。点击下方可选项即可加入列表，再用上移 / 下移调整优先级。"
+			}
+			ui.Box().Style(
+				s.Width(s.Fill), s.Padding(10, 12), s.Radius(9),
+				s.Background(rowBG), s.BorderWidth(1), s.BorderColor(a.pal.line),
+			).Children(func() {
+				ui.Text(emptyHint).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.5))
+			})
+		} else {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+				for idx := range entries {
+					index := idx
+					entry := entries[index]
+					display := entry.Label
+					ui.Row().Style(
+						s.Width(s.Fill), s.Height(rowHeight), s.Padding(0, 6, 0, 8), s.Radius(9),
+						s.Background(rowBG), s.BorderWidth(1), s.BorderColor(a.pal.line),
+						s.Align(s.Center), s.Gap(6),
 					).Children(func() {
-						ui.Text("清空列表").Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.NoWrap(true))
-					})
-					clearBtn.OnClick(func() {
-						a.saveOrderedListField(digest, modID, field.Key, nil)
+						ui.Box().Style(
+							s.Width(20), s.Height(20), s.Radius(6), s.NoShrink(true),
+							s.Background(badgeBG), s.Align(s.Center), s.Justify(s.Center),
+						).Children(func() {
+							ui.Text(fmt.Sprintf("%d", index+1)).Style(
+								s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(badgeFG),
+							)
+						})
+						ui.Text(display).Style(
+							s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(a.pal.ink),
+							s.NoWrap(true), s.Ellipsis(display), s.Grow(1), s.MinWidth(0),
+						)
+						upDisabled := index == 0
+						a.orderedListButton("上移 "+display, "↑", upDisabled, false, func() {
+							if index <= 0 {
+								return
+							}
+							next := append([]orderedListEntry(nil), entries...)
+							next[index-1], next[index] = next[index], next[index-1]
+							a.saveOrderedListField(digest, modID, allFields, values, field.Key, next)
+						})
+						downDisabled := index == len(entries)-1
+						a.orderedListButton("下移 "+display, "↓", downDisabled, false, func() {
+							if index >= len(entries)-1 {
+								return
+							}
+							next := append([]orderedListEntry(nil), entries...)
+							next[index], next[index+1] = next[index+1], next[index]
+							a.saveOrderedListField(digest, modID, allFields, values, field.Key, next)
+						})
+						a.orderedListButton("移除 "+display, "×", false, true, func() {
+							next := make([]orderedListEntry, 0, len(entries)-1)
+							next = append(next, entries[:index]...)
+							next = append(next, entries[index+1:]...)
+							a.saveOrderedListField(digest, modID, allFields, values, field.Key, next)
+						})
 					})
 				}
 			})
+		}
 
-			if len(entries) == 0 {
-				emptyHint := strings.TrimSpace(field.EmptyHint)
-				if emptyHint == "" {
-					emptyHint = "列表为空。点击下方可选作物即可加入列表，再用上移 / 下移调整优先级。"
+		if len(remaining) > 0 {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				addHeading := "点击添加至末尾"
+				if !compact {
+					addHeading = "添加选项（点击加入列表末尾）"
 				}
-				ui.Box().Style(
-					s.Width(s.Fill), s.Padding(12, 12), s.Radius(10),
-					s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line),
-				).Children(func() {
-					ui.Text(emptyHint).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.5))
-				})
-			} else {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					for idx := range entries {
-						index := idx
-						entry := entries[index]
-						display := entry.Label
-						ui.Row().Style(
-							s.Width(s.Fill), s.Height(38), s.Padding(0, 8), s.Radius(10),
-							s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line),
-							s.Align(s.Center), s.Gap(8),
+				ui.Text(addHeading).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+					for _, opt := range remaining {
+						option := opt
+						addBtn := motionButton().Label("添加 " + option.Label).Style(
+							s.Height(26), s.Padding(0, 9), s.Radius(13), s.NoShrink(true),
+							s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
+							s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center), s.Gap(3),
 						).Children(func() {
-							ui.Box().Style(
-								s.Width(22), s.Height(22), s.Radius(6), s.NoShrink(true),
-								s.Background(a.pal.accentSoft), s.Align(s.Center), s.Justify(s.Center),
-							).Children(func() {
-								ui.Text(fmt.Sprintf("%d", index+1)).Style(
-									s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(a.pal.accent),
-								)
-							})
-							ui.Text(display).Style(
-								s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(a.pal.ink),
-								s.NoWrap(true), s.Ellipsis(display), s.Grow(1), s.MinWidth(0),
-							)
-							upDisabled := index == 0
-							a.orderedListButton("上移 "+display, "↑", upDisabled, false, func() {
-								if index <= 0 {
-									return
-								}
-								next := append([]orderedListEntry(nil), entries...)
-								next[index-1], next[index] = next[index], next[index-1]
-								a.saveOrderedListField(digest, modID, field.Key, next)
-							})
-							downDisabled := index == len(entries)-1
-							a.orderedListButton("下移 "+display, "↓", downDisabled, false, func() {
-								if index >= len(entries)-1 {
-									return
-								}
-								next := append([]orderedListEntry(nil), entries...)
-								next[index], next[index+1] = next[index+1], next[index]
-								a.saveOrderedListField(digest, modID, field.Key, next)
-							})
-							a.orderedListButton("移除 "+display, "×", false, true, func() {
-								next := make([]orderedListEntry, 0, len(entries)-1)
-								next = append(next, entries[:index]...)
-								next = append(next, entries[index+1:]...)
-								a.saveOrderedListField(digest, modID, field.Key, next)
-							})
+							ui.Text("＋").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
+							ui.Text(option.Label).Style(s.FontSize(11.5), s.TextColor(a.pal.ink), s.NoWrap(true))
+						})
+						addBtn.OnClick(func() {
+							next := append([]orderedListEntry(nil), entries...)
+							next = append(next, orderedListEntry{Value: option.Value, Label: option.Label, Known: true})
+							a.saveOrderedListField(digest, modID, allFields, values, field.Key, next)
 						})
 					}
 				})
-			}
-
-			if len(remaining) > 0 {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Text("添加作物（点击加入列表末尾）").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
-					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
-						for _, opt := range remaining {
-							option := opt
-							addBtn := motionButton().Label("添加 " + option.Label).Style(
-								s.Height(26), s.Padding(0, 10), s.Radius(13), s.NoShrink(true),
-								s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
-								s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center), s.Gap(4),
-							).Children(func() {
-								ui.Text("＋").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
-								ui.Text(option.Label).Style(s.FontSize(11.5), s.TextColor(a.pal.ink), s.NoWrap(true))
-							})
-							addBtn.OnClick(func() {
-								next := append([]orderedListEntry(nil), entries...)
-								next = append(next, orderedListEntry{Value: option.Value, Label: option.Label, Known: true})
-								a.saveOrderedListField(digest, modID, field.Key, next)
-							})
-						}
-					})
-				})
-			} else if len(options) > 0 {
-				hint := "已添加全部可选作物"
-				if len(entries) == 0 && excludedOptionCount > 0 {
-					hint = "可选作物均已包含在目标作物列表中"
+			})
+		} else if len(options) > 0 {
+			hint := "已添加全部可选项"
+			if len(entries) == 0 && excludedOptionCount > 0 {
+				if excludedLabel != "" {
+					hint = "可选项均已包含在" + excludedLabel + "中"
+				} else {
+					hint = "可选项均已包含在排除列表中"
 				}
-				ui.Text(hint).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 			}
-		})
+			ui.Text(hint).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+		}
 	})
 }

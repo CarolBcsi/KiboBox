@@ -842,8 +842,14 @@ func (a *nativeApp) pluginsDetailConfigBody(digest string, item petModInfo, cfg 
 		}
 		fields := grp.fields
 		a.pluginWorkbenchGroupCard(title, func() {
-			for idx, field := range fields {
-				a.pluginConfigRowAt(digest, item.ID, field, cfg.Values, idx == 0)
+			wide := a.contentWidth() >= 820
+			for idx := 0; idx < len(fields); idx++ {
+				if wide && idx+1 < len(fields) && isPairedOrderedList(fields[idx], fields[idx+1]) {
+					a.pluginOrderedListPairRow(digest, item.ID, cfg.Fields, fields[idx], fields[idx+1], cfg.Values, idx == 0)
+					idx++
+					continue
+				}
+				a.pluginConfigRowWithFields(digest, item.ID, cfg.Fields, fields[idx], cfg.Values, idx == 0)
 			}
 		})
 	}

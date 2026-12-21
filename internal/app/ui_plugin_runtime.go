@@ -537,7 +537,7 @@ func (a *nativeApp) pluginModRowsFor(digest string, mods []petModInfo, allowRemo
 							a.pluginConfigGroupRow(lastGroup)
 						}
 					}
-					a.pluginConfigRow(digest, item.ID, field, cfg.Values)
+					a.pluginConfigRowWithFields(digest, item.ID, cfg.Fields, field, cfg.Values, false)
 				}
 				if len(advFields) > 0 {
 					advKey := digest + "|" + item.ID
@@ -576,7 +576,7 @@ func (a *nativeApp) pluginModRowsFor(digest string, mods []petModInfo, allowRemo
 									a.pluginConfigGroupRow(advGroup)
 								}
 							}
-							a.pluginConfigRow(digest, item.ID, field, cfg.Values)
+							a.pluginConfigRowWithFields(digest, item.ID, cfg.Fields, field, cfg.Values, false)
 						}
 					}
 				}
@@ -721,10 +721,14 @@ func (a *nativeApp) pendingModFieldUpdate(digest, modID string, field petModFiel
 
 // pluginConfigRow 把 config.ui.json 的项渲染成可改的控件，写入 [options] 段。
 func (a *nativeApp) pluginConfigRow(digest, modID string, field petModField, values map[string]string) {
-	a.pluginConfigRowAt(digest, modID, field, values, false)
+	a.pluginConfigRowWithFields(digest, modID, nil, field, values, false)
 }
 
 func (a *nativeApp) pluginConfigRowAt(digest, modID string, field petModField, values map[string]string, first bool) {
+	a.pluginConfigRowWithFields(digest, modID, nil, field, values, first)
+}
+
+func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []petModField, field petModField, values map[string]string, first bool) {
 	raw, hasRaw := values[field.Key]
 	label := strings.TrimSpace(field.Label)
 	if label == "" {
@@ -767,8 +771,7 @@ func (a *nativeApp) pluginConfigRowAt(digest, modID string, field petModField, v
 		return
 	}
 	if field.Type == "ordered_list" {
-		_, hasRaw := values[field.Key]
-		a.pluginOrderedListRow(digest, modID, field, values, raw, hasRaw, first)
+		a.pluginOrderedListRow(digest, modID, allFields, field, values, raw, hasRaw, first)
 		return
 	}
 	if field.Type == "select" && !pluginSelectUsesDropdown(field.Options) && pluginSelectNeedsWrap(field.Options) {
