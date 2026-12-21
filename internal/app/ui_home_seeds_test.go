@@ -242,9 +242,12 @@ func TestResolveSeedFarmBuffsFromFarmHousePets(t *testing.T) {
 	if math.Abs(buffs.SeedRecycle-0.162) > 1e-6 || math.Abs(buffs.SeedHarvest-0.1563) > 1e-6 || math.Abs(buffs.WaterTimeReduct-0.1537) > 1e-6 {
 		t.Fatalf("efficiency mismatch: %+v", buffs)
 	}
-	wantFactor := (1 - 0.1537 - 0.10) * (1 - 0.10)
+	wantFactor := (1 - 0.1537) * (1 - 0.10 - 0.10)
 	if math.Abs(buffs.GrowFactor-wantFactor) > 1e-6 {
 		t.Fatalf("GrowFactor = %v, want %v", buffs.GrowFactor, wantFactor)
+	}
+	if buffs.ReplantDelaySec != seedReplantDelaySec {
+		t.Fatalf("ReplantDelaySec = %v, want %v", buffs.ReplantDelaySec, seedReplantDelaySec)
 	}
 }
 
@@ -462,5 +465,92 @@ func TestBuildSeedBoardAndForecastManagedLive(t *testing.T) {
 	}
 	if math.Abs(fcMixed.AllIdleSec-7200) > 1 {
 		t.Fatalf("mixed AllIdleSec = %v, want 7200", fcMixed.AllIdleSec)
+	}
+}
+
+func TestSeedForecastCalibrationHarvestReturnAndNoTruncation(t *testing.T) {
+	now := time.Unix(1797844200, 0)
+
+	// 1. 验证残余种子不再被 <1 吞掉：11 颗种子在 16.2% 省种下每轮扣 0.838，floor(11/0.838)=13 次
+	wh := []seedSlotEntry{
+		{
+			Name: "卓越狼椒种子", Short: "狼椒", Star: 3, SlotNo: 1, Count: 11,
+			Row: &cookSeedRow{Seed: &nativeSeed{GrowMinutes: 60, Fields: []string{"旱田", "良田"}}},
+		},
+	}
+	fcRecycle := simulateSeedWarehouse(wh, 1, 0, nil, nil, 0, seedFarmBuffs{GrowFactor: 1.0, SeedRecycle: 0.162}, false, now)
+	if fcRecycle.TotalPlants != 13 {
+		t.Fatalf("TotalPlants = %d, want 13 (no <1 truncation)", fcRecycle.TotalPlants)
+	}
+
+	// 2. 验证实机在种作物自动校准综合成长系数（state=2 完整耗时 36.55m / 60m ≈ 0.6092）
+	app := newNativeApp(buildInfo{}, false)
+	app.homestead = &data.NativeHomestead{
+		Seeds: []data.NativeSeed{
+			{ID: "seed-16", Name: "普通新月薯种子", Star: 1, Fields: []string{"旱田", "良田"}, GrowMinutes: 60},
+			{ID: "seed-26", Name: "普通红茄种子", Star: 1, Fields: []string{"旱田", "良田"}, GrowMinutes: 120},
+		},
+	}
+	app.inventory = &data.NativeInventory{
+		Crops: []nativeFruitTree{
+			{BuildID: seedNormalPlotBuild, SeedID: 16, State: 2, StateStartTime: now.Unix() - 1000, StateFinishTime: now.Unix() - 1000 + 2193},
+			{BuildID: seedFertilePlotBuild, SeedID: 26, State: 2, StateStartTime: now.Unix() - 2000, StateFinishTime: now.Unix() - 2000 + 4386},
+		},
+	}
+	buffs := app.resolveSeedFarmBuffs()
+	if !buffs.Calibrated {
+		t.Fatalf("expected buffs.Calibrated=true, got %+v", buffs)
+	}
+	if math.Abs(buffs.GrowFactor-0.609167) > 0.002 {
+		t.Fatalf("calibrated GrowFactor = %.6f, want ~0.6092", buffs.GrowFactor)
+	}
+
+	// 3. 验证托管模式开启自动领暂存时主预测计入收获回流（含开局在种田地回流）+ SafeIdleSec 对齐 AllIdleSec + 换茬间隔生效
+	app.settings.NormalPlots = 2
+	app.settings.FertilePlots = 0
+	app.buildCookIndexes()
+	autoClaim := true
+	sk := seedKeeperRuntime{
+		Schema:         2,
+		Mode:           "target",
+		WarehouseItems: [][4]int{{310016, 4, 4, 1}},
+		BagItems:       [][4]int{{310021, 4, 5, 1}},
+		Crops:          [][3]int64{{seedNormalPlotBuild, now.Unix() + 600, 3}, {seedNormalPlotBuild, now.Unix() + 1200, 3}},
+		StarPriority:   "high",
+		AutoClaim:      &autoClaim,
+		TargetCrops:    []string{"4"},
+		FallbackCrops:  []string{"5"},
+	}
+	board := seedBoardData{
+		hasSync:     true,
+		liveManaged: true,
+		seedKeeper:  &sk,
+		warehouse: []seedSlotEntry{
+			{ItemID: 310016, CropID: 4, Name: "普通新月薯种子", Short: "新月薯", Star: 1, Count: 4, Row: &cookSeedRow{Seed: &nativeSeed{GrowMinutes: 60, Fields: []string{"旱田", "良田"}}}},
+		},
+		bag: []seedSlotEntry{
+			{ItemID: 310021, CropID: 5, Name: "普通狼椒种子", Short: "狼椒", Star: 1, Count: 4, Row: &cookSeedRow{Seed: &nativeSeed{GrowMinutes: 60, Fields: []string{"旱田", "良田"}}}},
+		},
+	}
+	fcManaged := simulateSeedKeeperForecast(
+		board, sk, 2, 0, []float64{600, 1200}, nil, 2, 1.0, 0.0,
+		seedFarmBuffs{GrowFactor: 1.0, SeedRecycle: 0.20, SeedHarvest: 0.20, ReplantDelaySec: 15}, now,
+	)
+	if !fcManaged.MainIncludesHarvest {
+		t.Fatalf("expected MainIncludesHarvest=true")
+	}
+	if fcManaged.TargetDepletedSec <= fcManaged.TargetNoHarvestSec {
+		t.Fatalf("harvest return should extend TargetDepletedSec: with=%v without=%v", fcManaged.TargetDepletedSec, fcManaged.TargetNoHarvestSec)
+	}
+	if fcManaged.AllIdleSec <= fcManaged.AllNoHarvestSec {
+		t.Fatalf("harvest return should extend AllIdleSec: with=%v without=%v", fcManaged.AllIdleSec, fcManaged.AllNoHarvestSec)
+	}
+	if fcManaged.SafeIdleSec >= fcManaged.AllNoHarvestSec {
+		t.Fatalf("SafeIdleSec should be strictly below recycle AllNoHarvestSec: safe=%v noHarvest=%v", fcManaged.SafeIdleSec, fcManaged.AllNoHarvestSec)
+	}
+	// 无省种无回流：4+4=8 颗在 2 块旱田（600s, 1200s）各播 4 轮，每次换茬 +15s，总停摆应为 1200 + 4*(3600+15) = 15660s
+	wantSafe := 1200.0 + 4*(3600.0+15.0)
+	if math.Abs(fcManaged.SafeIdleSec-wantSafe) > 1 {
+		t.Fatalf("SafeIdleSec = %v, want %v (aligned to AllIdleSec + replant delay)", fcManaged.SafeIdleSec, wantSafe)
 	}
 }

@@ -20,6 +20,7 @@ const (
 	seedCapPlant         = 1001  // 播种位
 	seedCapWater         = 1002  // 浇水位
 	seedCapHarvest       = 1003  // 收获位
+	seedReplantDelaySec  = 15.0  // 耕作奇波成熟收获→补种→浇水的平均换茬耗时（秒）
 )
 
 type seedFarmPetStat struct {
@@ -43,6 +44,8 @@ type seedFarmBuffs struct {
 	TechReduct      float64 // 0~1（农具科技）
 	FarmSpeedPct    float64 // 额外成熟提速 %
 	GrowFactor      float64 // 综合成长时间系数
+	Calibrated      bool    // true 表示综合成长系数已由在种作物实测耗时自动校准
+	ReplantDelaySec float64 // 奇波收获→播种→浇水的单块平均换茬秒数
 }
 
 type seedSlotForecast struct {
@@ -77,6 +80,9 @@ type seedWarehouseForecast struct {
 	HasFallbackSeeds     bool
 	TargetDepletedSec    float64 // 托管模式下全部目标种子耗尽（切入兜底）的相对秒数
 	TargetWithHarvestSec float64 // 计入收获回流后目标种子预计耗尽秒数
+	TargetNoHarvestSec   float64 // 不计收获回流时目标种子预计耗尽秒数
+	AllNoHarvestSec      float64 // 不计收获回流时全部停摆参考秒数
+	MainIncludesHarvest  bool    // true 表示主预测已计入收获获种回流（托管开启自动领暂存时）
 	Buffs                seedFarmBuffs
 	TotalPlants          int
 	FirstIdleSec         float64 // 第一块田无种可播（开始空地）的相对秒数
@@ -90,8 +96,10 @@ type seedWarehouseForecast struct {
 }
 
 type seedPlotEvent struct {
-	freeAt    float64
-	isFertile bool
+	freeAt      float64
+	isFertile   bool
+	hasCrop     bool // true 表示该田在 freeAt 成熟并需要收获
+	plantedSlot int  // -1 表示开局已在种的田；>=0 表示模拟中新播下的槽位下标
 }
 
 type seedPlotHeap []seedPlotEvent
@@ -290,11 +298,16 @@ func (a *nativeApp) resolveSeedFarmBuffs() seedFarmBuffs {
 			buffs.WaterTimeReduct = sumReduct / float64(len(waterPets))
 			buffs.WaterPioneer = sumPioneer / float64(len(waterPets))
 		}
-		waterFactor := math.Max(0.25, 1-buffs.WaterTimeReduct-buffs.WaterPioneer)
-		plantFactor := math.Max(0.4, 1-buffs.PlantPioneer)
+		waterFactor := math.Max(0.25, 1-buffs.WaterTimeReduct)
+		pioneerFactor := math.Max(0.4, 1-buffs.PlantPioneer-buffs.WaterPioneer)
 		techFactor := math.Max(0.5, 1-buffs.TechReduct)
 		farmDiv := 1 + buffs.FarmSpeedPct/100
-		buffs.GrowFactor = math.Max(0.2, (waterFactor*plantFactor*techFactor)/farmDiv)
+		buffs.GrowFactor = math.Max(0.2, (waterFactor*pioneerFactor*techFactor)/farmDiv)
+		buffs.ReplantDelaySec = seedReplantDelaySec
+		if cal, ok := a.calibrateSeedGrowFactor(buffs.GrowFactor); ok {
+			buffs.GrowFactor = cal
+			buffs.Calibrated = true
+		}
 		return buffs
 	}
 
@@ -303,7 +316,121 @@ func (a *nativeApp) resolveSeedFarmBuffs() seedFarmBuffs {
 	buffs.WaterPioneer = math.Max(0, a.settings.WaterPioneerPct/100)
 	buffs.SeedRecycle = math.Min(0.8, math.Max(0, a.settings.SeedSavePct/100))
 	buffs.GrowFactor = a.growTimeFactor()
+	if cal, ok := a.calibrateSeedGrowFactor(buffs.GrowFactor); ok {
+		buffs.GrowFactor = cal
+		buffs.Calibrated = true
+	}
 	return buffs
+}
+
+func (a *nativeApp) seedByNumericID(seedID int64) *nativeSeed {
+	if seedID <= 0 || a.homestead == nil {
+		return nil
+	}
+	keyPrefixed := fmt.Sprintf("seed-%d", seedID)
+	keyPlain := strconv.FormatInt(seedID, 10)
+	for i := range a.homestead.Seeds {
+		id := strings.TrimSpace(a.homestead.Seeds[i].ID)
+		if id == keyPrefixed || id == keyPlain {
+			return &a.homestead.Seeds[i]
+		}
+	}
+	return nil
+}
+
+// calibrateSeedGrowFactor 用已同步的在种作物实测生长周期自动校准综合成长系数：
+// 游戏内 state=2（GROW1）的 finish-start 即完整成熟耗时，state=3（GROW2）为后 2/3 耗时（×1.5 还原）。
+// 可自动吸收农具科技、奇波实际数值与隐藏加成，避免手动开关遗漏导致误差。
+func (a *nativeApp) calibrateSeedGrowFactor(theoretical float64) (float64, bool) {
+	if a.inventory == nil || a.homestead == nil || len(a.inventory.Crops) == 0 {
+		return theoretical, false
+	}
+	var stage2Ratios, stage3Ratios []float64
+	for _, crop := range a.inventory.Crops {
+		if crop.SeedID <= 0 || crop.StateStartTime <= 0 || crop.StateFinishTime <= crop.StateStartTime {
+			continue
+		}
+		seed := a.seedByNumericID(crop.SeedID)
+		if seed == nil || seed.GrowMinutes <= 0 {
+			continue
+		}
+		durSec := float64(crop.StateFinishTime - crop.StateStartTime)
+		baseSec := seed.GrowMinutes * 60
+		switch crop.State {
+		case 2:
+			ratio := durSec / baseSec
+			if ratio >= 0.15 && ratio <= 1.25 {
+				stage2Ratios = append(stage2Ratios, ratio)
+			}
+		case 3:
+			ratio := (durSec * 1.5) / baseSec
+			if ratio >= 0.15 && ratio <= 1.25 {
+				stage3Ratios = append(stage3Ratios, ratio)
+			}
+		}
+	}
+	samples := stage2Ratios
+	if len(samples) < 2 {
+		samples = append(samples, stage3Ratios...)
+	}
+	if len(samples) < 2 {
+		return theoretical, false
+	}
+	sort.Float64s(samples)
+	mid := len(samples) / 2
+	median := samples[mid]
+	if len(samples)%2 == 0 {
+		median = (samples[mid-1] + samples[mid]) / 2
+	}
+	if math.Abs(median-theoretical) < 0.005 {
+		return theoretical, false
+	}
+	return math.Max(0.15, median), true
+}
+
+func seedKeeperCropIDByShort(short string) int {
+	short = strings.TrimSpace(short)
+	if short == "" {
+		return 0
+	}
+	for id, name := range seedKeeperFallbackCropNames {
+		if name == short {
+			return id
+		}
+	}
+	return 0
+}
+
+// resolveInitialCropPhaseShares 统计当前已在种田地里目标作物与兜底作物的占比，
+// 供收获获种回流模型估算开局在种田成熟时给各阶段补回的期望种子数。
+func (a *nativeApp) resolveInitialCropPhaseShares(sk seedKeeperRuntime) (targetShare, fallbackShare float64) {
+	if a.inventory != nil && a.homestead != nil && len(a.inventory.Crops) > 0 {
+		matched, targetCnt, fallbackCnt := 0, 0, 0
+		for _, crop := range a.inventory.Crops {
+			if crop.SeedID <= 0 {
+				continue
+			}
+			seed := a.seedByNumericID(crop.SeedID)
+			if seed == nil {
+				continue
+			}
+			short := seedShortName(seed.Name)
+			cropID := seedKeeperCropIDByShort(short)
+			matched++
+			if resolveSeedKeeperRank(sk.TargetCrops, cropID, short) > 0 {
+				targetCnt++
+			} else if resolveSeedKeeperRank(sk.FallbackCrops, cropID, short) > 0 {
+				fallbackCnt++
+			}
+		}
+		if matched > 0 {
+			return float64(targetCnt) / float64(matched), float64(fallbackCnt) / float64(matched)
+		}
+	}
+	if strings.EqualFold(strings.TrimSpace(sk.Mode), "fallback") {
+		return 0, 1
+	}
+	return 1, 0
 }
 
 func seedTreeFootprint(tr nativeFruitTree) int {
@@ -438,7 +565,8 @@ func (a *nativeApp) buildSeedWarehouseForecast(board seedBoardData, preferHighSt
 	sort.Float64s(fertileRem)
 
 	if board.liveManaged && board.seedKeeper != nil {
-		fc := simulateSeedKeeperForecast(board, *board.seedKeeper, normalPlots, fertilePlots, normalRem, fertileRem, activeCrops, buffs, now)
+		targetShare, fallbackShare := a.resolveInitialCropPhaseShares(*board.seedKeeper)
+		fc := simulateSeedKeeperForecast(board, *board.seedKeeper, normalPlots, fertilePlots, normalRem, fertileRem, activeCrops, targetShare, fallbackShare, buffs, now)
 		fc.LiveCrops = liveCrops
 		fc.TotalFertilePlots = totalFertile
 		fc.TreePlots = treePlots
@@ -474,7 +602,7 @@ func simulateSeedWarehouse(
 		return out
 	}
 
-	runSim := func(seedRecycle float64) (firstIdle float64, firstField string, allIdle float64, totalPlants int, slots []seedSlotForecast) {
+	runSim := func(seedRecycle, harvestReturn float64) (firstIdle float64, firstField string, allIdle float64, totalPlants int, slots []seedSlotForecast) {
 		type simSlot struct {
 			idx          int
 			star         int
@@ -541,28 +669,47 @@ func simulateSeedWarehouse(
 		heap.Init(h)
 		for i := 0; i < normalPlots; i++ {
 			t := 0.0
+			hasCrop := false
 			if i < len(normalRem) {
 				t = normalRem[i]
+				hasCrop = true
 			}
-			heap.Push(h, seedPlotEvent{freeAt: t, isFertile: false})
+			heap.Push(h, seedPlotEvent{freeAt: t, isFertile: false, hasCrop: hasCrop, plantedSlot: -1})
 		}
 		for i := 0; i < fertilePlots; i++ {
 			t := 0.0
+			hasCrop := false
 			if i < len(fertileRem) {
 				t = fertileRem[i]
+				hasCrop = true
 			}
-			heap.Push(h, seedPlotEvent{freeAt: t, isFertile: true})
+			heap.Push(h, seedPlotEvent{freeAt: t, isFertile: true, hasCrop: hasCrop, plantedSlot: -1})
 		}
 
 		costPerPlant := math.Max(0.2, 1-seedRecycle)
+		effHarvest := math.Min(math.Max(0, harvestReturn), math.Max(0, costPerPlant-0.2))
+		replantDelay := math.Max(0, buffs.ReplantDelaySec)
 		hasFirstIdle := false
 		const maxSteps = 500000
 		for steps := 0; h.Len() > 0 && steps < maxSteps; steps++ {
 			ev := heap.Pop(h).(seedPlotEvent)
+			if ev.hasCrop && effHarvest > 0 {
+				if ev.plantedSlot >= 0 && ev.plantedSlot < len(simSlots) {
+					simSlots[ev.plantedSlot].remainSeeds += effHarvest
+				} else if len(order) > 0 {
+					// 开局在种田成熟收获时按顺位给首个可用槽位补回期望种子
+					for _, idx := range order {
+						if !simSlots[idx].onlyFertile || ev.isFertile {
+							simSlots[idx].remainSeeds += effHarvest
+							break
+						}
+					}
+				}
+			}
 			picked := -1
 			for _, idx := range order {
 				sl := &simSlots[idx]
-				if sl.remainSeeds < 1-1e-6 {
+				if sl.remainSeeds < costPerPlant-1e-6 {
 					continue
 				}
 				if sl.onlyFertile && !ev.isFertile {
@@ -590,9 +737,13 @@ func simulateSeedWarehouse(
 			sl.remainSeeds -= costPerPlant
 			sl.plantedCount++
 			sl.hasPlanted = true
-			sl.depletedSec = ev.freeAt
+			plantAt := ev.freeAt
+			if ev.hasCrop {
+				plantAt += replantDelay
+			}
+			sl.depletedSec = plantAt
 			totalPlants++
-			heap.Push(h, seedPlotEvent{freeAt: ev.freeAt + sl.growSec, isFertile: ev.isFertile})
+			heap.Push(h, seedPlotEvent{freeAt: plantAt + sl.growSec, isFertile: ev.isFertile, hasCrop: true, plantedSlot: picked})
 		}
 
 		orderedSlots := make([]seedSlotForecast, 0, len(order))
@@ -607,16 +758,15 @@ func simulateSeedWarehouse(
 		return firstIdle, firstField, allIdle, totalPlants, orderedSlots
 	}
 
-	out.FirstIdleSec, out.FirstIdleField, out.AllIdleSec, out.TotalPlants, out.Slots = runSim(buffs.SeedRecycle)
+	out.FirstIdleSec, out.FirstIdleField, out.AllIdleSec, out.TotalPlants, out.Slots = runSim(buffs.SeedRecycle, 0)
 	if buffs.SeedRecycle > 0.001 {
-		out.SafeIdleSec, _, _, _, _ = runSim(0)
+		out.SafeIdleSec, _, _, _, _ = runSim(0, 0)
 	} else {
 		out.SafeIdleSec = out.FirstIdleSec
 	}
 	if buffs.SeedHarvest > 0.001 {
-		// 未满仓或收获同星级种子可堆叠回仓库时的乐观参考（折算播种省种 + 收获回补）
-		combined := math.Min(0.8, buffs.SeedRecycle+buffs.SeedHarvest)
-		out.WithHarvestIdleSec, _, _, _, _ = runSim(combined)
+		// 未满仓或收获同星级种子可堆叠回仓库时的乐观参考（事件驱动收获回流）
+		out.WithHarvestIdleSec, _, _, _, _ = runSim(buffs.SeedRecycle, buffs.SeedHarvest)
 	} else {
 		out.WithHarvestIdleSec = out.FirstIdleSec
 	}
@@ -632,6 +782,7 @@ func simulateSeedKeeperForecast(
 	normalPlots, fertilePlots int,
 	normalRem, fertileRem []float64,
 	activeCrops int,
+	initialTargetShare, initialFallbackShare float64,
 	buffs seedFarmBuffs,
 	now time.Time,
 ) seedWarehouseForecast {
@@ -756,7 +907,7 @@ func simulateSeedKeeperForecast(
 	allPooled = append(allPooled, fallbackList...)
 	targetEnd := len(targetList)
 
-	runSim := func(seedRecycle float64) (firstIdle float64, firstField string, targetDepleted float64, allIdle float64, totalPlants int, slots []seedSlotForecast) {
+	runSim := func(seedRecycle, harvestReturn float64) (firstIdle float64, firstField string, targetDepleted float64, allIdle float64, totalPlants int, slots []seedSlotForecast) {
 		type simSlot struct {
 			onlyFertile  bool
 			growSec      float64
@@ -801,29 +952,58 @@ func simulateSeedKeeperForecast(
 		heap.Init(h)
 		for i := 0; i < normalPlots; i++ {
 			t := 0.0
+			hasCrop := false
 			if i < len(normalRem) {
 				t = normalRem[i]
+				hasCrop = true
 			}
-			heap.Push(h, seedPlotEvent{freeAt: t, isFertile: false})
+			heap.Push(h, seedPlotEvent{freeAt: t, isFertile: false, hasCrop: hasCrop, plantedSlot: -1})
 		}
 		for i := 0; i < fertilePlots; i++ {
 			t := 0.0
+			hasCrop := false
 			if i < len(fertileRem) {
 				t = fertileRem[i]
+				hasCrop = true
 			}
-			heap.Push(h, seedPlotEvent{freeAt: t, isFertile: true})
+			heap.Push(h, seedPlotEvent{freeAt: t, isFertile: true, hasCrop: hasCrop, plantedSlot: -1})
 		}
+
+		costPerPlant := math.Max(0.2, 1-seedRecycle)
+		effHarvest := math.Min(math.Max(0, harvestReturn), math.Max(0, costPerPlant-0.2))
+		replantDelay := math.Max(0, buffs.ReplantDelaySec)
 
 		hasRemainingTarget := func() bool {
 			for i := 0; i < targetEnd; i++ {
-				if simSlots[i].remainSeeds >= 1-1e-6 {
+				if simSlots[i].remainSeeds >= costPerPlant-1e-6 {
 					return true
 				}
 			}
 			return false
 		}
+		creditPhase := func(lo, hi int, amount float64, isFertile bool) {
+			if amount <= 0 || lo >= hi {
+				return
+			}
+			// 优先补入当前阶段最后一个兼容田地的槽位（符合收获回流延长该阶段续航的直观预期）
+			fallbackIdx := -1
+			for idx := hi - 1; idx >= lo; idx-- {
+				if simSlots[idx].onlyFertile && !isFertile {
+					continue
+				}
+				if fallbackIdx < 0 {
+					fallbackIdx = idx
+				}
+				if simSlots[idx].remainSeeds >= costPerPlant-1e-6 {
+					simSlots[idx].remainSeeds += amount
+					return
+				}
+			}
+			if fallbackIdx >= 0 {
+				simSlots[fallbackIdx].remainSeeds += amount
+			}
+		}
 
-		costPerPlant := math.Max(0.2, 1-seedRecycle)
 		fallbackUnlocked := targetEnd == 0
 		var parked []seedPlotEvent
 		hasFirstIdle := false
@@ -831,6 +1011,24 @@ func simulateSeedKeeperForecast(
 
 		for steps := 0; h.Len() > 0 && steps < maxSteps; steps++ {
 			ev := heap.Pop(h).(seedPlotEvent)
+			if ev.hasCrop && effHarvest > 0 {
+				if ev.plantedSlot >= 0 && ev.plantedSlot < len(simSlots) {
+					if ev.plantedSlot < targetEnd {
+						if !fallbackUnlocked {
+							simSlots[ev.plantedSlot].remainSeeds += effHarvest
+						}
+					} else {
+						simSlots[ev.plantedSlot].remainSeeds += effHarvest
+					}
+				} else {
+					if !fallbackUnlocked && targetEnd > 0 && initialTargetShare > 0 {
+						creditPhase(0, targetEnd, effHarvest*initialTargetShare, ev.isFertile)
+					} else if fallbackUnlocked && len(simSlots) > targetEnd && initialFallbackShare > 0 {
+						creditPhase(targetEnd, len(simSlots), effHarvest*initialFallbackShare, ev.isFertile)
+					}
+				}
+			}
+
 			if !fallbackUnlocked && !hasRemainingTarget() {
 				fallbackUnlocked = true
 				for _, p := range parked {
@@ -838,7 +1036,7 @@ func simulateSeedKeeperForecast(
 					if wake < targetDepleted {
 						wake = targetDepleted
 					}
-					heap.Push(h, seedPlotEvent{freeAt: wake, isFertile: p.isFertile})
+					heap.Push(h, seedPlotEvent{freeAt: wake, isFertile: p.isFertile, hasCrop: false, plantedSlot: -1})
 				}
 				parked = parked[:0]
 			}
@@ -850,7 +1048,7 @@ func simulateSeedKeeperForecast(
 			picked := -1
 			for idx := lo; idx < hi; idx++ {
 				sl := &simSlots[idx]
-				if sl.remainSeeds < 1-1e-6 {
+				if sl.remainSeeds < costPerPlant-1e-6 {
 					continue
 				}
 				if sl.onlyFertile && !ev.isFertile {
@@ -884,21 +1082,25 @@ func simulateSeedKeeperForecast(
 			sl.remainSeeds -= costPerPlant
 			sl.plantedCount++
 			sl.hasPlanted = true
-			sl.depletedSec = ev.freeAt
+			plantAt := ev.freeAt
+			if ev.hasCrop {
+				plantAt += replantDelay
+			}
+			sl.depletedSec = plantAt
 			totalPlants++
 			if picked < targetEnd {
-				targetDepleted = ev.freeAt
+				targetDepleted = plantAt
 			}
-			heap.Push(h, seedPlotEvent{freeAt: ev.freeAt + sl.growSec, isFertile: ev.isFertile})
+			heap.Push(h, seedPlotEvent{freeAt: plantAt + sl.growSec, isFertile: ev.isFertile, hasCrop: true, plantedSlot: picked})
 
 			if !fallbackUnlocked && !hasRemainingTarget() {
 				fallbackUnlocked = true
 				for _, p := range parked {
 					wake := p.freeAt
-					if wake < ev.freeAt {
-						wake = ev.freeAt
+					if wake < plantAt {
+						wake = plantAt
 					}
-					heap.Push(h, seedPlotEvent{freeAt: wake, isFertile: p.isFertile})
+					heap.Push(h, seedPlotEvent{freeAt: wake, isFertile: p.isFertile, hasCrop: false, plantedSlot: -1})
 				}
 				parked = parked[:0]
 			}
@@ -918,18 +1120,27 @@ func simulateSeedKeeperForecast(
 		return firstIdle, firstField, targetDepleted, allIdle, totalPlants, slots
 	}
 
-	out.FirstIdleSec, out.FirstIdleField, out.TargetDepletedSec, out.AllIdleSec, out.TotalPlants, out.Slots = runSim(buffs.SeedRecycle)
-	if buffs.SeedRecycle > 0.001 {
-		out.SafeIdleSec, _, _, _, _, _ = runSim(0)
-	} else {
-		out.SafeIdleSec = out.FirstIdleSec
-	}
-	if buffs.SeedHarvest > 0.001 {
-		combined := math.Min(0.8, buffs.SeedRecycle+buffs.SeedHarvest)
-		_, _, out.TargetWithHarvestSec, out.WithHarvestIdleSec, _, _ = runSim(combined)
-	} else {
+	if out.AutoClaim && buffs.SeedHarvest > 0.001 {
+		out.MainIncludesHarvest = true
+		out.FirstIdleSec, out.FirstIdleField, out.TargetDepletedSec, out.AllIdleSec, out.TotalPlants, out.Slots = runSim(buffs.SeedRecycle, buffs.SeedHarvest)
 		out.WithHarvestIdleSec = out.AllIdleSec
 		out.TargetWithHarvestSec = out.TargetDepletedSec
+		_, _, out.TargetNoHarvestSec, out.AllNoHarvestSec, _, _ = runSim(buffs.SeedRecycle, 0)
+	} else {
+		out.FirstIdleSec, out.FirstIdleField, out.TargetDepletedSec, out.AllIdleSec, out.TotalPlants, out.Slots = runSim(buffs.SeedRecycle, 0)
+		out.TargetNoHarvestSec = out.TargetDepletedSec
+		out.AllNoHarvestSec = out.AllIdleSec
+		if buffs.SeedHarvest > 0.001 {
+			_, _, out.TargetWithHarvestSec, out.WithHarvestIdleSec, _, _ = runSim(buffs.SeedRecycle, buffs.SeedHarvest)
+		} else {
+			out.WithHarvestIdleSec = out.AllIdleSec
+			out.TargetWithHarvestSec = out.TargetDepletedSec
+		}
+	}
+	if buffs.SeedRecycle > 0.001 || out.MainIncludesHarvest {
+		_, _, _, out.SafeIdleSec, _, _ = runSim(0, 0)
+	} else {
+		out.SafeIdleSec = out.AllIdleSec
 	}
 	return out
 }
@@ -1225,15 +1436,32 @@ func (a *nativeApp) seedForecastModal() {
 				}
 				a.seedDetailRow("可用田地", plotDesc)
 				a.seedDetailRow("天赋来源", fc.Buffs.Source)
-				a.seedDetailRow("综合成长系数", fmt.Sprintf("×%.2f（成熟耗时 %.0f%%）", fc.Buffs.GrowFactor, fc.Buffs.GrowFactor*100))
+				growDesc := fmt.Sprintf("×%.2f（成熟耗时 %.0f%%）", fc.Buffs.GrowFactor, fc.Buffs.GrowFactor*100)
+				if fc.Buffs.Calibrated {
+					growDesc = fmt.Sprintf("×%.2f（成熟耗时 %.0f%% · 实机作物校准）", fc.Buffs.GrowFactor, fc.Buffs.GrowFactor*100)
+				}
+				a.seedDetailRow("综合成长系数", growDesc)
 				if fc.Buffs.SeedRecycle > 0.001 {
-					a.seedDetailRow("播种省种率", fmt.Sprintf("%.1f%%（不计省种保底 %s）", fc.Buffs.SeedRecycle*100, formatSeedDurationShort(fc.SafeIdleSec)))
+					safeLabel := "不计省种保底"
+					if fc.MainIncludesHarvest {
+						safeLabel = "无省种/回流保底"
+					}
+					a.seedDetailRow("播种省种率", fmt.Sprintf("%.1f%%（%s %s）", fc.Buffs.SeedRecycle*100, safeLabel, formatSeedDurationShort(fc.SafeIdleSec)))
 				} else {
 					a.seedDetailRow("播种省种率", "0%（纯消耗扣减）")
 				}
 				if fc.Buffs.SeedHarvest > 0.001 {
-					if fc.ManagedLive && fc.AutoClaim {
-						a.seedDetailRow("收获获种率", fmt.Sprintf("%.1f%%（自动领暂存回流，预计共撑 %s）", fc.Buffs.SeedHarvest*100, formatSeedDurationShort(fc.WithHarvestIdleSec)))
+					if fc.MainIncludesHarvest {
+						if fc.HasTargetSeeds && fc.HasFallbackSeeds && fc.TargetNoHarvestSec > 0 {
+							a.seedDetailRow("收获获种率", fmt.Sprintf("%.1f%%（已计入主预测 · 无回流目标 %s / 共 %s）",
+								fc.Buffs.SeedHarvest*100,
+								formatSeedDurationShort(fc.TargetNoHarvestSec),
+								formatSeedDurationShort(fc.AllNoHarvestSec)))
+						} else {
+							a.seedDetailRow("收获获种率", fmt.Sprintf("%.1f%%（已计入主预测 · 无回流共撑 %s）",
+								fc.Buffs.SeedHarvest*100,
+								formatSeedDurationShort(fc.AllNoHarvestSec)))
+						}
 					} else {
 						a.seedDetailRow("收获获种率", fmt.Sprintf("%.1f%%（若同星/未满仓回补约 %s）", fc.Buffs.SeedHarvest*100, formatSeedDurationShort(fc.WithHarvestIdleSec)))
 					}
@@ -1258,7 +1486,11 @@ func (a *nativeApp) seedForecastModal() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 					tableHint := "仓库各槽位消耗预估（未满仓或同星收获会堆叠入仓，满仓新星级进待选；主预测按稳妥口径未计收获回补）"
 					if fc.ManagedLive {
-						tableHint = "按种子仓托管规则预估（合并仓库 + 背包种子，目标耗尽后自动切兜底；主预测按稳妥口径未计收获回补）"
+						if fc.MainIncludesHarvest {
+							tableHint = "按种子仓托管规则预估（合并仓库 + 背包，已计入播种省种、收获回流与奇波换茬间隔，目标耗尽后自动切兜底）"
+						} else {
+							tableHint = "按种子仓托管规则预估（合并仓库 + 背包种子，目标耗尽后自动切兜底；未启用收获回流）"
+						}
 					}
 					ui.Text(tableHint).
 						Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.LineHeight(1.4))
