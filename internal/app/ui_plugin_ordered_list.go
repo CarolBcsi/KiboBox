@@ -126,11 +126,8 @@ func (a *nativeApp) orderedListButton(label, glyph string, disabled bool, danger
 	} else {
 		attrs = append(attrs, s.Hover(s.Background(hoverBG)))
 	}
-	btn := motionButton().Label(label).Style(attrs...)
-	if disabled {
-		btn = ui.ButtonBase().Label(label).Style(attrs...)
-	}
-	btn.Children(func() {
+	// 禁用态也保持同一套按钮节点与盒模型，只去掉 hover/点击，避免首/末行按钮宽度或位置漂移。
+	btn := motionButton().Label(label).Style(attrs...).Children(func() {
 		ui.Text(glyph).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(fg), s.NoWrap(true))
 	})
 	if !disabled && onClick != nil {
@@ -139,13 +136,54 @@ func (a *nativeApp) orderedListButton(label, glyph string, disabled bool, danger
 	return btn
 }
 
+// orderedListExcludedValues 读取 exclude_field 指向列表的当前值（含默认值），
+// 用于让兜底列表不再展示已经加入目标列表的作物。
+func orderedListExcludedValues(digest, modID string, field petModField, values map[string]string) map[string]bool {
+	excluded := map[string]bool{}
+	exKey := strings.TrimSpace(field.ExcludeField)
+	if exKey == "" {
+		return excluded
+	}
+	exRaw, exHas := values[exKey]
+	var exField *petModField
+	if cfg, ok := readPetModConfig(digest, modID); ok {
+		for i := range cfg.Fields {
+			if cfg.Fields[i].Key == exKey {
+				f := cfg.Fields[i]
+				exField = &f
+				break
+			}
+		}
+	}
+	if exField != nil {
+		for _, entry := range parseOrderedListField(*exField, exRaw, exHas) {
+			if v := strings.ToLower(strings.TrimSpace(entry.Value)); v != "" {
+				excluded[v] = true
+			}
+		}
+		return excluded
+	}
+	for _, token := range splitOrderedListTokens(exRaw) {
+		excluded[strings.ToLower(token)] = true
+	}
+	return excluded
+}
+
 // pluginOrderedListRow 渲染可手动增删、上移/下移的优先级列表，值按当前顺序写回逗号分隔字符串。
 func (a *nativeApp) pluginOrderedListRow(digest, modID string, field petModField, values map[string]string, raw string, hasRaw, first bool) {
 	label := strings.TrimSpace(field.Label)
 	if label == "" {
 		label = field.Key
 	}
-	entries := parseOrderedListField(field, raw, hasRaw)
+	excluded := orderedListExcludedValues(digest, modID, field, values)
+	parsedEntries := parseOrderedListField(field, raw, hasRaw)
+	entries := make([]orderedListEntry, 0, len(parsedEntries))
+	for _, entry := range parsedEntries {
+		if excluded[strings.ToLower(strings.TrimSpace(entry.Value))] {
+			continue
+		}
+		entries = append(entries, entry)
+	}
 	options := field.Options
 
 	selectedValues := map[string]bool{}
@@ -153,6 +191,7 @@ func (a *nativeApp) pluginOrderedListRow(digest, modID string, field petModField
 		selectedValues[strings.ToLower(entry.Value)] = true
 	}
 	remaining := make([]petModOption, 0, len(options))
+	excludedOptionCount := 0
 	for _, opt := range options {
 		value := strings.TrimSpace(opt.Value)
 		optLabel := strings.TrimSpace(opt.Label)
@@ -166,6 +205,10 @@ func (a *nativeApp) pluginOrderedListRow(digest, modID string, field petModField
 			continue
 		}
 		opt.Value, opt.Label = value, optLabel
+		if excluded[strings.ToLower(value)] {
+			excludedOptionCount++
+			continue
+		}
 		if !selectedValues[strings.ToLower(value)] {
 			remaining = append(remaining, opt)
 		}
@@ -285,7 +328,11 @@ func (a *nativeApp) pluginOrderedListRow(digest, modID string, field petModField
 					})
 				})
 			} else if len(options) > 0 {
-				ui.Text("已添加全部可选作物").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+				hint := "已添加全部可选作物"
+				if len(entries) == 0 && excludedOptionCount > 0 {
+					hint = "可选作物均已包含在目标作物列表中"
+				}
+				ui.Text(hint).Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
 			}
 		})
 	})

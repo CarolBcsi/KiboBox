@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -170,6 +171,25 @@ func TestPluginConfigOrderedListAddReorderRemove(t *testing.T) {
 			t.Fatalf("ordered_list 缺少渲染内容：%s", want)
 		}
 	}
+	// 不同长度的作物名不能挤动右侧操作按钮：各行的上移/下移/移除按钮必须保持在同一列。
+	baseUp, ok := tester.Find("上移 金麦")
+	if !ok {
+		t.Fatal("找不到第一行上移按钮")
+	}
+	baseDown, _ := tester.Find("下移 金麦")
+	baseRemove, _ := tester.Find("移除 金麦")
+	for _, name := range []string{"派派", "红茄", "新月薯"} {
+		up, ok := tester.Find("上移 " + name)
+		if !ok {
+			t.Fatalf("找不到上移按钮：%s", name)
+		}
+		down, _ := tester.Find("下移 " + name)
+		remove, _ := tester.Find("移除 " + name)
+		if math.Abs(float64(up.X-baseUp.X)) > 0.5 || math.Abs(float64(down.X-baseDown.X)) > 0.5 || math.Abs(float64(remove.X-baseRemove.X)) > 0.5 {
+			t.Fatalf("行 %s 操作按钮未对齐：upX=%.1f(want %.1f) downX=%.1f(want %.1f) removeX=%.1f(want %.1f)",
+				name, up.X, baseUp.X, down.X, baseDown.X, remove.X, baseRemove.X)
+		}
+	}
 
 	// 默认顺序来自 default，首次操作写回 [options]。
 	if err := tester.Click("下移 金麦"); err != nil {
@@ -218,6 +238,71 @@ func TestPluginConfigOrderedListAddReorderRemove(t *testing.T) {
 	}
 	if !tester.HasText("列表为空") {
 		t.Fatal("清空后未显示空列表提示")
+	}
+}
+
+// TestPluginConfigOrderedListExcludeFieldHidesTargetCrops 覆盖兜底列表 exclude_field：
+// 已在目标作物中的作物不在兜底列表的已选项和可添加项里重复出现；从目标移除后恢复可选。
+func TestPluginConfigOrderedListExcludeFieldHidesTargetCrops(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("75", 32)
+	modID := "test.ordered.exclude"
+	options := `[
+		{"label":"金麦","value":"1"},
+		{"label":"派派","value":"8"},
+		{"label":"红茄","value":"6"},
+		{"label":"月麻","value":"11"}
+	]`
+	descriptor := `{
+		"schema":1,
+		"fields":[
+			{"key":"target_crops","type":"ordered_list","label":"目标作物","default":"1,8","options":` + options + `},
+			{"key":"fallback_crops","type":"ordered_list","label":"兜底作物","default":"","exclude_field":"target_crops","options":` + options + `}
+		]
+	}`
+	dir := writeModConfigFixture(t, digest, modID, descriptor)
+	iniPath := filepath.Join(dir, "runtime", "config", modID+".ini")
+	if err := os.MkdirAll(filepath.Dir(iniPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(iniPath, []byte("[options]\r\ntarget_crops=1,8\r\nfallback_crops=1,6\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := expandModConfig(t, app)
+
+	if _, ok := tester.Find("移除 红茄"); !ok {
+		t.Fatal("兜底列表应显示未与目标重复的红茄")
+	}
+	if _, ok := tester.Find("添加 派派"); ok {
+		t.Fatal("已在目标中的派派不应出现在兜底可添加列表")
+	}
+	if _, ok := tester.Find("添加 金麦"); ok {
+		t.Fatal("已在目标中的金麦不应出现在兜底可添加列表")
+	}
+	if _, ok := tester.Find("添加 月麻"); !ok {
+		t.Fatal("未在目标中的月麻应可添加到兜底列表")
+	}
+
+	// 移除兜底里的红茄后，保存结果应为空，证明兜底列表里与目标重复的金麦也被过滤掉了。
+	if err := tester.Click("移除 红茄"); err != nil {
+		t.Fatalf("移除兜底红茄失败: %v", err)
+	}
+	tester.Frame()
+	opts := readModOptions(iniPath)
+	if opts["fallback_crops"] != "" {
+		t.Fatalf("fallback_crops=%q, want empty（与目标重复的金麦不应保留）", opts["fallback_crops"])
+	}
+
+	// 从目标移除派派后，兜底列表应重新出现派派可选。
+	if err := tester.Click("移除 派派"); err != nil {
+		t.Fatalf("移除目标派派失败: %v", err)
+	}
+	tester.Frame()
+	if _, ok := tester.Find("添加 派派"); !ok {
+		t.Fatal("从目标移除派派后，兜底列表应恢复可选")
 	}
 }
 

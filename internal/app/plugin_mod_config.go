@@ -69,6 +69,7 @@ type petModField struct {
 	When             map[string][]string        `json:"when"`
 	Advanced         bool                       `json:"advanced"`
 	Source           string                     `json:"source"`
+	ExcludeField     string                     `json:"exclude_field"`
 	EmptyHint        string                     `json:"empty_hint"`
 	DefaultCollapsed bool                       `json:"default_collapsed"`
 	Groups           []petModChecklistGroupSpec `json:"groups"`
