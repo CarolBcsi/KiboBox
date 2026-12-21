@@ -310,33 +310,33 @@ func (a *nativeApp) pluginOrderedListPanel(digest, modID string, allFields []pet
 	}
 
 	ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(26), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 					ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
 					ui.Text(fmt.Sprintf("已选 %d 项", len(entries))).Style(
 						s.FontSize(11.5), s.TextColor(a.pal.muted), s.NoWrap(true),
 					)
 				})
-				if desc := strings.TrimSpace(field.Desc); desc != "" {
-					ui.Text(desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.45))
+				if len(entries) > 0 {
+					clearText := "清空列表"
+					if compact {
+						clearText = "清空"
+					}
+					clearBtn := motionButton().Label("清空 " + label).Style(
+						s.Height(26), s.Padding(0, 9), s.Radius(7), s.NoShrink(true),
+						s.Background(rowBG), s.BorderWidth(1), s.BorderColor(a.pal.line),
+						s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
+					).Children(func() {
+						ui.Text(clearText).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.NoWrap(true))
+					})
+					clearBtn.OnClick(func() {
+						a.saveOrderedListField(digest, modID, allFields, values, field.Key, nil)
+					})
 				}
 			})
-			if len(entries) > 0 {
-				clearText := "清空列表"
-				if compact {
-					clearText = "清空"
-				}
-				clearBtn := motionButton().Label("清空 " + label).Style(
-					s.Height(26), s.Padding(0, 9), s.Radius(7), s.NoShrink(true),
-					s.Background(rowBG), s.BorderWidth(1), s.BorderColor(a.pal.line),
-					s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
-				).Children(func() {
-					ui.Text(clearText).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.NoWrap(true))
-				})
-				clearBtn.OnClick(func() {
-					a.saveOrderedListField(digest, modID, allFields, values, field.Key, nil)
-				})
+			if desc := strings.TrimSpace(field.Desc); desc != "" {
+				ui.Text(desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.45))
 			}
 		})
 
@@ -414,11 +414,10 @@ func (a *nativeApp) pluginOrderedListPanel(digest, modID string, allFields []pet
 					for _, opt := range remaining {
 						option := opt
 						addBtn := motionButton().Label("添加 " + option.Label).Style(
-							s.Height(26), s.Padding(0, 9), s.Radius(13), s.NoShrink(true),
+							s.Height(26), s.Padding(0, 10), s.Radius(13), s.NoShrink(true),
 							s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
-							s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center), s.Gap(3),
+							s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
 						).Children(func() {
-							ui.Text("＋").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
 							ui.Text(option.Label).Style(s.FontSize(11.5), s.TextColor(a.pal.ink), s.NoWrap(true))
 						})
 						addBtn.OnClick(func() {
