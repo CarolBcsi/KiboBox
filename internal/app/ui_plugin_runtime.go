@@ -766,6 +766,11 @@ func (a *nativeApp) pluginConfigRowAt(digest, modID string, field petModField, v
 		a.pluginChecklistRow(digest, modID, field, values, raw, first)
 		return
 	}
+	if field.Type == "ordered_list" {
+		_, hasRaw := values[field.Key]
+		a.pluginOrderedListRow(digest, modID, field, values, raw, hasRaw, first)
+		return
+	}
 	if field.Type == "select" && !pluginSelectUsesDropdown(field.Options) && pluginSelectNeedsWrap(field.Options) {
 		curVal := pluginSelectCurrentValue(raw, field)
 		a.settingsRow(first, func() {

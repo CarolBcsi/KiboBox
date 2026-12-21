@@ -140,6 +140,87 @@ func TestPluginConfigShowsHeaderGroupDescriptionDefaultsAndActions(t *testing.T)
 	}
 }
 
+// TestPluginConfigOrderedListAddReorderRemove 覆盖 ordered_list 字段：默认顺序展示、上移/下移、
+// 移除、追加与清空，并校验写回配置的顺序字符串。
+func TestPluginConfigOrderedListAddReorderRemove(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("74", 32)
+	modID := "test.ordered"
+	descriptor := `{
+		"schema":1,
+		"fields":[
+			{"key":"crops","type":"ordered_list","label":"目标作物","description":"从上到下优先级由高到低","default":"1,8,6,4","options":[
+				{"label":"金麦","value":"1"},
+				{"label":"派派","value":"8"},
+				{"label":"红茄","value":"6"},
+				{"label":"新月薯","value":"4"},
+				{"label":"月麻","value":"11"}
+			]}
+		]
+	}`
+	dir := writeModConfigFixture(t, digest, modID, descriptor)
+	iniPath := filepath.Join(dir, "runtime", "config", modID+".ini")
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := expandModConfig(t, app)
+
+	for _, want := range []string{"目标作物", "已选 4 项", "金麦", "派派", "红茄", "新月薯", "添加 月麻"} {
+		if !tester.HasText(want) {
+			t.Fatalf("ordered_list 缺少渲染内容：%s", want)
+		}
+	}
+
+	// 默认顺序来自 default，首次操作写回 [options]。
+	if err := tester.Click("下移 金麦"); err != nil {
+		t.Fatalf("点击下移 金麦失败: %v", err)
+	}
+	tester.Frame()
+	opts := readModOptions(iniPath)
+	if opts["crops"] != "8,1,6,4" {
+		t.Fatalf("下移后 crops=%q, want 8,1,6,4", opts["crops"])
+	}
+
+	if err := tester.Click("上移 新月薯"); err != nil {
+		t.Fatalf("点击上移 新月薯失败: %v", err)
+	}
+	tester.Frame()
+	opts = readModOptions(iniPath)
+	if opts["crops"] != "8,1,4,6" {
+		t.Fatalf("上移后 crops=%q, want 8,1,4,6", opts["crops"])
+	}
+
+	if err := tester.Click("移除 派派"); err != nil {
+		t.Fatalf("点击移除 派派失败: %v", err)
+	}
+	tester.Frame()
+	opts = readModOptions(iniPath)
+	if opts["crops"] != "1,4,6" {
+		t.Fatalf("移除后 crops=%q, want 1,4,6", opts["crops"])
+	}
+
+	if err := tester.Click("添加 派派"); err != nil {
+		t.Fatalf("点击添加 派派失败: %v", err)
+	}
+	tester.Frame()
+	opts = readModOptions(iniPath)
+	if opts["crops"] != "1,4,6,8" {
+		t.Fatalf("添加后 crops=%q, want 1,4,6,8", opts["crops"])
+	}
+
+	if err := tester.Click("清空 目标作物"); err != nil {
+		t.Fatalf("点击清空列表失败: %v", err)
+	}
+	tester.Frame()
+	opts = readModOptions(iniPath)
+	if opts["crops"] != "" {
+		t.Fatalf("清空后 crops=%q, want empty", opts["crops"])
+	}
+	if !tester.HasText("列表为空") {
+		t.Fatal("清空后未显示空列表提示")
+	}
+}
+
 // TestPluginConfigNumberInputSupportsValuesBeyondPresets 覆盖 range_m 超过 10000
 // 以及非预设值的显示与直接输入。
 func TestPluginConfigNumberInputSupportsValuesBeyondPresets(t *testing.T) {
