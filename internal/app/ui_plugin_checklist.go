@@ -604,7 +604,11 @@ func (a *nativeApp) pluginChecklistGroupCard(
 				if hasRight {
 					a.pluginChecklistCell(digest, modID, field.Key, group, catAll, visible[i+1], selected)
 				} else {
-					ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+					// 与左侧勾选格保持相同的水平 padding 与 1px 透明边框，确保奇数行严格 50/50 对齐。
+					ui.Box().Style(
+						s.Grow(1), s.Basis(0), s.MinWidth(0),
+						s.Padding(7, 10), s.BorderWidth(1), s.BorderColor(s.Transparent),
+					)
 				}
 			})
 		}

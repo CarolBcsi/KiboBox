@@ -836,7 +836,7 @@ func (a *nativeApp) forgePoolDrops(pool *nativeForgePool, items []*nativeCraftIt
 					ui.Row().Style(s.Width(s.Fill), s.Gap(cellGap), s.Align(s.Start)).Children(func() {
 						for i := begin; i < begin+columns; i++ {
 							if i >= len(sorted) {
-								ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+								ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(3, 2))
 								continue
 							}
 							a.forgeDropCircle(sorted[i], iconSize, query)
