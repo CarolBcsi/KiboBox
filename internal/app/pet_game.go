@@ -465,6 +465,7 @@ func (a *nativeApp) shutdownHUDAndPlugins() {
 	a.stopCloudSyncTimer()
 	a.stopPetAutoSyncTimer()
 	a.stopPetGameConnectWatcher()
+	a.stopSeedKeeperLiveWatcher()
 	a.closeHUDWindow()
 	a.stopPetBridge()
 	a.disableAllPetPluginMods()
@@ -627,15 +628,34 @@ func (a *nativeApp) switchPetGameRegion(region petGameRegion) bool {
 		a.applyPetGameSide(true, digest, digest)
 		if a.petPluginMessage == "" {
 			if hadOldInstalled && oldRegionLabel != "" {
-				a.petPluginMessage = fmt.Sprintf("已切换指向%s（已清理%s注入），重启%s游戏后生效。", label, oldRegionLabel, label)
+				a.pushToast(ToastItem{
+					Key:      "plugin-region",
+					Level:    ToastSuccess,
+					Title:    fmt.Sprintf("已切换指向%s", label),
+					Subtitle: fmt.Sprintf("已清理%s注入，重启%s游戏后生效", oldRegionLabel, label),
+				})
 			} else if prevActive != region {
-				a.petPluginMessage = fmt.Sprintf("已切换指向%s并写入游戏侧组件，重启%s游戏后生效。", label, label)
+				a.pushToast(ToastItem{
+					Key:      "plugin-region",
+					Level:    ToastSuccess,
+					Title:    fmt.Sprintf("已切换指向%s并写入组件", label),
+					Subtitle: fmt.Sprintf("重启%s游戏后生效", label),
+				})
 			} else {
-				a.petPluginMessage = fmt.Sprintf("已写入%s游戏侧组件。", label)
+				a.pushToast(ToastItem{
+					Key:   "plugin-region",
+					Level: ToastSuccess,
+					Title: fmt.Sprintf("已写入%s游戏侧组件", label),
+				})
 			}
 		}
 	} else {
-		a.petPluginMessage = fmt.Sprintf("已将目标区服设为%s（启用插件总开关后写入）。", label)
+		a.pushToast(ToastItem{
+			Key:      "plugin-region",
+			Level:    ToastInfo,
+			Title:    fmt.Sprintf("已将目标区服设为%s", label),
+			Subtitle: "启用插件总开关后写入",
+		})
 	}
 	a.invalidate()
 	return true
@@ -677,7 +697,13 @@ func (a *nativeApp) savePetGameDirForRegion(region petGameRegion, dir string) {
 		return
 	}
 	label := petGameRegionLabel(region)
-	a.petPluginMessage = fmt.Sprintf("已保存%s目录，可随时点击「指向%s」切换。", label, label)
+	a.petPluginMessage = ""
+	a.pushToast(ToastItem{
+		Key:      "plugin-region",
+		Level:    ToastSuccess,
+		Title:    fmt.Sprintf("已保存%s目录", label),
+		Subtitle: fmt.Sprintf("可随时点击「指向%s」切换", label),
+	})
 	a.invalidate()
 }
 
@@ -746,7 +772,12 @@ func (a *nativeApp) applyDiscoveredPetGameClients(found map[petGameRegion]string
 		if len(labels) == 0 {
 			a.petPluginMessage = "未自动探寻到国服 / 台服 / 日服游戏目录，请点击对应区服后的「选择…」手动指定。"
 		} else {
-			a.petPluginMessage = "已探寻到客户端：" + strings.Join(labels, "、")
+			a.petPluginMessage = ""
+			a.pushToast(ToastItem{
+				Key:   "plugin-discover",
+				Level: ToastSuccess,
+				Title: "已探寻到客户端：" + strings.Join(labels, "、"),
+			})
 		}
 	}
 	if changed || userInitiated {
@@ -757,8 +788,12 @@ func (a *nativeApp) applyDiscoveredPetGameClients(found map[petGameRegion]string
 // discoverPetGameClientsAsync 后台探寻本机安装的国服/台服/日服客户端，不阻塞主线程 UI。
 func (a *nativeApp) discoverPetGameClientsAsync(userInitiated bool) {
 	if userInitiated {
-		a.petPluginMessage = "正在探寻本机国服 / 台服 / 日服客户端…"
-		a.invalidate()
+		a.petPluginMessage = ""
+		a.pushToast(ToastItem{
+			Key:   "plugin-discover",
+			Level: ToastInfo,
+			Title: "正在探寻本机国服 / 台服 / 日服客户端…",
+		})
 	}
 	go func() {
 		found := discoverPetGameClients()

@@ -46,36 +46,47 @@ type seedFarmBuffs struct {
 }
 
 type seedSlotForecast struct {
-	Name         string
-	Short        string
-	Star         int
-	SlotNo       int
-	InitialCount float64
-	PlantedCount int
-	GrowMin      float64
-	OnlyFertile  bool
-	DepletedSec  float64
-	HasPlanted   bool
+	Name           string
+	Short          string
+	Star           int
+	SlotNo         int
+	Phase          string // 托管模式下标记 "目标" / "兜底"；非托管为空
+	WarehouseCount float64
+	BagCount       float64
+	InitialCount   float64
+	PlantedCount   int
+	GrowMin        float64
+	OnlyFertile    bool
+	DepletedSec    float64
+	HasPlanted     bool
 }
 
 type seedWarehouseForecast struct {
-	Now                time.Time
-	NormalPlots        int
-	FertilePlots       int
-	TotalFertilePlots  int // 已摆放的良田总数（含果树占用）
-	TreePlots          int // 果树实际占用的田地总数（因子果树 4 块，常规果树 1 块）
-	ActiveCrops        int
-	PreferHighStar     bool
-	Buffs              seedFarmBuffs
-	TotalPlants        int
-	FirstIdleSec       float64 // 第一块田无种可播（开始空地）的相对秒数
-	FirstIdleField     string  // "旱田" / "良田"
-	AllIdleSec         float64 // 全部田地彻底停摆的相对秒数
-	SafeIdleSec        float64 // 不计播种省种时的保底开始空地秒数
-	WithHarvestIdleSec float64 // 计入收获获种回补（未满仓/同星堆叠）的乐观参考秒数
-	HasWarehouse       bool
-	HasPlots           bool
-	Slots              []seedSlotForecast
+	Now                  time.Time
+	NormalPlots          int
+	FertilePlots         int
+	TotalFertilePlots    int // 已摆放的良田总数（含果树占用）
+	TreePlots            int // 果树实际占用的田地总数（因子果树 4 块，常规果树 1 块）
+	ActiveCrops          int
+	LiveCrops            bool // true 表示在种田地剩余时间来自种子仓托管实时上报
+	PreferHighStar       bool
+	ManagedLive          bool // true 表示按种子仓托管规则（仓库+背包目标→兜底）实时预测
+	LowStarFirst         bool
+	AutoClaim            bool
+	HasTargetSeeds       bool
+	HasFallbackSeeds     bool
+	TargetDepletedSec    float64 // 托管模式下全部目标种子耗尽（切入兜底）的相对秒数
+	TargetWithHarvestSec float64 // 计入收获回流后目标种子预计耗尽秒数
+	Buffs                seedFarmBuffs
+	TotalPlants          int
+	FirstIdleSec         float64 // 第一块田无种可播（开始空地）的相对秒数
+	FirstIdleField       string  // "旱田" / "良田"
+	AllIdleSec           float64 // 全部田地彻底停摆的相对秒数
+	SafeIdleSec          float64 // 不计播种省种时的保底开始空地秒数
+	WithHarvestIdleSec   float64 // 计入收获获种回补的参考秒数
+	HasWarehouse         bool
+	HasPlots             bool
+	Slots                []seedSlotForecast
 }
 
 type seedPlotEvent struct {
@@ -384,11 +395,26 @@ func (a *nativeApp) buildSeedWarehouseForecast(board seedBoardData, preferHighSt
 	buffs := a.resolveSeedFarmBuffs()
 	normalPlots, fertilePlots, totalFertile, treePlots := a.resolveInventoryPlots()
 
-	// 提取当前田地里正在生长的作物剩余成熟秒数
+	// 提取当前田地里正在生长的作物剩余成熟秒数；开启种子仓托管且上报了实时田地时优先使用。
 	var normalRem, fertileRem []float64
 	activeCrops := 0
-	if a.inventory != nil {
-		nowUnix := now.Unix()
+	liveCrops := false
+	nowUnix := now.Unix()
+	if board.liveManaged && board.seedKeeper != nil && len(board.seedKeeper.Crops) > 0 {
+		liveCrops = true
+		for _, c := range board.seedKeeper.Crops {
+			activeCrops++
+			rem := float64(c[1] - nowUnix)
+			if rem < 0 || c[2] == 4 {
+				rem = 0
+			}
+			if c[0] == seedFertilePlotBuild {
+				fertileRem = append(fertileRem, rem)
+			} else {
+				normalRem = append(normalRem, rem)
+			}
+		}
+	} else if a.inventory != nil {
 		for _, crop := range a.inventory.Crops {
 			activeCrops++
 			rem := float64(crop.StateFinishTime - nowUnix)
@@ -410,6 +436,14 @@ func (a *nativeApp) buildSeedWarehouseForecast(board seedBoardData, preferHighSt
 	}
 	sort.Float64s(normalRem)
 	sort.Float64s(fertileRem)
+
+	if board.liveManaged && board.seedKeeper != nil {
+		fc := simulateSeedKeeperForecast(board, *board.seedKeeper, normalPlots, fertilePlots, normalRem, fertileRem, activeCrops, buffs, now)
+		fc.LiveCrops = liveCrops
+		fc.TotalFertilePlots = totalFertile
+		fc.TreePlots = treePlots
+		return fc
+	}
 
 	fc := simulateSeedWarehouse(board.warehouse, normalPlots, fertilePlots, normalRem, fertileRem, activeCrops, buffs, preferHighStar, now)
 	fc.TotalFertilePlots = totalFertile
@@ -589,6 +623,317 @@ func simulateSeedWarehouse(
 	return out
 }
 
+// simulateSeedKeeperForecast 按 kogyoku.seedkeeper 的真实托管规则分两阶段模拟消耗：
+// 1) 目标阶段：合并仓库 + 背包中命中 target_crops 的全部种子，按 star_priority + 作物顺序消耗；
+// 2) 兜底阶段：全部目标种子耗尽后自动解锁背包/仓库中命中 fallback_crops 的种子继续播种。
+func simulateSeedKeeperForecast(
+	board seedBoardData,
+	sk seedKeeperRuntime,
+	normalPlots, fertilePlots int,
+	normalRem, fertileRem []float64,
+	activeCrops int,
+	buffs seedFarmBuffs,
+	now time.Time,
+) seedWarehouseForecast {
+	lowFirst := sk.lowStarFirst()
+	out := seedWarehouseForecast{
+		Now:            now,
+		NormalPlots:    normalPlots,
+		FertilePlots:   fertilePlots,
+		ActiveCrops:    activeCrops,
+		PreferHighStar: !lowFirst,
+		ManagedLive:    true,
+		LowStarFirst:   lowFirst,
+		AutoClaim:      sk.autoClaimEnabled(),
+		Buffs:          buffs,
+		HasPlots:       normalPlots+fertilePlots > 0,
+	}
+
+	type pooledSeed struct {
+		key     string
+		itemID  int
+		cropID  int
+		name    string
+		short   string
+		star    int
+		row     *cookSeedRow
+		whCount float64
+		bagCnt  float64
+		rank    int
+		phase   string // "目标" | "兜底"
+	}
+	pool := map[string]*pooledSeed{}
+	orderKeys := make([]string, 0, len(board.warehouse)+len(board.bag))
+	addPool := func(e seedSlotEntry, fromWh bool) {
+		if e.Count <= 0 {
+			return
+		}
+		k := e.Name
+		if e.ItemID > 0 {
+			k = fmt.Sprintf("id:%d", e.ItemID)
+		}
+		p, ok := pool[k]
+		if !ok {
+			p = &pooledSeed{
+				key:    k,
+				itemID: e.ItemID,
+				cropID: e.CropID,
+				name:   e.Name,
+				short:  e.Short,
+				star:   e.Star,
+				row:    e.Row,
+			}
+			pool[k] = p
+			orderKeys = append(orderKeys, k)
+		}
+		if p.row == nil && e.Row != nil {
+			p.row = e.Row
+		}
+		if p.cropID <= 0 && e.CropID > 0 {
+			p.cropID = e.CropID
+		}
+		if fromWh {
+			p.whCount += e.Count
+		} else {
+			p.bagCnt += e.Count
+		}
+	}
+	for _, e := range board.warehouse {
+		addPool(e, true)
+	}
+	for _, e := range board.bag {
+		addPool(e, false)
+	}
+
+	var targetList, fallbackList []*pooledSeed
+	for _, k := range orderKeys {
+		p := pool[k]
+		if r := resolveSeedKeeperRank(sk.TargetCrops, p.cropID, p.short); r > 0 {
+			p.rank = r
+			p.phase = "目标"
+			targetList = append(targetList, p)
+			continue
+		}
+		if r := resolveSeedKeeperRank(sk.FallbackCrops, p.cropID, p.short); r > 0 {
+			p.rank = r
+			p.phase = "兜底"
+			fallbackList = append(fallbackList, p)
+		}
+	}
+	sortPhase := func(list []*pooledSeed) {
+		sort.SliceStable(list, func(i, j int) bool {
+			a, b := list[i], list[j]
+			if a.star != b.star {
+				if a.star <= 0 || b.star <= 0 {
+					return a.star > b.star
+				}
+				if lowFirst {
+					return a.star < b.star
+				}
+				return a.star > b.star
+			}
+			if a.rank != b.rank {
+				return a.rank < b.rank
+			}
+			if a.itemID != b.itemID {
+				return a.itemID < b.itemID
+			}
+			return a.name < b.name
+		})
+	}
+	sortPhase(targetList)
+	sortPhase(fallbackList)
+
+	out.HasTargetSeeds = len(targetList) > 0
+	out.HasFallbackSeeds = len(fallbackList) > 0
+	out.HasWarehouse = out.HasTargetSeeds || out.HasFallbackSeeds
+	if !out.HasPlots || !out.HasWarehouse {
+		return out
+	}
+
+	allPooled := make([]*pooledSeed, 0, len(targetList)+len(fallbackList))
+	allPooled = append(allPooled, targetList...)
+	allPooled = append(allPooled, fallbackList...)
+	targetEnd := len(targetList)
+
+	runSim := func(seedRecycle float64) (firstIdle float64, firstField string, targetDepleted float64, allIdle float64, totalPlants int, slots []seedSlotForecast) {
+		type simSlot struct {
+			onlyFertile  bool
+			growSec      float64
+			remainSeeds  float64
+			plantedCount int
+			depletedSec  float64
+			hasPlanted   bool
+		}
+		simSlots := make([]simSlot, 0, len(allPooled))
+		slots = make([]seedSlotForecast, 0, len(allPooled))
+		for i, p := range allPooled {
+			baseMin := 60.0
+			if p.row != nil && p.row.Seed != nil && p.row.Seed.GrowMinutes > 0 {
+				baseMin = p.row.Seed.GrowMinutes
+			}
+			effMin := baseMin * buffs.GrowFactor
+			if effMin < 1 {
+				effMin = 1
+			}
+			onlyF := seedOnlyFertile(p.row)
+			totalCnt := p.whCount + p.bagCnt
+			simSlots = append(simSlots, simSlot{
+				onlyFertile: onlyF,
+				growSec:     effMin * 60,
+				remainSeeds: totalCnt,
+			})
+			slots = append(slots, seedSlotForecast{
+				Name:           p.name,
+				Short:          p.short,
+				Star:           p.star,
+				SlotNo:         i + 1,
+				Phase:          p.phase,
+				WarehouseCount: p.whCount,
+				BagCount:       p.bagCnt,
+				InitialCount:   totalCnt,
+				GrowMin:        effMin,
+				OnlyFertile:    onlyF,
+			})
+		}
+
+		h := &seedPlotHeap{}
+		heap.Init(h)
+		for i := 0; i < normalPlots; i++ {
+			t := 0.0
+			if i < len(normalRem) {
+				t = normalRem[i]
+			}
+			heap.Push(h, seedPlotEvent{freeAt: t, isFertile: false})
+		}
+		for i := 0; i < fertilePlots; i++ {
+			t := 0.0
+			if i < len(fertileRem) {
+				t = fertileRem[i]
+			}
+			heap.Push(h, seedPlotEvent{freeAt: t, isFertile: true})
+		}
+
+		hasRemainingTarget := func() bool {
+			for i := 0; i < targetEnd; i++ {
+				if simSlots[i].remainSeeds >= 1-1e-6 {
+					return true
+				}
+			}
+			return false
+		}
+
+		costPerPlant := math.Max(0.2, 1-seedRecycle)
+		fallbackUnlocked := targetEnd == 0
+		var parked []seedPlotEvent
+		hasFirstIdle := false
+		const maxSteps = 500000
+
+		for steps := 0; h.Len() > 0 && steps < maxSteps; steps++ {
+			ev := heap.Pop(h).(seedPlotEvent)
+			if !fallbackUnlocked && !hasRemainingTarget() {
+				fallbackUnlocked = true
+				for _, p := range parked {
+					wake := p.freeAt
+					if wake < targetDepleted {
+						wake = targetDepleted
+					}
+					heap.Push(h, seedPlotEvent{freeAt: wake, isFertile: p.isFertile})
+				}
+				parked = parked[:0]
+			}
+
+			lo, hi := 0, targetEnd
+			if fallbackUnlocked {
+				lo, hi = targetEnd, len(simSlots)
+			}
+			picked := -1
+			for idx := lo; idx < hi; idx++ {
+				sl := &simSlots[idx]
+				if sl.remainSeeds < 1-1e-6 {
+					continue
+				}
+				if sl.onlyFertile && !ev.isFertile {
+					continue
+				}
+				picked = idx
+				break
+			}
+			if picked < 0 {
+				if !hasFirstIdle {
+					hasFirstIdle = true
+					firstIdle = ev.freeAt
+					if ev.isFertile {
+						firstField = "良田"
+					} else {
+						firstField = "旱田"
+					}
+				}
+				if !fallbackUnlocked && len(fallbackList) > 0 {
+					// 目标阶段尚未结束（如仅剩良田专属目标种子），旱田先待机，等目标耗尽切入兜底后唤醒。
+					parked = append(parked, ev)
+					continue
+				}
+				if ev.freeAt > allIdle {
+					allIdle = ev.freeAt
+				}
+				continue
+			}
+
+			sl := &simSlots[picked]
+			sl.remainSeeds -= costPerPlant
+			sl.plantedCount++
+			sl.hasPlanted = true
+			sl.depletedSec = ev.freeAt
+			totalPlants++
+			if picked < targetEnd {
+				targetDepleted = ev.freeAt
+			}
+			heap.Push(h, seedPlotEvent{freeAt: ev.freeAt + sl.growSec, isFertile: ev.isFertile})
+
+			if !fallbackUnlocked && !hasRemainingTarget() {
+				fallbackUnlocked = true
+				for _, p := range parked {
+					wake := p.freeAt
+					if wake < ev.freeAt {
+						wake = ev.freeAt
+					}
+					heap.Push(h, seedPlotEvent{freeAt: wake, isFertile: p.isFertile})
+				}
+				parked = parked[:0]
+			}
+		}
+		// 若目标种子因田地类型不适配（如全为良田专属但无良田）导致无法播完，则兜底不会触发。
+		for _, p := range parked {
+			if p.freeAt > allIdle {
+				allIdle = p.freeAt
+			}
+		}
+
+		for i := range slots {
+			slots[i].PlantedCount = simSlots[i].plantedCount
+			slots[i].DepletedSec = simSlots[i].depletedSec
+			slots[i].HasPlanted = simSlots[i].hasPlanted
+		}
+		return firstIdle, firstField, targetDepleted, allIdle, totalPlants, slots
+	}
+
+	out.FirstIdleSec, out.FirstIdleField, out.TargetDepletedSec, out.AllIdleSec, out.TotalPlants, out.Slots = runSim(buffs.SeedRecycle)
+	if buffs.SeedRecycle > 0.001 {
+		out.SafeIdleSec, _, _, _, _, _ = runSim(0)
+	} else {
+		out.SafeIdleSec = out.FirstIdleSec
+	}
+	if buffs.SeedHarvest > 0.001 {
+		combined := math.Min(0.8, buffs.SeedRecycle+buffs.SeedHarvest)
+		_, _, out.TargetWithHarvestSec, out.WithHarvestIdleSec, _, _ = runSim(combined)
+	} else {
+		out.WithHarvestIdleSec = out.AllIdleSec
+		out.TargetWithHarvestSec = out.TargetDepletedSec
+	}
+	return out
+}
+
 func formatSeedDurationShort(sec float64) string {
 	if sec <= 0 {
 		return "0m"
@@ -654,44 +999,58 @@ func (a *nativeApp) seedForecastHeaderControls(board seedBoardData) {
 		fc := a.buildSeedWarehouseForecast(board, preferHigh, time.Now())
 
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-			// 「优先播种高星」紧凑开关（还原游戏右下角选项）
-			checkBg := a.pal.paper
-			checkBorder := a.pal.line
-			checkText := a.pal.muted
-			if preferHigh {
-				checkBg = a.pal.accentSoft
-				checkBorder = mixColor(a.pal.accent, a.pal.line, 0.4)
-				checkText = a.pal.accent
-			}
-			motionButton().Key("seed-prefer-high-star").Style(
-				s.Padding(4, 10), s.Radius(999), s.Gap(5), s.Align(s.Center),
-				s.Background(checkBg), s.BorderWidth(1), s.BorderColor(checkBorder),
-			).OnClick(func() {
-				next := !a.homeState.seedPreferHighStar
-				a.homeState.seedPreferHighStar = next
-				a.homeState.seedPreferHighStarSig.Set(next)
-				a.settings.SeedPreferHighStar = next
-				_ = (SettingsService{}).Save(a.settings)
-			}).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
-					boxBg := s.RGBA(0, 0, 0, 0)
-					boxBorder := a.pal.muted
-					if preferHigh {
-						boxBg = a.pal.accent
-						boxBorder = a.pal.accent
-					}
-					ui.Box().Style(
-						s.Width(13), s.Height(13), s.Radius(4),
-						s.Align(s.Center), s.Justify(s.Center),
-						s.Background(boxBg), s.BorderWidth(1.5), s.BorderColor(boxBorder),
-					).Children(func() {
-						if preferHigh {
-							ui.Icon(iconCheck).Style(s.Width(9), s.Height(9), s.TextColor(a.pal.paper))
-						}
-					})
-					ui.Text("优先高星").Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(checkText), s.NoWrap(true))
+			if fc.ManagedLive {
+				ruleLabel := "托管 · 高星优先"
+				if fc.LowStarFirst {
+					ruleLabel = "托管 · 低星优先"
+				}
+				ui.Box().Style(
+					s.Padding(4, 10), s.Radius(999),
+					s.Background(mixColor(s.Hex("#1f7a4c"), a.pal.paper, 0.10)),
+					s.BorderWidth(1), s.BorderColor(mixColor(s.Hex("#1f7a4c"), a.pal.line, 0.30)),
+				).Children(func() {
+					ui.Text(ruleLabel).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(s.Hex("#1f7a4c")), s.NoWrap(true))
 				})
-			})
+			} else {
+				// 「优先播种高星」紧凑开关（还原游戏右下角选项）
+				checkBg := a.pal.paper
+				checkBorder := a.pal.line
+				checkText := a.pal.muted
+				if preferHigh {
+					checkBg = a.pal.accentSoft
+					checkBorder = mixColor(a.pal.accent, a.pal.line, 0.4)
+					checkText = a.pal.accent
+				}
+				motionButton().Key("seed-prefer-high-star").Style(
+					s.Padding(4, 10), s.Radius(999), s.Gap(5), s.Align(s.Center),
+					s.Background(checkBg), s.BorderWidth(1), s.BorderColor(checkBorder),
+				).OnClick(func() {
+					next := !a.homeState.seedPreferHighStar
+					a.homeState.seedPreferHighStar = next
+					a.homeState.seedPreferHighStarSig.Set(next)
+					a.settings.SeedPreferHighStar = next
+					_ = (SettingsService{}).Save(a.settings)
+				}).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+						boxBg := s.RGBA(0, 0, 0, 0)
+						boxBorder := a.pal.muted
+						if preferHigh {
+							boxBg = a.pal.accent
+							boxBorder = a.pal.accent
+						}
+						ui.Box().Style(
+							s.Width(13), s.Height(13), s.Radius(4),
+							s.Align(s.Center), s.Justify(s.Center),
+							s.Background(boxBg), s.BorderWidth(1.5), s.BorderColor(boxBorder),
+						).Children(func() {
+							if preferHigh {
+								ui.Icon(iconCheck).Style(s.Width(9), s.Height(9), s.TextColor(a.pal.paper))
+							}
+						})
+						ui.Text("优先高星").Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(checkText), s.NoWrap(true))
+					})
+				})
+			}
 
 			// 断档预测胶囊（点击展开完整奇波天赋与槽位明细弹窗）
 			if !fc.HasPlots {
@@ -701,7 +1060,33 @@ func (a *nativeApp) seedForecastHeaderControls(board seedBoardData) {
 			pillBg := mixColor(a.pal.ink, a.pal.paper, 0.06)
 			pillBorder := a.pal.line
 			pillTextColor := a.pal.ink
-			if !fc.HasWarehouse || fc.FirstIdleSec <= 0 {
+			if fc.ManagedLive {
+				switch {
+				case !fc.HasWarehouse || fc.AllIdleSec <= 0:
+					pillText = "托管池无可用种子"
+					pillBg = a.pal.accentSoft
+					pillBorder = mixColor(a.pal.accent, a.pal.line, 0.45)
+					pillTextColor = a.pal.accent
+				case fc.HasTargetSeeds && fc.HasFallbackSeeds && fc.TargetDepletedSec > 0:
+					pillText = fmt.Sprintf("目标撑 %s · 含兜底 %s",
+						formatSeedDurationShort(fc.TargetDepletedSec),
+						formatSeedDurationShort(fc.AllIdleSec))
+					if fc.AllIdleSec < 3600 {
+						pillBg = a.pal.accentSoft
+						pillBorder = mixColor(a.pal.accent, a.pal.line, 0.45)
+						pillTextColor = a.pal.accent
+					}
+				default:
+					pillText = fmt.Sprintf("托管可撑 %s · 约 %s 空地",
+						formatSeedDurationShort(fc.FirstIdleSec),
+						formatSeedClockTime(fc.Now, fc.FirstIdleSec))
+					if fc.FirstIdleSec < 3600 {
+						pillBg = a.pal.accentSoft
+						pillBorder = mixColor(a.pal.accent, a.pal.line, 0.45)
+						pillTextColor = a.pal.accent
+					}
+				}
+			} else if !fc.HasWarehouse || fc.FirstIdleSec <= 0 {
 				pillText = "已有空地待补仓"
 				pillBg = a.pal.accentSoft
 				pillBorder = mixColor(a.pal.accent, a.pal.line, 0.45)
@@ -744,12 +1129,13 @@ func (a *nativeApp) seedForecastModal() {
 	}
 	a.anchoredDialog(a.seedForecastOpenSignal(), &a.homeState.seedForecastGrow, 18, panelW, nil, func(content ui.Element) {
 		a.ensureSeedSignals()
+		_ = a.seedLiveModalSignal().Get()
 		preferHigh := a.homeState.seedPreferHighStarSig.Get()
+		board := a.buildSeedBoardData()
 		var fc seedWarehouseForecast
-		if a.homeState.seedForecastSnap != nil && a.homeState.seedForecastSnap.PreferHighStar == preferHigh {
+		if !board.liveManaged && a.homeState.seedForecastSnap != nil && !a.homeState.seedForecastSnap.ManagedLive && a.homeState.seedForecastSnap.PreferHighStar == preferHigh {
 			fc = *a.homeState.seedForecastSnap
 		} else {
-			board := a.buildSeedBoardData()
 			fc = a.buildSeedWarehouseForecast(board, preferHigh, time.Now())
 		}
 		content.Style(s.Width(s.Fill), s.Padding(18, 20), s.Gap(14)).Children(func() {
@@ -757,11 +1143,21 @@ func (a *nativeApp) seedForecastModal() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Text("播种耗时与断档预测").Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
 				modeTag := "按槽位顺序"
-				if fc.PreferHighStar {
+				tagBG := a.pal.accentSoft
+				tagFG := a.pal.accent
+				if fc.ManagedLive {
+					if fc.LowStarFirst {
+						modeTag = "托管实时 · 低星优先"
+					} else {
+						modeTag = "托管实时 · 高星优先"
+					}
+					tagBG = mixColor(s.Hex("#1f7a4c"), a.pal.paper, 0.10)
+					tagFG = s.Hex("#1f7a4c")
+				} else if fc.PreferHighStar {
 					modeTag = "优先高星"
 				}
-				ui.Box().Style(s.Padding(2, 8), s.Radius(999), s.Background(a.pal.accentSoft)).Children(func() {
-					ui.Text(modeTag).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.NoWrap(true))
+				ui.Box().Style(s.Padding(2, 8), s.Radius(999), s.Background(tagBG)).Children(func() {
+					ui.Text(modeTag).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(tagFG), s.NoWrap(true))
 				})
 				ui.Box().Style(s.Grow(1))
 				a.modalCloseButton(func() {
@@ -771,21 +1167,39 @@ func (a *nativeApp) seedForecastModal() {
 
 			// 核心时间卡片
 			ui.Row().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
-				firstVal := "已空地"
-				firstSub := "需要补充种子"
-				if fc.HasWarehouse && fc.FirstIdleSec > 0 {
-					firstVal = formatSeedClockTime(fc.Now, fc.FirstIdleSec)
-					firstSub = fmt.Sprintf("还可撑 %s · %s先空", formatSeedDurationShort(fc.FirstIdleSec), fallback(fc.FirstIdleField, "农田"))
-				}
-				a.seedForecastStatBox("开始空地", firstVal, firstSub, true)
+				if fc.ManagedLive && fc.HasTargetSeeds && fc.HasFallbackSeeds {
+					targetVal := "已耗尽"
+					targetSub := "即将切入兜底作物"
+					if fc.TargetDepletedSec > 0 {
+						targetVal = formatSeedClockTime(fc.Now, fc.TargetDepletedSec)
+						targetSub = fmt.Sprintf("目标撑 %s · 后自动切兜底", formatSeedDurationShort(fc.TargetDepletedSec))
+					}
+					a.seedForecastStatBox("目标耗尽（切兜底）", targetVal, targetSub, true)
 
-				allVal := "—"
-				allSub := "全部田地停摆"
-				if fc.HasWarehouse && fc.AllIdleSec > 0 {
-					allVal = formatSeedClockTime(fc.Now, fc.AllIdleSec)
-					allSub = fmt.Sprintf("共撑 %s · 播 %d 轮次", formatSeedDurationShort(fc.AllIdleSec), fc.TotalPlants)
+					allVal := "—"
+					allSub := "含兜底全部停摆"
+					if fc.AllIdleSec > 0 {
+						allVal = formatSeedClockTime(fc.Now, fc.AllIdleSec)
+						allSub = fmt.Sprintf("共撑 %s · 播 %d 轮次", formatSeedDurationShort(fc.AllIdleSec), fc.TotalPlants)
+					}
+					a.seedForecastStatBox("全部停摆（含兜底）", allVal, allSub, false)
+				} else {
+					firstVal := "已空地"
+					firstSub := "需要补充种子"
+					if fc.HasWarehouse && fc.FirstIdleSec > 0 {
+						firstVal = formatSeedClockTime(fc.Now, fc.FirstIdleSec)
+						firstSub = fmt.Sprintf("还可撑 %s · %s先空", formatSeedDurationShort(fc.FirstIdleSec), fallback(fc.FirstIdleField, "农田"))
+					}
+					a.seedForecastStatBox("开始空地", firstVal, firstSub, true)
+
+					allVal := "—"
+					allSub := "全部田地停摆"
+					if fc.HasWarehouse && fc.AllIdleSec > 0 {
+						allVal = formatSeedClockTime(fc.Now, fc.AllIdleSec)
+						allSub = fmt.Sprintf("共撑 %s · 播 %d 轮次", formatSeedDurationShort(fc.AllIdleSec), fc.TotalPlants)
+					}
+					a.seedForecastStatBox("全部停摆", allVal, allSub, false)
 				}
-				a.seedForecastStatBox("全部停摆", allVal, allSub, false)
 			})
 
 			// 奇波与田地加成明细
@@ -794,9 +1208,13 @@ func (a *nativeApp) seedForecastModal() {
 				s.Background(mixColor(a.pal.paper, a.pal.canvas, 0.35)),
 				s.BorderWidth(1), s.BorderColor(a.pal.line),
 			).Children(func() {
-				plotDesc := fmt.Sprintf("旱田 %d / 良田 %d（在种 %d 块）", fc.NormalPlots, fc.FertilePlots, fc.ActiveCrops)
+				cropLiveSuffix := ""
+				if fc.ManagedLive && fc.LiveCrops {
+					cropLiveSuffix = " · 实时"
+				}
+				plotDesc := fmt.Sprintf("旱田 %d / 良田 %d（在种 %d 块%s）", fc.NormalPlots, fc.FertilePlots, fc.ActiveCrops, cropLiveSuffix)
 				if fc.TreePlots > 0 {
-					plotDesc = fmt.Sprintf("旱田 %d / 良田 %d（总 %d，果树占 %d · 在种 %d）", fc.NormalPlots, fc.FertilePlots, fc.TotalFertilePlots, fc.TreePlots, fc.ActiveCrops)
+					plotDesc = fmt.Sprintf("旱田 %d / 良田 %d（总 %d，果树占 %d · 在种 %d%s）", fc.NormalPlots, fc.FertilePlots, fc.TotalFertilePlots, fc.TreePlots, fc.ActiveCrops, cropLiveSuffix)
 				}
 				a.seedDetailRow("可用田地", plotDesc)
 				a.seedDetailRow("天赋来源", fc.Buffs.Source)
@@ -807,7 +1225,11 @@ func (a *nativeApp) seedForecastModal() {
 					a.seedDetailRow("播种省种率", "0%（纯消耗扣减）")
 				}
 				if fc.Buffs.SeedHarvest > 0.001 {
-					a.seedDetailRow("收获获种率", fmt.Sprintf("%.1f%%（若同星/未满仓回补约 %s）", fc.Buffs.SeedHarvest*100, formatSeedDurationShort(fc.WithHarvestIdleSec)))
+					if fc.ManagedLive && fc.AutoClaim {
+						a.seedDetailRow("收获获种率", fmt.Sprintf("%.1f%%（自动领暂存回流，预计共撑 %s）", fc.Buffs.SeedHarvest*100, formatSeedDurationShort(fc.WithHarvestIdleSec)))
+					} else {
+						a.seedDetailRow("收获获种率", fmt.Sprintf("%.1f%%（若同星/未满仓回补约 %s）", fc.Buffs.SeedHarvest*100, formatSeedDurationShort(fc.WithHarvestIdleSec)))
+					}
 				}
 				if len(fc.Buffs.Pets) > 0 {
 					petBits := make([]string, 0, len(fc.Buffs.Pets))
@@ -827,7 +1249,11 @@ func (a *nativeApp) seedForecastModal() {
 			// 各槽位预计耗尽顺序（固定列宽表格式对齐：星级 | 作物 | 库存 | 预计耗尽 | 播种）
 			if len(fc.Slots) > 0 {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Text("仓库各槽位消耗预估（未满仓或同星收获会堆叠入仓，满仓新星级进待选；主预测按稳妥口径未计收获回补）").
+					tableHint := "仓库各槽位消耗预估（未满仓或同星收获会堆叠入仓，满仓新星级进待选；主预测按稳妥口径未计收获回补）"
+					if fc.ManagedLive {
+						tableHint = "按种子仓托管规则预估（合并仓库 + 背包种子，目标耗尽后自动切兜底；主预测按稳妥口径未计收获回补）"
+					}
+					ui.Text(tableHint).
 						Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.LineHeight(1.4))
 					ui.Column().Style(
 						s.Width(s.Fill), s.Padding(10, 12), s.Gap(7), s.Radius(12),
@@ -835,45 +1261,75 @@ func (a *nativeApp) seedForecastModal() {
 						s.BorderWidth(1), s.BorderColor(a.pal.line),
 					).Children(func() {
 						// 表头
-						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-							ui.Box().Style(s.Width(64)).Children(func() {
+						colGap := float32(8)
+						starColW := float32(64)
+						stockColW := float32(52)
+						depColW := float32(76)
+						plantColW := float32(56)
+						if fc.ManagedLive {
+							colGap = 6
+							starColW = 62
+							stockColW = 50
+							depColW = 74
+							plantColW = 54
+						}
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(colGap)).Children(func() {
+							ui.Box().Style(s.Width(starColW)).Children(func() {
 								ui.Text("星级").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
 							})
-							ui.Box().Style(s.Grow(1)).Children(func() {
+							ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 								ui.Text("作物").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
 							})
-							ui.Row().Style(s.Width(52), s.Justify(s.End)).Children(func() {
+							if fc.ManagedLive {
+								ui.Row().Style(s.Width(40), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+									ui.Text("阶段").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
+								})
+							}
+							ui.Row().Style(s.Width(stockColW), s.Justify(s.End), s.NoShrink(true)).Children(func() {
 								ui.Text("库存").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
 							})
-							ui.Row().Style(s.Width(76), s.Justify(s.End)).Children(func() {
+							ui.Row().Style(s.Width(depColW), s.Justify(s.End), s.NoShrink(true)).Children(func() {
 								ui.Text("预计耗尽").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
 							})
-							ui.Row().Style(s.Width(56), s.Justify(s.End)).Children(func() {
+							ui.Row().Style(s.Width(plantColW), s.Justify(s.End), s.NoShrink(true)).Children(func() {
 								ui.Text("播种").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
 							})
 						})
 						ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.line))
 
 						for _, sl := range fc.Slots {
-							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-								ui.Box().Style(s.Width(64), s.Align(s.Start)).Children(func() {
+							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(colGap)).Children(func() {
+								ui.Box().Style(s.Width(starColW), s.Align(s.Start), s.NoShrink(true)).Children(func() {
 									a.seedStarIcons(sl.Star, 11, seedStarColor(sl.Star))
 								})
-								ui.Box().Style(s.Grow(1)).Children(func() {
+								ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 									ui.Text(sl.Short).Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true), s.Ellipsis(sl.Short))
 								})
-								ui.Row().Style(s.Width(52), s.Justify(s.End)).Children(func() {
+								if fc.ManagedLive {
+									ui.Row().Style(s.Width(40), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+										if sl.Phase != "" {
+											pBG, pFG := a.pal.accentSoft, a.pal.accent
+											if sl.Phase == "兜底" {
+												pBG, pFG = a.pal.hover, a.pal.muted
+											}
+											ui.Box().Style(s.Padding(1, 6), s.Radius(4), s.Background(pBG)).Children(func() {
+												ui.Text(sl.Phase).Style(s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(pFG), s.NoWrap(true))
+											})
+										}
+									})
+								}
+								ui.Row().Style(s.Width(stockColW), s.Justify(s.End), s.NoShrink(true)).Children(func() {
 									ui.Textf("×%s", a.fmtCount(sl.InitialCount)).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
 								})
 								if sl.HasPlanted {
-									ui.Row().Style(s.Width(76), s.Justify(s.End)).Children(func() {
+									ui.Row().Style(s.Width(depColW), s.Justify(s.End), s.NoShrink(true)).Children(func() {
 										ui.Text(formatSeedClockTime(fc.Now, sl.DepletedSec)).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
 									})
-									ui.Row().Style(s.Width(56), s.Justify(s.End)).Children(func() {
+									ui.Row().Style(s.Width(plantColW), s.Justify(s.End), s.NoShrink(true)).Children(func() {
 										ui.Textf("%d 次", sl.PlantedCount).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.NoWrap(true))
 									})
 								} else {
-									ui.Row().Style(s.Width(140), s.Justify(s.End)).Children(func() {
+									ui.Row().Style(s.Width(depColW+plantColW+colGap), s.Justify(s.End), s.NoShrink(true)).Children(func() {
 										ui.Text("暂无适配田地").Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.NoWrap(true))
 									})
 								}

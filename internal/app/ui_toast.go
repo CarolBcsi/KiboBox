@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/plugins/glass"
 	mygostyle "github.com/egoist/mygo/style"
@@ -35,10 +36,10 @@ const (
 )
 
 var toastCardMotion = &ui.Transition{
-	Animation:    ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.12}},
+	Animation:    ui.Animation{Spring: ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.22}},
 	Pose:         true,
 	Opacity:      true,
-	ExitDuration: 180 * time.Millisecond,
+	ExitDuration: 220 * time.Millisecond,
 }
 
 type activeToast struct {
@@ -241,26 +242,33 @@ func (a *nativeApp) toastOverlay() {
 	if a.toastRev == nil {
 		return
 	}
-	ui.Dynamic(func() {
-		_ = a.toastRev.Get()
-		_ = a.rev.Get()
-		if a.sidebarCollapsed != nil {
-			_ = a.sidebarCollapsed.Get()
-		}
-		if len(a.toasts) == 0 {
-			return
-		}
-		ui.Overlay(func() {
-			ui.Column().PassThrough(true).Style(
-				mygostyle.Position(mygostyle.Absolute),
-				mygostyle.Top(topBarHeight+12), mygostyle.Left(a.sidebarWidth()), mygostyle.Right(contentInsetGap),
+	// Overlay 与卡片栈常驻挂载且脱离全局 a.rev：避免页面刷新掐断入场弹簧，
+	// 也不在 len(a.toasts)==0 时提前卸载 Overlay，确保每张卡片完整播放 Exit 退场动画。
+	ui.Overlay(func() {
+		ui.Row().Key("toast-overlay-row").PassThrough(true).Style(
+			mygostyle.Position(mygostyle.Absolute),
+			mygostyle.Top(topBarHeight+12), mygostyle.Left(0), mygostyle.Right(0),
+			mygostyle.Align(mygostyle.Start),
+			mygostyle.ZIndex(999),
+		).Children(func() {
+			ui.Dynamic(func() {
+				if a.sidebarCollapsed != nil {
+					_ = a.sidebarCollapsed.Get()
+				}
+				ui.Box().PassThrough(true).Style(mygostyle.Width(a.sidebarWidth()), mygostyle.NoShrink(true))
+			})
+			ui.Column().Key("toast-stack").PassThrough(true).Style(
+				mygostyle.Grow(1),
+				mygostyle.Padding(0, contentInsetGap, 0, 0),
 				mygostyle.Align(mygostyle.Center),
 				mygostyle.Gap(8),
-				mygostyle.ZIndex(999),
 			).Children(func() {
-				for _, entry := range a.toasts {
-					a.renderToastCard(entry)
-				}
+				ui.Dynamic(func() {
+					_ = a.toastRev.Get()
+					for _, entry := range a.toasts {
+						a.renderToastCard(entry)
+					}
+				})
 			})
 		})
 	})
@@ -268,33 +276,33 @@ func (a *nativeApp) toastOverlay() {
 
 func (a *nativeApp) renderToastCard(entry *activeToast) {
 	item := entry.item
-	compact := item.Subtitle == ""
+	titleRunes := utf8.RuneCountInString(item.Title)
+	subRunes := utf8.RuneCountInString(item.Subtitle)
+	singleLine := item.Subtitle == "" || (subRunes <= 14 && titleRunes+subRunes <= 24)
 	clickable := item.OnClick != nil
 
-	tint := mygostyle.RGBA(250, 251, 255, 0.54)
+	tint := mygostyle.RGBA(250, 251, 255, 0.58)
 	border := mygostyle.RGBA(15, 23, 42, 0.10)
-	iconBG := mygostyle.RGBA(255, 255, 255, 0.65)
-	iconBorder := mygostyle.RGBA(15, 23, 42, 0.07)
 	shadow := mygostyle.BoxShadow{X: 0, Y: 10, Blur: 28, Color: mygostyle.RGBA(15, 23, 42, 0.13)}
 	if a.dark {
-		tint = mygostyle.RGBA(22, 24, 30, 0.60)
+		tint = mygostyle.RGBA(22, 24, 30, 0.64)
 		border = mygostyle.RGBA(255, 255, 255, 0.16)
-		iconBG = mygostyle.RGBA(255, 255, 255, 0.08)
-		iconBorder = mygostyle.RGBA(255, 255, 255, 0.12)
 		shadow = mygostyle.BoxShadow{X: 0, Y: 12, Blur: 32, Color: mygostyle.RGBA(0, 0, 0, 0.45)}
 	}
 
 	dotColor, hasDot := a.toastLevelColor(item.Level)
-	radius := float32(18)
-	minW := float32(220)
-	if compact {
+	radius := float32(16)
+	minW := float32(140)
+	maxW := float32(360)
+	if singleLine {
 		radius = 999
 		minW = 0
+		maxW = 420
 	}
 
 	cardAttrs := []mygostyle.Attr{
 		mygostyle.MinWidth(minW),
-		mygostyle.MaxWidth(380),
+		mygostyle.MaxWidth(maxW),
 		mygostyle.Radius(radius),
 		mygostyle.Overflow(mygostyle.Clip),
 		mygostyle.BorderWidth(1),
@@ -302,31 +310,26 @@ func (a *nativeApp) renderToastCard(entry *activeToast) {
 		mygostyle.Shadow(shadow),
 		ui.Animate(toastCardMotion),
 		mygostyle.Enter(
-			mygostyle.Translate(0, -10),
-			mygostyle.Scale(0.94),
+			mygostyle.Translate(0, -20),
+			mygostyle.Scale(0.90),
 			mygostyle.Opacity(0),
 		),
 		mygostyle.Exit(
-			mygostyle.Translate(0, -8),
-			mygostyle.Scale(0.96),
+			mygostyle.Translate(0, -14),
+			mygostyle.Scale(0.93),
 			mygostyle.Opacity(0),
 		),
 	}
 
 	renderBody := func() {
-		if compact {
+		if singleLine {
 			ui.Row().Style(
 				mygostyle.Height(36),
-				mygostyle.Padding(0, 14, 0, 10),
-				mygostyle.Gap(8),
+				mygostyle.Padding(0, 18),
+				mygostyle.Gap(6),
 				mygostyle.Align(mygostyle.Center),
+				mygostyle.Justify(mygostyle.Center),
 			).Children(func() {
-				if bmp := a.iconBitmap(a.currentIconVariant(), 64); bmp != nil {
-					ui.Image(bmp).Fit(ui.Contain).Style(
-						mygostyle.Width(20), mygostyle.Height(20),
-						mygostyle.Radius(6), mygostyle.NoShrink(true),
-					)
-				}
 				if hasDot {
 					ui.Box().Style(
 						mygostyle.Width(6), mygostyle.Height(6),
@@ -336,15 +339,27 @@ func (a *nativeApp) renderToastCard(entry *activeToast) {
 				}
 				ui.Text(item.Title).Style(
 					mygostyle.FontSize(12.5),
-					mygostyle.FontWeight(mygostyle.Bold),
+					mygostyle.FontWeight(mygostyle.Semibold),
 					mygostyle.TextColor(a.pal.ink),
 					mygostyle.NoWrap(true),
 				)
+				if item.Subtitle != "" {
+					ui.Text("·").Style(
+						mygostyle.FontSize(12),
+						mygostyle.TextColor(a.pal.muted),
+						mygostyle.NoWrap(true),
+					)
+					ui.Text(item.Subtitle).Style(
+						mygostyle.FontSize(12),
+						mygostyle.TextColor(a.pal.muted),
+						mygostyle.NoWrap(true),
+					)
+				}
 				if clickable {
 					ui.Text("›").Style(
 						mygostyle.FontSize(16),
 						mygostyle.TextColor(a.pal.muted),
-						mygostyle.Margin(0, 0, 1, 0),
+						mygostyle.Margin(0, 0, 1, 2),
 						mygostyle.NoShrink(true),
 					)
 				}
@@ -353,44 +368,34 @@ func (a *nativeApp) renderToastCard(entry *activeToast) {
 		}
 
 		ui.Row().Style(
-			mygostyle.Padding(11, 15, 11, 12),
-			mygostyle.Gap(11),
+			mygostyle.Padding(9, 20),
+			mygostyle.Gap(10),
 			mygostyle.Align(mygostyle.Center),
+			mygostyle.Justify(mygostyle.Center),
 		).Children(func() {
-			ui.Box().Style(
-				mygostyle.Position(mygostyle.Relative),
-				mygostyle.Width(38), mygostyle.Height(38),
-				mygostyle.Radius(11),
-				mygostyle.NoShrink(true),
-				mygostyle.Background(iconBG),
-				mygostyle.BorderWidth(1),
-				mygostyle.BorderColor(iconBorder),
+			ui.Column().Style(
+				mygostyle.Gap(2),
 				mygostyle.Align(mygostyle.Center),
 				mygostyle.Justify(mygostyle.Center),
 			).Children(func() {
-				if bmp := a.iconBitmap(a.currentIconVariant(), 96); bmp != nil {
-					ui.Image(bmp).Fit(ui.Contain).Style(mygostyle.Width(30), mygostyle.Height(30))
-				}
-				if hasDot {
-					ui.Box().Style(
-						mygostyle.Position(mygostyle.Absolute),
-						mygostyle.Right(2), mygostyle.Bottom(2),
-						mygostyle.Width(7), mygostyle.Height(7),
-						mygostyle.Radius(999),
-						mygostyle.Background(dotColor),
+				ui.Row().Style(
+					mygostyle.Gap(6),
+					mygostyle.Align(mygostyle.Center),
+					mygostyle.Justify(mygostyle.Center),
+				).Children(func() {
+					if hasDot {
+						ui.Box().Style(
+							mygostyle.Width(6), mygostyle.Height(6),
+							mygostyle.Radius(999), mygostyle.NoShrink(true),
+							mygostyle.Background(dotColor),
+						)
+					}
+					ui.Text(item.Title).Style(
+						mygostyle.FontSize(13),
+						mygostyle.FontWeight(mygostyle.Bold),
+						mygostyle.TextColor(a.pal.ink),
 					)
-				}
-			})
-			ui.Column().Style(
-				mygostyle.Gap(2),
-				mygostyle.Align(mygostyle.Start),
-				mygostyle.Justify(mygostyle.Center),
-			).Children(func() {
-				ui.Text(item.Title).Style(
-					mygostyle.FontSize(13.5),
-					mygostyle.FontWeight(mygostyle.Bold),
-					mygostyle.TextColor(a.pal.ink),
-				)
+				})
 				ui.Text(item.Subtitle).Style(
 					mygostyle.FontSize(11.5),
 					mygostyle.TextColor(a.pal.muted),

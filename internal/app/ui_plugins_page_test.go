@@ -278,7 +278,7 @@ func TestPluginsWorkbenchChecklistField(t *testing.T) {
 	}
 }
 
-func TestPluginsPageInlineMessageNoVerticalShift(t *testing.T) {
+func TestPluginsPageToastNoVerticalShift(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	digest := strings.Repeat("aa", 32)
 	installFakePluginWithMods(t, digest)
@@ -293,6 +293,7 @@ func TestPluginsPageInlineMessageNoVerticalShift(t *testing.T) {
 			_ = app.rev.Get()
 			app.pluginsPage()
 		})
+		app.toastOverlay()
 	}, 1180, 960)
 	tt.Frame()
 
@@ -302,12 +303,22 @@ func TestPluginsPageInlineMessageNoVerticalShift(t *testing.T) {
 	}
 	yBefore := before.Y
 
-	app.petPluginMessage = "kogyoku.petbridge 已启用，约 0.5 秒内生效。"
+	// 插件页操作提示已改为全局 Toast 覆盖层（见 setPetPluginModEnabled /
+	// switchPetGameRegion）。Toast 走 Overlay 不占页面布局，提示出现不应挤动按钮。
+	app.pushToast(ToastItem{
+		Key:      "plugin-mod-toggle",
+		Level:    ToastInfo,
+		Title:    "kogyoku.petbridge 已启用",
+		Subtitle: "约 0.5 秒内生效",
+	})
 	app.invalidate()
 	tt.Frame()
 
-	if !tt.HasText("kogyoku.petbridge 已启用，约 0.5 秒内生效。") {
-		t.Fatal("顶栏应内联显示操作提示")
+	if len(app.toasts) == 0 || app.toasts[0].item.Title != "kogyoku.petbridge 已启用" {
+		t.Fatalf("应以 Toast 显示操作提示, toasts=%+v", app.toasts)
+	}
+	if !tt.HasText("kogyoku.petbridge 已启用") {
+		t.Fatal("Toast 应渲染在覆盖层")
 	}
 	after, ok := tt.Find("选择模组 奇波/家园数据采集")
 	if !ok {
@@ -315,14 +326,6 @@ func TestPluginsPageInlineMessageNoVerticalShift(t *testing.T) {
 	}
 	if after.Y != yBefore {
 		t.Fatalf("显示操作提示后左侧模组 Y 坐标抖动：before=%.1f after=%.1f", yBefore, after.Y)
-	}
-
-	if err := tt.Click("忽略提示"); err != nil {
-		t.Fatalf("点击忽略提示失败: %v", err)
-	}
-	tt.Frame()
-	if app.petPluginMessage != "" {
-		t.Fatalf("点击忽略提示后 petPluginMessage 未清空: %q", app.petPluginMessage)
 	}
 }
 

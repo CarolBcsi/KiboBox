@@ -188,8 +188,6 @@ func (a *nativeApp) pluginsPageHeader(digest string, manifest petPluginManifest,
 		}
 	}
 
-	inlineMsg := strings.TrimSpace(a.petPluginMessage)
-	inlineIsErr := isPluginErrorMessage(inlineMsg)
 
 	// 收集已探寻/配置有效的区服，用于顶栏展示当前指向与一键互斥切服。
 	gameDirs, activeRegion := a.petGameDirs()
@@ -223,37 +221,6 @@ func (a *nativeApp) pluginsPageHeader(digest string, manifest petPluginManifest,
 				ui.Text("·  "+strings.Join(subParts, "  ·  ")).Style(
 					s.FontSize(12), s.TextColor(a.pal.muted), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0),
 				)
-			}
-			if inlineMsg != "" {
-				bg := a.pal.surface
-				fg := a.pal.muted
-				border := a.pal.line
-				if inlineIsErr {
-					bg = a.pal.warnSoft
-					fg = a.pal.warn
-					border = a.pal.warn
-				}
-				ui.Row().Style(
-					s.Height(26), s.Padding(0, 6, 0, 10), s.Radius(999),
-					s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
-					s.Align(s.Center), s.Gap(4), s.Shrink(1), s.MinWidth(0),
-				).Children(func() {
-					ui.Text(inlineMsg).Style(
-						s.FontSize(11.5), s.TextColor(fg),
-						s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0),
-					)
-					dismissBtn := motionButton().Label("忽略提示").Style(
-						s.Width(18), s.Height(18), s.Radius(999), s.NoShrink(true),
-						s.Background(s.Transparent), s.Hover(s.Background(a.pal.hover)),
-						s.Align(s.Center), s.Justify(s.Center),
-					).Children(func() {
-						ui.Text("×").Style(s.FontSize(12), s.TextColor(fg), s.NoWrap(true))
-					})
-					dismissBtn.OnClick(func() {
-						a.petPluginMessage = ""
-						a.invalidate()
-					})
-				})
 			}
 		})
 
@@ -327,7 +294,7 @@ func isPluginErrorMessage(msg string) bool {
 	if msg == "" {
 		return false
 	}
-	for _, kw := range []string{"失败", "无法", "不可用", "缺失", "退出", "无效", "请输入", "找不到", "没有 AzurPromilia"} {
+	for _, kw := range []string{"失败", "无法", "不可用", "缺失", "退出", "无效", "请输入", "找不到", "没有 AzurPromilia", "请先关闭", "尚未配置", "未自动探寻到", "占用", "冲突"} {
 		if strings.Contains(msg, kw) {
 			return true
 		}
@@ -337,10 +304,14 @@ func isPluginErrorMessage(msg string) bool {
 
 func (a *nativeApp) pluginsPageBanner(digest string, pkgErr error, taken bool) {
 	msg := ""
+	canDismiss := false
 	if taken {
 		msg = a.petGameTakenHint()
 	} else if digest != "" && pkgErr == nil && strings.TrimSpace(a.settings.PetPluginGameDir) == "" {
 		msg = "尚未设置游戏目录，请点击右上角「底座与环境设置」选择 AzurPromilia.exe 所在文件夹。"
+	} else if errMsg := strings.TrimSpace(a.petPluginMessage); errMsg != "" && isPluginErrorMessage(errMsg) {
+		msg = errMsg
+		canDismiss = true
 	}
 	if msg == "" {
 		return
@@ -354,6 +325,19 @@ func (a *nativeApp) pluginsPageBanner(digest string, pkgErr error, taken bool) {
 		ui.Text(msg).Style(s.FontSize(12), s.TextColor(a.pal.warn), s.Grow(1), s.MinWidth(0), s.LineHeight(1.5))
 		if taken {
 			a.uiButton("重新写入", uiBtnPrimary, uiBtnSM, a.reinstallPetGameSide).Label("重新写入注入")
+		}
+		if canDismiss {
+			dismissBtn := motionButton().Label("关闭提示").Style(
+				s.Width(22), s.Height(22), s.Radius(999), s.NoShrink(true),
+				s.Background(s.Transparent), s.Hover(s.Background(a.pal.hover)),
+				s.Align(s.Center), s.Justify(s.Center),
+			).Children(func() {
+				ui.Text("×").Style(s.FontSize(13), s.TextColor(a.pal.warn), s.NoWrap(true))
+			})
+			dismissBtn.OnClick(func() {
+				a.petPluginMessage = ""
+				a.invalidate()
+			})
 		}
 	})
 }

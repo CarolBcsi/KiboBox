@@ -362,3 +362,105 @@ func TestSeedCropAndSemiStocksFiltersZeroAndMapsSemi(t *testing.T) {
 		t.Fatalf("unexpected semis: %+v", semis)
 	}
 }
+
+func TestBuildSeedBoardAndForecastManagedLive(t *testing.T) {
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.NormalPlots = 1
+	app.settings.FertilePlots = 1
+	app.homestead = &data.NativeHomestead{
+		Seeds: []data.NativeSeed{
+			{ID: "310001", Name: "普通金麦种子", Star: 1, Fields: []string{"旱田", "良田"}, GrowMinutes: 60},
+			{ID: "310005", Name: "臻品金麦种子", Star: 5, Fields: []string{"旱田", "良田"}, GrowMinutes: 60},
+			{ID: "310031", Name: "普通水灵瓜种子", Star: 1, Fields: []string{"旱田", "良田"}, GrowMinutes: 60},
+			{ID: "310016", Name: "普通新月薯种子", Star: 1, Fields: []string{"良田"}, GrowMinutes: 60},
+		},
+	}
+	app.buildCookIndexes()
+
+	now := time.Unix(1766300000, 0)
+	// 旧的 petbridge 快照里数量已过时，且田地完成时间已过期
+	app.inventory = &data.NativeInventory{
+		Farmlands: &data.NativeFarmlands{Normal: 1, Fertile: 1, FertileTotal: 1},
+		SeedWarehouse: []nativeInventoryItem{
+			{ID: 310001, Slot: 1, Name: "普通金麦种子", ItemType: 310, Count: 99},
+		},
+		Crops: []nativeFruitTree{
+			{BuildID: seedNormalPlotBuild, StateFinishTime: now.Unix() - 600},
+		},
+	}
+
+	autoClaim := true
+	app.homeState.seedKeeperLiveOverride = &seedKeeperRuntime{
+		Schema: 2,
+		Mode:   "target",
+		// 实时仓库只有 1 颗 1★ 金麦，背包还有 1 颗 5★ 金麦（目标）与 2 颗 1★ 水灵瓜（兜底）
+		WarehouseItems: [][4]int{{310001, 1, 1, 1}},
+		BagItems:       [][4]int{{310005, 1, 1, 5}, {310031, 2, 9, 1}},
+		// 实时在种田地：旱田还剩 30 分钟，良田还剩 60 分钟
+		Crops:         [][3]int64{{seedNormalPlotBuild, now.Unix() + 1800, 2}, {seedFertilePlotBuild, now.Unix() + 3600, 2}},
+		StarPriority:  "high",
+		AutoClaim:     &autoClaim,
+		TargetCrops:   []string{"1"},
+		FallbackCrops: []string{"9"},
+	}
+
+	board := app.buildSeedBoardData()
+	if !board.liveManaged || !board.hasSync {
+		t.Fatalf("expected liveManaged=true, hasSync=true, got %+v", board)
+	}
+	if len(board.warehouse) != 1 || board.warehouse[0].Name != "普通金麦种子" || board.warehouse[0].Count != 1 {
+		t.Fatalf("expected live warehouse count 1 (not stale 99), got %+v", board.warehouse)
+	}
+	if len(board.bag) != 2 || board.bagTotalCount != 3 {
+		t.Fatalf("unexpected live bag: %+v", board.bag)
+	}
+
+	fc := app.buildSeedWarehouseForecast(board, false, now)
+	if !fc.ManagedLive || !fc.LiveCrops || !fc.HasTargetSeeds || !fc.HasFallbackSeeds {
+		t.Fatalf("unexpected managed forecast flags: %+v", fc)
+	}
+	if len(fc.Slots) != 3 {
+		t.Fatalf("expected 3 pooled slots (2 target + 1 fallback), got %d", len(fc.Slots))
+	}
+	// 高星优先：先 5★ 金麦（目标）→ 1★ 金麦（目标）→ 1★ 水灵瓜（兜底）
+	if fc.Slots[0].Name != "臻品金麦种子" || fc.Slots[0].Phase != "目标" ||
+		fc.Slots[1].Name != "普通金麦种子" || fc.Slots[1].Phase != "目标" ||
+		fc.Slots[2].Name != "普通水灵瓜种子" || fc.Slots[2].Phase != "兜底" {
+		t.Fatalf("unexpected phase/priority order: %+v", fc.Slots)
+	}
+	// 旱田 t=1800 播 5★ 金麦（+3600 -> 5400），良田 t=3600 播 1★ 金麦（+3600 -> 7200）→ 目标于 3600s 耗尽
+	if math.Abs(fc.TargetDepletedSec-3600) > 1 {
+		t.Fatalf("TargetDepletedSec = %v, want 3600", fc.TargetDepletedSec)
+	}
+	// 切入兜底：旱田 t=5400 播第 1 颗水灵瓜（-> 9000），良田 t=7200 播第 2 颗水灵瓜（-> 10800）→ 全部停摆 10800s
+	if math.Abs(fc.AllIdleSec-10800) > 1 {
+		t.Fatalf("AllIdleSec = %v, want 10800", fc.AllIdleSec)
+	}
+
+	// 验证混合田地阶段屏障：目标只有良田专属种子（2 颗新月薯），旱田先空地待机，等目标耗尽后唤醒播兜底
+	app.homeState.seedKeeperLiveOverride = &seedKeeperRuntime{
+		Schema:         2,
+		Mode:           "target",
+		WarehouseItems: [][4]int{{310016, 2, 4, 1}},
+		BagItems:       [][4]int{{310031, 1, 9, 1}},
+		StarPriority:   "high",
+		AutoClaim:      &autoClaim,
+		TargetCrops:    []string{"4"},
+		FallbackCrops:  []string{"9"},
+	}
+	boardMixed := app.buildSeedBoardData()
+	fcMixed := app.buildSeedWarehouseForecast(boardMixed, true, now)
+	if fcMixed.FirstIdleField != "旱田" || math.Abs(fcMixed.FirstIdleSec-0) > 1 {
+		t.Fatalf("expected normal plot idle first at 0s, got field=%q sec=%v", fcMixed.FirstIdleField, fcMixed.FirstIdleSec)
+	}
+	// 良田 t=0 播第 1 颗新月薯，t=3600 播第 2 颗新月薯（目标耗尽）→ 旱田于 t=3600 被唤醒播水灵瓜（-> 7200）
+	if math.Abs(fcMixed.TargetDepletedSec-3600) > 1 {
+		t.Fatalf("mixed TargetDepletedSec = %v, want 3600", fcMixed.TargetDepletedSec)
+	}
+	if fcMixed.Slots[1].Phase != "兜底" || fcMixed.Slots[1].PlantedCount != 1 {
+		t.Fatalf("expected fallback seed planted after target phase ends, got %+v", fcMixed.Slots[1])
+	}
+	if math.Abs(fcMixed.AllIdleSec-7200) > 1 {
+		t.Fatalf("mixed AllIdleSec = %v, want 7200", fcMixed.AllIdleSec)
+	}
+}

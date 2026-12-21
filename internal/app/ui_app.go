@@ -260,13 +260,28 @@ type nativeHomeState struct {
 	seedSortSig           *ui.Signal[int]
 	seedQuerySig          *ui.Signal[string]
 	seedSelSig            *ui.Signal[string]
-	seedDetailTabSig      *ui.Signal[int]
-	seedPreferHighStarSig *ui.Signal[bool]
-	seedDetailOpen        *ui.Signal[bool]
+	seedDetailTabSig       *ui.Signal[int]
+	seedPreferHighStarSig  *ui.Signal[bool]
+	seedLiveHeaderSig      *ui.Signal[int]
+	seedLiveBagSig         *ui.Signal[int]
+	seedLiveModalSig       *ui.Signal[int]
+	seedLiveSlotSigs       [seedWarehouseSlots]*ui.Signal[int]
+	seedLiveLastHeaderFP   string
+	seedLiveLastBagFP      string
+	seedLiveLastSlotFPs    [seedWarehouseSlots]string
+	seedLiveFPsInitialized bool
+	seedDetailOpen         *ui.Signal[bool]
 	seedDetailGrow        dialogGrowAnchor
-	seedForecastOpen      *ui.Signal[bool]
-	seedForecastGrow      dialogGrowAnchor
-	seedForecastSnap      *seedWarehouseForecast
+	seedForecastOpen       *ui.Signal[bool]
+	seedForecastGrow       dialogGrowAnchor
+	seedForecastSnap       *seedWarehouseForecast
+	seedKeeperLiveOverride *seedKeeperRuntime
+	seedKeeperCache        seedKeeperRuntime
+	seedKeeperCachePath    string
+	seedKeeperCacheSize    int64
+	seedKeeperCacheMod     time.Time
+	seedKeeperCacheValid   bool
+	seedKeeperWatchStop    chan struct{}
 	planUseStock          bool
 	planShopSeeds         bool
 	planAllowAux          bool

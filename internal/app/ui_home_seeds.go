@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,6 +43,8 @@ var (
 )
 
 type seedSlotEntry struct {
+	ItemID int
+	CropID int
 	Name   string
 	Count  float64
 	Row    *cookSeedRow
@@ -64,7 +67,9 @@ type seedBoardData struct {
 	bagTotalCount float64
 	catalogCount  int
 	hasSync       bool
-	maxWhStar     map[string]int // 仓库内每种作物当前最高星级
+	liveManaged   bool               // true 表示当前仓库/背包由 kogyoku.seedkeeper 实时提供
+	seedKeeper    *seedKeeperRuntime // 实时托管状态与生效规则
+	maxWhStar     map[string]int     // 仓库内每种作物当前最高星级
 	whByName      map[string]seedSlotEntry
 	bagByName     map[string]seedSlotEntry
 	upgrades      []seedUpgradeHint // 待选里比仓库同作物更高星的种子
@@ -244,10 +249,43 @@ func (a *nativeApp) buildSeedBoardData() seedBoardData {
 		bagByName:    map[string]seedSlotEntry{},
 	}
 	byName := map[string]*cookSeedRow{}
+	byID := map[int]*cookSeedRow{}
+	byBaseStar := map[string]*cookSeedRow{}
 	for _, row := range allSeeds {
-		if row != nil && row.Seed != nil {
-			byName[row.Seed.Name] = row
+		if row == nil || row.Seed == nil {
+			continue
 		}
+		byName[row.Seed.Name] = row
+		if id, err := strconv.Atoi(strings.TrimSpace(row.Seed.ID)); err == nil && id > 0 {
+			byID[id] = row
+		}
+		if itemIDStr, ok := a.cookSeedItem[row.Seed.Name]; ok {
+			if id, err := strconv.Atoi(strings.TrimSpace(itemIDStr)); err == nil && id > 0 {
+				byID[id] = row
+			}
+		}
+		base := seedCropBaseKey(row, row.Seed.Name)
+		star := seedInferStar(row, row.Seed.Name)
+		if base != "" && star > 0 {
+			byBaseStar[fmt.Sprintf("%s#%d", base, star)] = row
+		}
+	}
+	invNameByID := map[int]string{}
+	if a.inventory != nil {
+		for _, it := range a.inventory.Items {
+			if it.ID > 0 && strings.TrimSpace(it.Name) != "" {
+				invNameByID[int(it.ID)] = strings.TrimSpace(it.Name)
+			}
+		}
+		for _, it := range a.inventory.SeedWarehouse {
+			if it.ID > 0 && strings.TrimSpace(it.Name) != "" {
+				invNameByID[int(it.ID)] = strings.TrimSpace(it.Name)
+			}
+		}
+	}
+
+	if sk, ok := a.activeSeedKeeperRuntime(); ok {
+		return a.buildSeedBoardFromSeedKeeper(res, sk, byName, byID, byBaseStar, invNameByID)
 	}
 	if a.inventory == nil {
 		return res
@@ -404,6 +442,12 @@ func (a *nativeApp) ensureSeedSignals() {
 	}
 	_ = a.seedDetailOpenSignal()
 	_ = a.seedForecastOpenSignal()
+	_ = a.seedLiveHeaderSignal()
+	_ = a.seedLiveBagSignal()
+	_ = a.seedLiveModalSignal()
+	for i := 0; i < seedWarehouseSlots; i++ {
+		_ = a.seedLiveSlotSignal(i)
+	}
 	if a.homeState.seedViewSig.Peek() != a.homeState.seedView {
 		a.homeState.seedViewSig.Set(a.homeState.seedView)
 	}
@@ -450,7 +494,9 @@ func (a *nativeApp) openSeedDetail(selKey string, anchor ui.Element) {
 
 func (a *nativeApp) homeSeeds() {
 	a.ensureSeedSignals()
+	a.syncSeedKeeperLiveWatcher()
 	board := a.buildSeedBoardData()
+	a.recordSeedLiveFingerprints(board)
 	// 数据刷新后若此前选中的种子已不在仓库/背包中，预先清理选中态
 	if a.homeState.seedSelected != "" {
 		if entry, _ := board.findSelected(a.homeState.seedSelected); entry == nil {
@@ -461,28 +507,54 @@ func (a *nativeApp) homeSeeds() {
 	}
 	viewPillKey := nextPillMountKey("seed-view")
 	ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
-		a.homeSeedsHeaderBar(board, viewPillKey)
+		a.homeSeedsHeaderBar(viewPillKey)
 		a.innerSwap(a.homeState.seedViewSig, false, 0, func(view int) {
 			if view == 1 {
 				a.homeSeedsCatalog()
 				return
 			}
 			ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
-				a.homeSeedsWarehouseCard(board)
-				a.homeSeedsBagSection(board)
+				a.homeSeedsWarehouseCard()
+				a.homeSeedsBagSection()
 			})
 		})
 	})
 }
 
-func (a *nativeApp) homeSeedsHeaderBar(board seedBoardData, viewPillKey string) {
+func (a *nativeApp) homeSeedsHeaderBar(viewPillKey string) {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
-		summary := fmt.Sprintf("尚未同步游戏种子数据，可先切到「全部图鉴」查看 %d 种种子指标。", board.catalogCount)
-		if board.hasSync {
-			summary = fmt.Sprintf("种子仓库 %d/%d · 待选种子 %d 种 · 背包共 %s 颗",
-				len(board.warehouse), seedWarehouseSlots, len(board.bag), a.fmtCount(board.bagTotalCount))
-		}
-		ui.Text(summary).Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
+		ui.Dynamic(func() {
+			_ = a.seedLiveHeaderSignal().Get()
+			board := a.buildSeedBoardData()
+			ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+				if board.hasSync {
+					badgeLabel := "同步快照"
+					badgeBG := mixColor(a.pal.line, a.pal.paper, 0.35)
+					badgeBorder := a.pal.line
+					badgeFG := a.pal.muted
+					if board.liveManaged {
+						badgeLabel = "托管实时"
+						badgeBG = mixColor(s.Hex("#1f7a4c"), a.pal.paper, 0.10)
+						badgeBorder = mixColor(s.Hex("#1f7a4c"), a.pal.line, 0.30)
+						badgeFG = s.Hex("#1f7a4c")
+					}
+					ui.Box().Style(
+						s.Width(68), s.Padding(2, 0), s.Radius(999),
+						s.Align(s.Center), s.Justify(s.Center),
+						s.Background(badgeBG),
+						s.BorderWidth(1), s.BorderColor(badgeBorder),
+					).Children(func() {
+						ui.Text(badgeLabel).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(badgeFG), s.NoWrap(true))
+					})
+				}
+				summary := fmt.Sprintf("尚未同步游戏种子数据，可先切到「全部图鉴」查看 %d 种种子指标。", board.catalogCount)
+				if board.hasSync {
+					summary = fmt.Sprintf("种子仓库 %d/%d · 待选种子 %d 种 · 背包共 %s 颗",
+						len(board.warehouse), seedWarehouseSlots, len(board.bag), a.fmtCount(board.bagTotalCount))
+				}
+				ui.Text(summary).Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
+			})
+		})
 		ui.Box().Style(s.Grow(1))
 		ui.Dynamic(func() {
 			cur := a.homeState.seedViewSig.Get()
@@ -531,7 +603,7 @@ func (a *nativeApp) homeSeedsHeaderBar(board seedBoardData, viewPillKey string) 
 	})
 }
 
-func (a *nativeApp) homeSeedsWarehouseCard(board seedBoardData) {
+func (a *nativeApp) homeSeedsWarehouseCard() {
 	ui.Column().Style(
 		s.Width(s.Fill),
 		s.Padding(16, 18),
@@ -543,36 +615,56 @@ func (a *nativeApp) homeSeedsWarehouseCard(board seedBoardData) {
 	).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
 			ui.Text("种子仓库").Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
-			ui.Box().Style(s.Padding(2, 8), s.Radius(999), s.Background(a.pal.accentSoft)).Children(func() {
-				ui.Textf("%d / %d", len(board.warehouse), seedWarehouseSlots).
-					Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.NoWrap(true))
+			ui.Row().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Dynamic(func() {
+					_ = a.seedLiveHeaderSignal().Get()
+					board := a.buildSeedBoardData()
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+						ui.Box().Style(s.Padding(2, 8), s.Radius(999), s.Background(a.pal.accentSoft)).Children(func() {
+							ui.Textf("%d / %d", len(board.warehouse), seedWarehouseSlots).
+								Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.NoWrap(true))
+						})
+						ui.Dynamic(func() {
+							desc := "奇波会按仓库槽位依次播种"
+							if board.liveManaged && board.seedKeeper != nil {
+								if board.seedKeeper.lowStarFirst() {
+									desc = "种子仓托管中 · 按低星优先（1★→5★）自动补仓与排序"
+								} else {
+									desc = "种子仓托管中 · 按高星优先（5★→1★）自动补仓与排序"
+								}
+							} else if a.homeState.seedPreferHighStarSig.Get() {
+								desc = "已开启优先播种高星（同星按仓库槽位依次播种）"
+							}
+							ui.Text(desc).Style(s.FontSize(12), s.TextColor(a.pal.muted))
+						})
+						ui.Box().Style(s.Grow(1))
+						if !board.hasSync {
+							ui.Text("连接插件同步后自动填充").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+						} else {
+							a.seedForecastHeaderControls(board)
+						}
+					})
+				})
 			})
-			ui.Dynamic(func() {
-				desc := "奇波会按仓库槽位依次播种"
-				if a.homeState.seedPreferHighStarSig.Get() {
-					desc = "已开启优先播种高星（同星按仓库槽位依次播种）"
-				}
-				ui.Text(desc).Style(s.FontSize(12), s.TextColor(a.pal.muted))
-			})
-			ui.Box().Style(s.Grow(1))
-			if !board.hasSync {
-				ui.Text("连接插件同步后自动填充").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
-			} else {
-				a.seedForecastHeaderControls(board)
-			}
 		})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.line))
 
-		// 固定 6 × 2 共 12 槽位
+		// 固定 6 × 2 共 12 槽位：每格独立订阅自己的信号，只重绘真正变化的那一格
 		for rowIdx := 0; rowIdx < 2; rowIdx++ {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
 				for colIdx := 0; colIdx < seedGridCols; colIdx++ {
 					slotIdx := rowIdx*seedGridCols + colIdx
-					if slotIdx < len(board.warehouse) {
-						a.seedUnifiedCard(board.warehouse[slotIdx], seedSelPrefixWh, false)
-					} else {
-						a.seedEmptySlotCard()
-					}
+					ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+						ui.Dynamic(func() {
+							_ = a.seedLiveSlotSignal(slotIdx).Get()
+							board := a.buildSeedBoardData()
+							if slotIdx < len(board.warehouse) {
+								a.seedUnifiedCard(board.warehouse[slotIdx], seedSelPrefixWh, false)
+							} else {
+								a.seedEmptySlotCard()
+							}
+						})
+					})
 				}
 			})
 		}
@@ -671,6 +763,7 @@ func (a *nativeApp) seedDetailModal() {
 	// 顶部不随页签变化的部分在 seedDetailModalBody 里单独缓存。
 	a.anchoredDialogUncached(a.seedDetailOpenSignal(), &a.homeState.seedDetailGrow, 18, panelW, nil, func(content ui.Element) {
 		a.ensureSeedSignals()
+		_ = a.seedLiveModalSignal().Get()
 		selKey := a.homeState.seedSelSig.Get()
 		board := a.buildSeedBoardData()
 		found, fromWh := board.findSelected(selKey)
@@ -1066,7 +1159,7 @@ func (a *nativeApp) seedDetailRow(label, value string) {
 	})
 }
 
-func (a *nativeApp) homeSeedsBagSection(board seedBoardData) {
+func (a *nativeApp) homeSeedsBagSection() {
 	filterPillKey := nextPillMountKey("seed-filter")
 	sortPillKey := nextPillMountKey("seed-sort")
 	ui.Column().Style(
@@ -1081,6 +1174,8 @@ func (a *nativeApp) homeSeedsBagSection(board seedBoardData) {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
 			ui.Text("待选种子").Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
 			ui.Dynamic(func() {
+				_ = a.seedLiveBagSignal().Get()
+				board := a.buildSeedBoardData()
 				curFilter := a.homeState.seedFilterSig.Get()
 				curQuery := a.homeState.seedQuerySig.Get()
 				rowsCount := len(filterSortSeedBag(board, curFilter, a.homeState.seedSortSig.Peek(), curQuery))
@@ -1093,6 +1188,8 @@ func (a *nativeApp) homeSeedsBagSection(board seedBoardData) {
 				})
 			})
 			ui.Dynamic(func() {
+				_ = a.seedLiveBagSignal().Get()
+				board := a.buildSeedBoardData()
 				cur := a.homeState.seedFilterSig.Get()
 				upgradeLabel := "可升星"
 				if len(board.upgrades) > 0 {
@@ -1142,15 +1239,17 @@ func (a *nativeApp) homeSeedsBagSection(board seedBoardData) {
 		})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.line))
 
-		if !board.hasSync {
-			ui.Text("尚未同步背包种子数据。").Style(s.FontSize(12.5), s.TextColor(a.pal.muted), s.Padding(12, 0))
-			return
-		}
-		// 锁定待选网格最小高度为全量行数高度，避免下拉到底部切换筛选时内容变矮导致滚动条跳回顶部
-		gridMinH := seedBagGridMinHeight(len(board.bag))
-		ui.Column().Style(s.Width(s.Fill), s.MinHeight(gridMinH)).Children(func() {
-			ui.Dynamic(func() {
-				rows := filterSortSeedBag(board, a.homeState.seedFilterSig.Get(), a.homeState.seedSortSig.Get(), a.homeState.seedQuerySig.Get())
+		ui.Dynamic(func() {
+			_ = a.seedLiveBagSignal().Get()
+			board := a.buildSeedBoardData()
+			if !board.hasSync {
+				ui.Text("尚未同步背包种子数据。").Style(s.FontSize(12.5), s.TextColor(a.pal.muted), s.Padding(12, 0))
+				return
+			}
+			// 锁定待选网格最小高度为全量行数高度，避免下拉到底部切换筛选时内容变矮导致滚动条跳回顶部
+			gridMinH := seedBagGridMinHeight(len(board.bag))
+			rows := filterSortSeedBag(board, a.homeState.seedFilterSig.Get(), a.homeState.seedSortSig.Get(), a.homeState.seedQuerySig.Get())
+			ui.Column().Style(s.Width(s.Fill), s.MinHeight(gridMinH)).Children(func() {
 				if len(rows) == 0 {
 					ui.Text("当前筛选下没有待选种子。").Style(s.FontSize(12.5), s.TextColor(a.pal.muted), s.Padding(12, 0))
 					return

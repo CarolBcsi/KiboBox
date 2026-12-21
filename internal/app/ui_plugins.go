@@ -452,10 +452,23 @@ func (a *nativeApp) setPetPluginModEnabled(digest, id string, on bool) {
 	if a.pluginModPending == nil {
 		a.pluginModPending = map[string]pluginModIntent{}
 	}
+	modName := id
+	for _, mod := range a.pluginModsCache {
+		if mod.ID == id && strings.TrimSpace(mod.Name) != "" {
+			modName = strings.TrimSpace(mod.Name)
+			break
+		}
+	}
 	hold := 900 * time.Millisecond
 	if wasFailed {
 		hold = 1800 * time.Millisecond
-		a.petPluginMessage = id + " 正在从失败状态重启，约 1.2 秒内生效。"
+		a.petPluginMessage = ""
+		a.pushToast(ToastItem{
+			Key:      "plugin-mod-toggle",
+			Level:    ToastInfo,
+			Title:    modName + " 正在从失败状态重启",
+			Subtitle: "约 1.2 秒内生效",
+		})
 		go func() {
 			time.Sleep(650 * time.Millisecond)
 			next := readEnabledMods(path)
@@ -487,7 +500,13 @@ func (a *nativeApp) setPetPluginModEnabled(digest, id string, on bool) {
 			label = "已启用"
 		}
 		// 运行时每 0.5 秒重读 enabled.ini 并做差量启停，不用重启游戏。
-		a.petPluginMessage = id + " " + label + "，约 0.5 秒内生效。"
+		a.petPluginMessage = ""
+		a.pushToast(ToastItem{
+			Key:      "plugin-mod-toggle",
+			Level:    ToastInfo,
+			Title:    modName + " " + label,
+			Subtitle: "约 0.5 秒内生效",
+		})
 	}
 	a.pluginModPending[digest+"|"+id] = pluginModIntent{on: on, until: time.Now().Add(hold)}
 	if id == "kibo.hudrange" {

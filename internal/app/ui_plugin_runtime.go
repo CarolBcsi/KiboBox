@@ -378,7 +378,13 @@ func (a *nativeApp) refreshPluginRuntimeSoon() {
 		if a.win == nil {
 			return
 		}
-		a.win.Update(func() { a.invalidate() })
+		a.win.Update(func() {
+			if a.page != nil && a.page.Peek() == nativePageHome && a.homeState.tab == 2 && (a.settingsOpen == nil || !a.settingsOpen.Peek()) {
+				a.syncSeedLiveSignals()
+				return
+			}
+			a.invalidate()
+		})
 	})
 	for _, delay := range []time.Duration{700 * time.Millisecond, 1600 * time.Millisecond} {
 		time.AfterFunc(delay, func() {
@@ -387,6 +393,10 @@ func (a *nativeApp) refreshPluginRuntimeSoon() {
 			}
 			a.win.Update(func() {
 				a.pluginRuntimeAt = time.Time{}
+				if a.page != nil && a.page.Peek() == nativePageHome && a.homeState.tab == 2 && (a.settingsOpen == nil || !a.settingsOpen.Peek()) {
+					a.syncSeedLiveSignals()
+					return
+				}
 				a.invalidate()
 			})
 		})
