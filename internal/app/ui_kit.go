@@ -29,6 +29,45 @@ func closeButton() ui.Element {
 	return ui.ButtonBase().Style(ui.Animate(buttonPressMotion), s.Pressed(s.Scale(0.88)))
 }
 
+// pillSizeMotion 用于会随实时数值/状态变化而伸缩或变色的非交互胶囊（如「5 / 12」「12 种」「托管实时」）：
+// 复用与详情面板一致的低回弹物理弹簧（280ms, Bounce 0.04），宽度与状态色平滑过渡，相邻元素自然同步让位。
+var pillSizeMotion = &ui.Transition{
+	Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.04}},
+	Width:     true,
+	Colors:    true,
+}
+
+// pillButtonMotion 用于会随实时文案/状态伸缩或变色的可点击胶囊按钮（如断档预测、托管规则、筛选芯片）：
+// 宽度与背景/边框/文字色走低回弹物理弹簧平滑过渡，同时保留按下缩放（Pose）。
+var pillButtonMotion = &ui.Transition{
+	Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.04}},
+	Pose:      true,
+	Width:     true,
+	Colors:    true,
+}
+
+// pillNumericMotion 用于纯计数/数字胶囊文案（如「5 / 12」「12 种」「可升星 2」）：
+// 相同字符原位保留，变化的数字按增减方向平滑滚动。
+var pillNumericMotion = ui.ContentTransition{
+	Numeric:   true,
+	Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.04}},
+}
+
+// pillTextMorphMotion 用于结构或时长会变化的胶囊文案（如「目标撑 <1m · 含兜底 14h 45m」）：
+// 共用字符平滑滑移至新位置，变化片段柔和交叉淡入淡出，配合 pillButtonMotion 消除宽度与位置跳变。
+var pillTextMorphMotion = ui.ContentTransition{
+	Morph:     true,
+	Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.04}},
+}
+
+func motionPillButton() ui.Element {
+	return ui.ButtonBase().Style(
+		ui.Animate(pillButtonMotion),
+		s.Pressed(s.Scale(0.96)),
+		s.Overflow(s.Clip),
+	)
+}
+
 // 选中块照 main 的 tab-indicator / seg-indicator：240ms
 // cubic-bezier(.22, 1, .36, 1)，位置和尺寸一起滑动。
 // 选中药丸走 Apple 原生高阻尼无回弹流体曲线（240ms），起停顺滑不抖动。

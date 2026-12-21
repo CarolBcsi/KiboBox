@@ -107,8 +107,12 @@ func bumpIntSignal(sig *ui.Signal[int]) {
 }
 
 func seedBoardFingerprints(board seedBoardData) (headerFP string, bagFP string, slotFPs [seedWarehouseSlots]string) {
+	var whTotal float64
+	for _, e := range board.warehouse {
+		whTotal += e.Count
+	}
 	var hb strings.Builder
-	fmt.Fprintf(&hb, "%t|%t|%d|%d|%v", board.hasSync, board.liveManaged, len(board.warehouse), len(board.bag), board.bagTotalCount)
+	fmt.Fprintf(&hb, "%t|%t|%d|%v|%d|%v", board.hasSync, board.liveManaged, len(board.warehouse), whTotal, len(board.bag), board.bagTotalCount)
 	if board.liveManaged && board.seedKeeper != nil {
 		sk := board.seedKeeper
 		var minFin, maxFin int64

@@ -1204,19 +1204,99 @@ func (a *nativeApp) openSeedForecastModal(anchor ui.Element, fc seedWarehouseFor
 	a.seedForecastOpenSignal().Set(true)
 }
 
-func (a *nativeApp) seedForecastHeaderControls(board seedBoardData) {
-	ui.Dynamic(func() {
+// seedWarehouseHeaderState 汇总「种子仓库」标题行及预测胶囊所需的纯值状态（comparable），
+// 供 ui.Memo 驱动持久化胶囊节点，避免实时数据刷新时销毁重建节点导致宽度与位置硬跳。
+type seedWarehouseHeaderState struct {
+	hasSync      bool
+	liveManaged  bool
+	lowStarFirst bool
+	preferHigh   bool
+	warehouseCnt int
+	hasPlots     bool
+	pillText     string
+	pillWarn     bool
+}
+
+func computeSeedWarehouseHeaderState(board seedBoardData, fc seedWarehouseForecast, preferHigh bool) seedWarehouseHeaderState {
+	st := seedWarehouseHeaderState{
+		hasSync:      board.hasSync,
+		liveManaged:  fc.ManagedLive,
+		lowStarFirst: fc.LowStarFirst,
+		preferHigh:   preferHigh,
+		warehouseCnt: len(board.warehouse),
+		hasPlots:     fc.HasPlots,
+	}
+	if !board.hasSync || !fc.HasPlots {
+		return st
+	}
+	if fc.ManagedLive {
+		switch {
+		case !fc.HasWarehouse || fc.AllIdleSec <= 0:
+			st.pillText = "托管池无可用种子"
+			st.pillWarn = true
+		case fc.HasTargetSeeds && fc.HasFallbackSeeds && fc.TargetDepletedSec > 0:
+			st.pillText = fmt.Sprintf("目标撑 %s · 含兜底 %s",
+				formatSeedDurationShort(fc.TargetDepletedSec),
+				formatSeedDurationShort(fc.AllIdleSec))
+			st.pillWarn = fc.AllIdleSec < 3600
+		default:
+			st.pillText = fmt.Sprintf("托管可撑 %s · 约 %s 空地",
+				formatSeedDurationShort(fc.FirstIdleSec),
+				formatSeedClockTime(fc.Now, fc.FirstIdleSec))
+			st.pillWarn = fc.FirstIdleSec < 3600
+		}
+		return st
+	}
+	if !fc.HasWarehouse || fc.FirstIdleSec <= 0 {
+		st.pillText = "已有空地待补仓"
+		st.pillWarn = true
+		return st
+	}
+	st.pillText = fmt.Sprintf("还可撑 %s · 约 %s 开始空地",
+		formatSeedDurationShort(fc.FirstIdleSec),
+		formatSeedClockTime(fc.Now, fc.FirstIdleSec))
+	st.pillWarn = fc.FirstIdleSec < 3600
+	return st
+}
+
+func (a *nativeApp) seedWarehouseHeaderMemo() *ui.Memo[seedWarehouseHeaderState] {
+	return ui.NewMemo(func() seedWarehouseHeaderState {
+		_ = a.seedLiveHeaderSignal().Get()
 		preferHigh := a.homeState.seedPreferHighStarSig.Get()
+		board := a.buildSeedBoardData()
 		fc := a.buildSeedWarehouseForecast(board, preferHigh, time.Now())
+		return computeSeedWarehouseHeaderState(board, fc, preferHigh)
+	})
+}
+
+func (a *nativeApp) seedForecastHeaderControls(hdr *ui.Memo[seedWarehouseHeaderState]) {
+	modeMemo := ui.NewMemo(func() int {
+		st := hdr.Get()
+		if !st.hasSync {
+			return 0
+		}
+		mode := 1
+		if st.liveManaged {
+			mode = 2
+		}
+		if st.hasPlots {
+			mode += 10
+		}
+		return mode
+	})
+	ui.Dynamic(func() {
+		mode := modeMemo.Get()
+		if mode == 0 {
+			ui.Text("连接插件同步后自动填充").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
+			return
+		}
+		liveManaged := mode%10 == 2
+		hasPlots := mode >= 10
 
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-			if fc.ManagedLive {
-				ruleLabel := "托管 · 高星优先"
-				if fc.LowStarFirst {
-					ruleLabel = "托管 · 低星优先"
-				}
+			if liveManaged {
 				green := s.Hex("#1f7a4c")
-				motionButton().Key("seed-managed-rule-jump").Label("前往种子仓托管设置").Style(
+				motionPillButton().Key("seed-managed-rule-jump").Label("前往种子仓托管设置").Style(
 					s.Padding(4, 10), s.Radius(999), s.Cursor(s.CursorPointer),
 					s.Background(mixColor(green, a.pal.paper, 0.10)),
 					s.BorderWidth(1), s.BorderColor(mixColor(green, a.pal.line, 0.30)),
@@ -1225,23 +1305,36 @@ func (a *nativeApp) seedForecastHeaderControls(board seedBoardData) {
 					a.openPluginModWorkbench(seedKeeperModID)
 				}).Children(func() {
 					ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-						ui.Text(ruleLabel).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(green), s.NoWrap(true))
+						ui.Text(func() string {
+							if hdr.Get().lowStarFirst {
+								return "托管 · 低星优先"
+							}
+							return "托管 · 高星优先"
+						}).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(green), s.NoWrap(true)).
+							ContentTransition(pillTextMorphMotion)
 						ui.Text("›").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(green), s.Margin(0, 0, 1, 0), s.NoWrap(true))
 					})
 				})
 			} else {
 				// 「优先播种高星」紧凑开关（还原游戏右下角选项）
-				checkBg := a.pal.paper
-				checkBorder := a.pal.line
-				checkText := a.pal.muted
-				if preferHigh {
-					checkBg = a.pal.accentSoft
-					checkBorder = mixColor(a.pal.accent, a.pal.line, 0.4)
-					checkText = a.pal.accent
-				}
-				motionButton().Key("seed-prefer-high-star").Style(
-					s.Padding(4, 10), s.Radius(999), s.Gap(5), s.Align(s.Center),
-					s.Background(checkBg), s.BorderWidth(1), s.BorderColor(checkBorder),
+				preferActiveStyle := s.Of(
+					s.Background(a.pal.accentSoft),
+					s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.4)),
+				)
+				preferIdleStyle := s.Of(
+					s.Background(a.pal.paper),
+					s.BorderColor(a.pal.line),
+				)
+				checkBoxOnStyle := s.Of(s.Background(a.pal.accent), s.BorderColor(a.pal.accent))
+				checkBoxOffStyle := s.Of(s.Background(s.RGBA(0, 0, 0, 0)), s.BorderColor(a.pal.muted))
+				motionPillButton().Key("seed-prefer-high-star").Style(
+					s.Padding(4, 10), s.Radius(999), s.Gap(5), s.Align(s.Center), s.BorderWidth(1),
+					s.Dynamic(func() s.Attr {
+						if hdr.Get().preferHigh {
+							return preferActiveStyle
+						}
+						return preferIdleStyle
+					}),
 				).OnClick(func() {
 					next := !a.homeState.seedPreferHighStar
 					a.homeState.seedPreferHighStar = next
@@ -1250,86 +1343,84 @@ func (a *nativeApp) seedForecastHeaderControls(board seedBoardData) {
 					_ = (SettingsService{}).Save(a.settings)
 				}).Children(func() {
 					ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
-						boxBg := s.RGBA(0, 0, 0, 0)
-						boxBorder := a.pal.muted
-						if preferHigh {
-							boxBg = a.pal.accent
-							boxBorder = a.pal.accent
-						}
 						ui.Box().Style(
 							s.Width(13), s.Height(13), s.Radius(4),
 							s.Align(s.Center), s.Justify(s.Center),
-							s.Background(boxBg), s.BorderWidth(1.5), s.BorderColor(boxBorder),
+							s.BorderWidth(1.5),
+							ui.Animate(pillSizeMotion),
+							s.Dynamic(func() s.Attr {
+								if hdr.Get().preferHigh {
+									return checkBoxOnStyle
+								}
+								return checkBoxOffStyle
+							}),
 						).Children(func() {
-							if preferHigh {
-								ui.Icon(iconCheck).Style(s.Width(9), s.Height(9), s.TextColor(a.pal.paper))
-							}
+							ui.Dynamic(func() {
+								if hdr.Get().preferHigh {
+									ui.Icon(iconCheck).Style(s.Width(9), s.Height(9), s.TextColor(a.pal.paper))
+								}
+							})
 						})
-						ui.Text("优先高星").Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(checkText), s.NoWrap(true))
+						ui.Text("优先高星").Style(
+							s.FontSize(11.5), s.FontWeight(s.Bold), s.NoWrap(true),
+							ui.Animate(pillSizeMotion),
+							s.TextColor(func() s.Color {
+								if hdr.Get().preferHigh {
+									return a.pal.accent
+								}
+								return a.pal.muted
+							}),
+						)
 					})
 				})
 			}
 
 			// 断档预测胶囊（点击展开完整奇波天赋与槽位明细弹窗）
-			if !fc.HasPlots {
+			if !hasPlots {
 				return
 			}
-			var pillText string
-			pillBg := mixColor(a.pal.ink, a.pal.paper, 0.06)
-			pillBorder := a.pal.line
-			pillTextColor := a.pal.ink
-			if fc.ManagedLive {
-				switch {
-				case !fc.HasWarehouse || fc.AllIdleSec <= 0:
-					pillText = "托管池无可用种子"
-					pillBg = a.pal.accentSoft
-					pillBorder = mixColor(a.pal.accent, a.pal.line, 0.45)
-					pillTextColor = a.pal.accent
-				case fc.HasTargetSeeds && fc.HasFallbackSeeds && fc.TargetDepletedSec > 0:
-					pillText = fmt.Sprintf("目标撑 %s · 含兜底 %s",
-						formatSeedDurationShort(fc.TargetDepletedSec),
-						formatSeedDurationShort(fc.AllIdleSec))
-					if fc.AllIdleSec < 3600 {
-						pillBg = a.pal.accentSoft
-						pillBorder = mixColor(a.pal.accent, a.pal.line, 0.45)
-						pillTextColor = a.pal.accent
-					}
-				default:
-					pillText = fmt.Sprintf("托管可撑 %s · 约 %s 空地",
-						formatSeedDurationShort(fc.FirstIdleSec),
-						formatSeedClockTime(fc.Now, fc.FirstIdleSec))
-					if fc.FirstIdleSec < 3600 {
-						pillBg = a.pal.accentSoft
-						pillBorder = mixColor(a.pal.accent, a.pal.line, 0.45)
-						pillTextColor = a.pal.accent
-					}
+			normalPillStyle := s.Of(
+				s.Background(mixColor(a.pal.ink, a.pal.paper, 0.06)),
+				s.BorderColor(a.pal.line),
+			)
+			warnPillStyle := s.Of(
+				s.Background(a.pal.accentSoft),
+				s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.45)),
+			)
+			pillTextColor := func() s.Color {
+				if hdr.Get().pillWarn {
+					return a.pal.accent
 				}
-			} else if !fc.HasWarehouse || fc.FirstIdleSec <= 0 {
-				pillText = "已有空地待补仓"
-				pillBg = a.pal.accentSoft
-				pillBorder = mixColor(a.pal.accent, a.pal.line, 0.45)
-				pillTextColor = a.pal.accent
-			} else {
-				pillText = fmt.Sprintf("还可撑 %s · 约 %s 开始空地",
-					formatSeedDurationShort(fc.FirstIdleSec),
-					formatSeedClockTime(fc.Now, fc.FirstIdleSec))
-				if fc.FirstIdleSec < 3600 {
-					pillBg = a.pal.accentSoft
-					pillBorder = mixColor(a.pal.accent, a.pal.line, 0.45)
-					pillTextColor = a.pal.accent
-				}
+				return a.pal.ink
 			}
 			var pillEl ui.Element
-			motionButton().Key("seed-forecast-pill").Ref(&pillEl).Style(
-				s.Padding(4, 11), s.Radius(999),
-				s.Background(pillBg), s.BorderWidth(1), s.BorderColor(pillBorder),
+			motionPillButton().Key("seed-forecast-pill").Ref(&pillEl).Style(
+				s.Padding(4, 11), s.Radius(999), s.BorderWidth(1),
 				s.Hover(s.BorderColor(a.pal.accent)),
+				s.Dynamic(func() s.Attr {
+					if hdr.Get().pillWarn {
+						return warnPillStyle
+					}
+					return normalPillStyle
+				}),
 			).OnClick(func() {
-				a.openSeedForecastModal(pillEl, fc)
+				curBoard := a.buildSeedBoardData()
+				curFC := a.buildSeedWarehouseForecast(curBoard, a.homeState.seedPreferHighStarSig.Peek(), time.Now())
+				a.openSeedForecastModal(pillEl, curFC)
 			}).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
-					ui.Icon(iconSeedClock).Style(s.Width(13), s.Height(13), s.TextColor(pillTextColor))
-					ui.Text(pillText).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(pillTextColor), s.NoWrap(true))
+					ui.Icon(iconSeedClock).Style(
+						s.Width(13), s.Height(13), s.NoShrink(true),
+						ui.Animate(pillSizeMotion),
+						s.TextColor(pillTextColor),
+					)
+					ui.Text(func() string {
+						return hdr.Get().pillText
+					}).Style(
+						s.FontSize(11.5), s.FontWeight(s.Bold), s.NoWrap(true),
+						ui.Animate(pillSizeMotion),
+						s.TextColor(pillTextColor),
+					).ContentTransition(pillTextMorphMotion)
 				})
 			})
 		})

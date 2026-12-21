@@ -521,39 +521,74 @@ func (a *nativeApp) homeSeeds() {
 	})
 }
 
+type seedTopBarState struct {
+	hasSync     bool
+	liveManaged bool
+	summary     string
+}
+
 func (a *nativeApp) homeSeedsHeaderBar(viewPillKey string) {
+	topMemo := ui.NewMemo(func() seedTopBarState {
+		_ = a.seedLiveHeaderSignal().Get()
+		board := a.buildSeedBoardData()
+		summary := fmt.Sprintf("尚未同步游戏种子数据，可先切到「全部图鉴」查看 %d 种种子指标。", board.catalogCount)
+		if board.hasSync {
+			summary = fmt.Sprintf("种子仓库 %d/%d · 待选种子 %d 种 · 背包共 %s 颗",
+				len(board.warehouse), seedWarehouseSlots, len(board.bag), a.fmtCount(board.bagTotalCount))
+		}
+		return seedTopBarState{
+			hasSync:     board.hasSync,
+			liveManaged: board.liveManaged,
+			summary:     summary,
+		}
+	})
+	hasSyncMemo := ui.NewMemo(func() bool { return topMemo.Get().hasSync })
+	syncBadgeStyle := s.Of(
+		s.Background(mixColor(a.pal.line, a.pal.paper, 0.35)),
+		s.BorderColor(a.pal.line),
+	)
+	liveBadgeStyle := s.Of(
+		s.Background(mixColor(s.Hex("#1f7a4c"), a.pal.paper, 0.10)),
+		s.BorderColor(mixColor(s.Hex("#1f7a4c"), a.pal.line, 0.30)),
+	)
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
-		ui.Dynamic(func() {
-			_ = a.seedLiveHeaderSignal().Get()
-			board := a.buildSeedBoardData()
-			ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
-				if board.hasSync {
-					badgeLabel := "同步快照"
-					badgeBG := mixColor(a.pal.line, a.pal.paper, 0.35)
-					badgeBorder := a.pal.line
-					badgeFG := a.pal.muted
-					if board.liveManaged {
-						badgeLabel = "托管实时"
-						badgeBG = mixColor(s.Hex("#1f7a4c"), a.pal.paper, 0.10)
-						badgeBorder = mixColor(s.Hex("#1f7a4c"), a.pal.line, 0.30)
-						badgeFG = s.Hex("#1f7a4c")
-					}
-					ui.Box().Style(
-						s.Width(68), s.Padding(2, 0), s.Radius(999),
-						s.Align(s.Center), s.Justify(s.Center),
-						s.Background(badgeBG),
-						s.BorderWidth(1), s.BorderColor(badgeBorder),
-					).Children(func() {
-						ui.Text(badgeLabel).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(badgeFG), s.NoWrap(true))
-					})
+		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+			ui.Dynamic(func() {
+				if !hasSyncMemo.Get() {
+					return
 				}
-				summary := fmt.Sprintf("尚未同步游戏种子数据，可先切到「全部图鉴」查看 %d 种种子指标。", board.catalogCount)
-				if board.hasSync {
-					summary = fmt.Sprintf("种子仓库 %d/%d · 待选种子 %d 种 · 背包共 %s 颗",
-						len(board.warehouse), seedWarehouseSlots, len(board.bag), a.fmtCount(board.bagTotalCount))
-				}
-				ui.Text(summary).Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
+				ui.Box().Style(
+					s.Width(68), s.Padding(2, 0), s.Radius(999),
+					s.Align(s.Center), s.Justify(s.Center),
+					s.BorderWidth(1), s.Overflow(s.Clip),
+					ui.Animate(pillSizeMotion),
+					s.Dynamic(func() s.Attr {
+						if topMemo.Get().liveManaged {
+							return liveBadgeStyle
+						}
+						return syncBadgeStyle
+					}),
+				).Children(func() {
+					ui.Text(func() string {
+						if topMemo.Get().liveManaged {
+							return "托管实时"
+						}
+						return "同步快照"
+					}).Style(
+						s.FontSize(11), s.FontWeight(s.Bold), s.NoWrap(true),
+						ui.Animate(pillSizeMotion),
+						s.TextColor(func() s.Color {
+							if topMemo.Get().liveManaged {
+								return s.Hex("#1f7a4c")
+							}
+							return a.pal.muted
+						}),
+					).ContentTransition(pillTextMorphMotion)
+				})
 			})
+			ui.Text(func() string {
+				return topMemo.Get().summary
+			}).Style(s.FontSize(12.5), s.TextColor(a.pal.muted)).ContentTransition(pillTextMorphMotion)
 		})
 		ui.Box().Style(s.Grow(1))
 		ui.Dynamic(func() {
@@ -613,38 +648,34 @@ func (a *nativeApp) homeSeedsWarehouseCard() {
 		s.BorderWidth(1),
 		s.BorderColor(a.pal.line),
 	).Children(func() {
+		hdr := a.seedWarehouseHeaderMemo()
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
 			ui.Text("种子仓库").Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
-			ui.Row().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-				ui.Dynamic(func() {
-					_ = a.seedLiveHeaderSignal().Get()
-					board := a.buildSeedBoardData()
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
-						ui.Box().Style(s.Padding(2, 8), s.Radius(999), s.Background(a.pal.accentSoft)).Children(func() {
-							ui.Textf("%d / %d", len(board.warehouse), seedWarehouseSlots).
-								Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.NoWrap(true))
-						})
-						ui.Dynamic(func() {
-							desc := "奇波会按仓库槽位依次播种"
-							if board.liveManaged && board.seedKeeper != nil {
-								if board.seedKeeper.lowStarFirst() {
-									desc = "种子仓托管中 · 按低星优先（1★→5★）自动补仓与排序"
-								} else {
-									desc = "种子仓托管中 · 按高星优先（5★→1★）自动补仓与排序"
-								}
-							} else if a.homeState.seedPreferHighStarSig.Get() {
-								desc = "已开启优先播种高星（同星按仓库槽位依次播种）"
-							}
-							ui.Text(desc).Style(s.FontSize(12), s.TextColor(a.pal.muted))
-						})
-						ui.Box().Style(s.Grow(1))
-						if !board.hasSync {
-							ui.Text("连接插件同步后自动填充").Style(s.FontSize(11.5), s.TextColor(a.pal.muted))
-						} else {
-							a.seedForecastHeaderControls(board)
-						}
-					})
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+				ui.Box().Style(
+					s.Padding(2, 8), s.Radius(999), s.Background(a.pal.accentSoft),
+					s.Overflow(s.Clip), ui.Animate(pillSizeMotion),
+				).Children(func() {
+					ui.Text(func() string {
+						return fmt.Sprintf("%d / %d", hdr.Get().warehouseCnt, seedWarehouseSlots)
+					}).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.NoWrap(true)).
+						ContentTransition(pillNumericMotion)
 				})
+				ui.Text(func() string {
+					st := hdr.Get()
+					if st.liveManaged {
+						if st.lowStarFirst {
+							return "种子仓托管中 · 按低星优先（1★→5★）自动补仓与排序"
+						}
+						return "种子仓托管中 · 按高星优先（5★→1★）自动补仓与排序"
+					}
+					if st.preferHigh {
+						return "已开启优先播种高星（同星按仓库槽位依次播种）"
+					}
+					return "奇波会按仓库槽位依次播种"
+				}).Style(s.FontSize(12), s.TextColor(a.pal.muted)).ContentTransition(pillTextMorphMotion)
+				ui.Box().Style(s.Grow(1))
+				a.seedForecastHeaderControls(hdr)
 			})
 		})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.line))
@@ -1171,49 +1202,56 @@ func (a *nativeApp) homeSeedsBagSection() {
 		s.BorderWidth(1),
 		s.BorderColor(a.pal.line),
 	).Children(func() {
+		bagCountMemo := ui.NewMemo(func() int {
+			_ = a.seedLiveBagSignal().Get()
+			board := a.buildSeedBoardData()
+			curFilter := a.homeState.seedFilterSig.Get()
+			curQuery := a.homeState.seedQuerySig.Get()
+			return len(filterSortSeedBag(board, curFilter, a.homeState.seedSortSig.Peek(), curQuery))
+		})
+		upgradeCountMemo := ui.NewMemo(func() int {
+			_ = a.seedLiveBagSignal().Get()
+			return len(a.buildSeedBoardData().upgrades)
+		})
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
 			ui.Text("待选种子").Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(a.pal.ink))
-			ui.Dynamic(func() {
-				_ = a.seedLiveBagSignal().Get()
-				board := a.buildSeedBoardData()
-				curFilter := a.homeState.seedFilterSig.Get()
-				curQuery := a.homeState.seedQuerySig.Get()
-				rowsCount := len(filterSortSeedBag(board, curFilter, a.homeState.seedSortSig.Peek(), curQuery))
-				ui.Box().Style(
-					s.MinWidth(48), s.Padding(2, 8), s.Radius(999),
-					s.Align(s.Center), s.Justify(s.Center),
-					s.Background(mixColor(a.pal.line, a.pal.paper, 0.35)),
-				).Children(func() {
-					ui.Textf("%d 种", rowsCount).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(a.pal.muted), s.NoWrap(true))
-				})
+			ui.Box().Style(
+				s.MinWidth(48), s.Padding(2, 8), s.Radius(999),
+				s.Align(s.Center), s.Justify(s.Center),
+				s.Background(mixColor(a.pal.line, a.pal.paper, 0.35)),
+				s.Overflow(s.Clip), ui.Animate(pillSizeMotion),
+			).Children(func() {
+				ui.Text(func() string {
+					return fmt.Sprintf("%d 种", bagCountMemo.Get())
+				}).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(a.pal.muted), s.NoWrap(true)).
+					ContentTransition(pillNumericMotion)
 			})
 			ui.Dynamic(func() {
-				_ = a.seedLiveBagSignal().Get()
-				board := a.buildSeedBoardData()
 				cur := a.homeState.seedFilterSig.Get()
-				upgradeLabel := "可升星"
-				if len(board.upgrades) > 0 {
-					upgradeLabel = fmt.Sprintf("可升星 %d", len(board.upgrades))
-				}
 				ui.Row().Key("seed-filter-row").Style(s.Gap(6)).Children(func() {
-					filterItems := []struct {
-						idx   int
-						key   string
-						label string
-					}{
-						{seedFilterAll, "seed-filter-all", "全部"},
-						{seedFilterUpgrade, "seed-filter-upgrade", upgradeLabel},
-						{seedFilterFertile, "seed-filter-fertile", "只能种良田"},
-					}
-					for _, item := range filterItems {
-						idx := item.idx
-						a.seedChip(filterPillKey, item.key, item.label, cur == idx, func() {
-							if a.homeState.seedFilter != idx {
-								a.homeState.seedFilter = idx
-								a.homeState.seedFilterSig.Set(idx)
-							}
-						})
-					}
+					a.seedChip(filterPillKey, "seed-filter-all", "全部", cur == seedFilterAll, func() {
+						if a.homeState.seedFilter != seedFilterAll {
+							a.homeState.seedFilter = seedFilterAll
+							a.homeState.seedFilterSig.Set(seedFilterAll)
+						}
+					})
+					a.seedChipDynamic(filterPillKey, "seed-filter-upgrade", func() string {
+						if n := upgradeCountMemo.Get(); n > 0 {
+							return fmt.Sprintf("可升星 %d", n)
+						}
+						return "可升星"
+					}, cur == seedFilterUpgrade, func() {
+						if a.homeState.seedFilter != seedFilterUpgrade {
+							a.homeState.seedFilter = seedFilterUpgrade
+							a.homeState.seedFilterSig.Set(seedFilterUpgrade)
+						}
+					})
+					a.seedChip(filterPillKey, "seed-filter-fertile", "只能种良田", cur == seedFilterFertile, func() {
+						if a.homeState.seedFilter != seedFilterFertile {
+							a.homeState.seedFilter = seedFilterFertile
+							a.homeState.seedFilterSig.Set(seedFilterFertile)
+						}
+					})
 				})
 			})
 			ui.Box().Style(s.Width(1), s.Height(16), s.Background(a.pal.line))
@@ -1337,6 +1375,10 @@ func filterSortSeedBag(board seedBoardData, filter, sortMode int, rawQuery strin
 }
 
 func (a *nativeApp) seedChip(pillMatchKey, key, label string, selected bool, action func()) {
+	a.seedChipDynamic(pillMatchKey, key, func() string { return label }, selected, action)
+}
+
+func (a *nativeApp) seedChipDynamic(pillMatchKey, key string, labelFn func() string, selected bool, action func()) {
 	background := a.pal.paper
 	border := a.pal.line
 	color := a.pal.muted
@@ -1349,7 +1391,7 @@ func (a *nativeApp) seedChip(pillMatchKey, key, label string, selected bool, act
 		chipAttrs = append(chipAttrs, s.Hover(s.Background(a.pal.hover), s.BorderColor(mixColor(a.pal.muted, a.pal.line, 0.45))))
 	}
 	chipAttrs = append(chipAttrs, s.Background(background), s.BorderColor(border))
-	b := motionButton().Key(key).Style(chipAttrs...).Children(func() {
+	b := motionPillButton().Key(key).Style(chipAttrs...).Children(func() {
 		if selected {
 			a.selectionPill(pillMatchKey, 999, a.pal.accentSoft, selectionPillMotion,
 				s.BorderWidth(1), s.BorderColor(a.pal.accent)).Key("pill")
@@ -1358,7 +1400,7 @@ func (a *nativeApp) seedChip(pillMatchKey, key, label string, selected bool, act
 		if selected {
 			labelAttrs = append(labelAttrs, s.FontWeight(s.Bold))
 		}
-		ui.Text(label).Key("label").Style(labelAttrs...)
+		ui.Text(labelFn).Key("label").Style(labelAttrs...).ContentTransition(pillTextMorphMotion)
 	})
 	b.OnClick(func() {
 		action()

@@ -7,6 +7,7 @@ import (
 
 	"kogyokubox/internal/data"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -552,5 +553,81 @@ func TestSeedForecastCalibrationHarvestReturnAndNoTruncation(t *testing.T) {
 	wantSafe := 1200.0 + 4*(3600.0+15.0)
 	if math.Abs(fcManaged.SafeIdleSec-wantSafe) > 1 {
 		t.Fatalf("SafeIdleSec = %v, want %v (aligned to AllIdleSec + replant delay)", fcManaged.SafeIdleSec, wantSafe)
+	}
+}
+
+func TestSeedForecastPillsSmoothWidthAndSiblingGlide(t *testing.T) {
+	app := newNativeApp(buildInfo{}, false)
+	app.ensureSeedSignals()
+	stateSig := ui.NewSignal(seedWarehouseHeaderState{
+		hasSync:      true,
+		liveManaged:  true,
+		warehouseCnt: 5,
+		hasPlots:     true,
+		pillText:     "目标撑 <1m · 含兜底 14h 45m",
+	})
+	tt := ui.NewTester(func() {
+		hdr := ui.NewMemo(func() seedWarehouseHeaderState { return stateSig.Get() })
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Text("种子仓库").Style(s.FontSize(15), s.FontWeight(s.Bold))
+			ui.Box().Style(s.Grow(1))
+			app.seedForecastHeaderControls(hdr)
+		})
+	}, 960, 80)
+	tt.Frame()
+	if tt.Animating() {
+		t.Fatalf("initial mount should not animate")
+	}
+
+	ruleBefore, ok := tt.Find("前往种子仓托管设置")
+	if !ok {
+		t.Fatalf("managed rule pill not found")
+	}
+	pillBefore, ok := tt.Find("目标撑 <1m · 含兜底 14h 45m")
+	if !ok {
+		t.Fatalf("forecast pill text not found")
+	}
+	gapBefore := pillBefore.X - (ruleBefore.X + ruleBefore.W)
+
+	// 模拟目标种子播完切入纯兜底文案（更宽），验证胶囊宽度平滑伸缩且左侧胶囊同步滑移、间距不跳变
+	stateSig.Set(seedWarehouseHeaderState{
+		hasSync:      true,
+		liveManaged:  true,
+		warehouseCnt: 4,
+		hasPlots:     true,
+		pillText:     "托管可撑 14h 45m · 约 明日 08:45 空地",
+	})
+	tt.Frame()
+	if !tt.Animating() {
+		t.Fatalf("expected smooth width & text transition when forecast text changes")
+	}
+	tt.Advance(90 * time.Millisecond)
+	ruleMid, ok := tt.Find("前往种子仓托管设置")
+	if !ok {
+		t.Fatalf("managed rule pill missing mid-animation")
+	}
+	for i := 0; i < 60 && tt.Animating(); i++ {
+		tt.Advance(16 * time.Millisecond)
+	}
+	if tt.Animating() {
+		t.Fatalf("expected animation to settle within 1s")
+	}
+	ruleAfter, ok := tt.Find("前往种子仓托管设置")
+	if !ok {
+		t.Fatalf("managed rule pill missing after animation")
+	}
+	pillAfter, ok := tt.Find("托管可撑 14h 45m · 约 明日 08:45 空地")
+	if !ok {
+		t.Fatalf("updated forecast pill text not found")
+	}
+	gapAfter := pillAfter.X - (ruleAfter.X + ruleAfter.W)
+	if ruleAfter.X >= ruleBefore.X-1 {
+		t.Fatalf("expected rule pill to shift left as forecast pill widened: before=%.1f after=%.1f", ruleBefore.X, ruleAfter.X)
+	}
+	if !(ruleMid.X < ruleBefore.X && ruleMid.X > ruleAfter.X) {
+		t.Fatalf("expected rule pill X mid-flight to be strictly between before and after: before=%.1f mid=%.1f after=%.1f", ruleBefore.X, ruleMid.X, ruleAfter.X)
+	}
+	if math.Abs(float64(gapAfter-gapBefore)) > 1.5 {
+		t.Fatalf("expected sibling gap to stay stable: before=%.1f after=%.1f", gapBefore, gapAfter)
 	}
 }
