@@ -233,9 +233,6 @@ func (a *nativeApp) pluginOrderedListRow(digest, modID string, field petModField
 								s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(a.pal.ink),
 								s.NoWrap(true), s.Ellipsis(display), s.Grow(1), s.MinWidth(0),
 							)
-							ui.Text(fmt.Sprintf("第 %d 优先", index+1)).Style(
-								s.FontSize(10.5), s.TextColor(a.pal.muted), s.NoWrap(true),
-							)
 							upDisabled := index == 0
 							a.orderedListButton("上移 "+display, "↑", upDisabled, false, func() {
 								if index <= 0 {
