@@ -91,6 +91,7 @@ func (a *nativeApp) startPetBridge(entry string) {
 	// 已有一个桥在跑（例如手动启动的），直接复用，不接管它的生命周期。
 	if endpoint, ok := readPetRuntimeEndpoint(config); ok && localPortListening(endpoint.Port) {
 		a.petBridgeExternal = true
+		a.appendPetBridgeLog("app", "BRIDGE_REUSE_EXTERNAL port=%d", endpoint.Port)
 		a.schedulePetStartupSync()
 		return
 	}
@@ -111,6 +112,7 @@ func (a *nativeApp) startPetBridge(entry string) {
 	if err := cmd.Start(); err != nil {
 		input.Close()
 		a.petPluginMessage = "无法启动同步桥：" + err.Error()
+		a.appendPetBridgeLog("app", "BRIDGE_LAUNCH_FAILED err=%v", err)
 		return
 	}
 	done := make(chan struct{})
@@ -174,6 +176,9 @@ func (a *nativeApp) onPetBridgeExit(cmd *exec.Cmd, waitErr error, output string)
 		a.petBridgeReady = false
 		if waitErr != nil && output != "" {
 			a.petPluginMessage = "同步桥已退出：" + output
+			a.appendPetBridgeLog("app", "BRIDGE_PROCESS_EXITED err=%v output=%s", waitErr, output)
+		} else if waitErr != nil {
+			a.appendPetBridgeLog("app", "BRIDGE_PROCESS_EXITED err=%v", waitErr)
 		}
 	})
 }

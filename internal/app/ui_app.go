@@ -477,6 +477,9 @@ type nativeApp struct {
 	scrolls               map[string]*ui.ScrollState
 	selectOpen            map[string]bool
 	pluginSelectOpen      map[string]*ui.Signal[bool]
+	pluginsRegionOpen     *ui.Signal[bool]
+	pluginsRegionSpec     *pluginsRegionSelectSpec
+	pluginsRegionAnimate  bool
 	rev                   *ui.Signal[int]
 	searchRefocus         string
 	searchInputs          map[string]*ui.TextInputElement
@@ -792,6 +795,7 @@ func (a *nativeApp) view() {
 	a.petFilterModal()
 	a.petHousePickerModal()
 	a.petToolbarPopoverHost()
+	a.pluginsRegionSelectHost()
 	a.catalogFilterModal()
 	a.catalogConfigModal()
 	a.productionDialog()
@@ -1089,6 +1093,10 @@ func (a *nativeApp) setPage(page nativePage) {
 			if open != nil && open.Peek() {
 				open.Set(false)
 			}
+		}
+		if a.pluginsRegionOpen != nil && a.pluginsRegionOpen.Peek() {
+			a.pluginsRegionAnimate = false
+			a.pluginsRegionOpen.Set(false)
 		}
 		if page == nativePageCraft {
 			a.craft.facilityPillKey = ""

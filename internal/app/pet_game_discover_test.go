@@ -252,19 +252,46 @@ func TestPluginsPageTopbarRegionSwitcher(t *testing.T) {
 			_ = app.rev.Get()
 			app.pluginsPage()
 		})
+		app.pluginsRegionSelectHost()
 	}, 1220, 800)
 	tt.Frame()
 
-	if _, ok := tt.Find("切换区服 国服"); !ok {
-		t.Fatal("顶栏未展示国服切换按钮")
+	trigger, ok := tt.Find("切换区服")
+	if !ok {
+		t.Fatal("顶栏未展示区服切换下拉")
 	}
-	if _, ok := tt.Find("切换区服 台服"); !ok {
-		t.Fatal("顶栏未展示台服切换按钮")
+	if !tt.HasText("国服") {
+		t.Fatal("区服下拉默认应显示当前选中项国服")
 	}
-	if err := tt.Click("切换区服 台服"); err != nil {
-		t.Fatalf("点击切换台服失败: %v", err)
+	if _, open := tt.Find("pet-select-popover"); open {
+		t.Fatal("区服下拉未点击时不应直接铺开选项")
 	}
-	tt.Advance(260 * time.Millisecond)
+	if err := tt.Click("切换区服"); err != nil {
+		t.Fatalf("打开区服下拉失败: %v", err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	panel, ok := tt.Find("pet-select-popover")
+	if !ok {
+		t.Fatal("打开区服下拉后未展示通用下拉弹层")
+	}
+	if panel.W <= trigger.W+1 {
+		// 两个候选同为两字时可等宽；至少弹层不应比触发按钮更窄。
+		if panel.W < trigger.W-1 {
+			t.Fatalf("下拉弹层宽度 %.1f 小于触发按钮 %.1f", panel.W, trigger.W)
+		}
+	}
+	// 轮询刷新触发整页重建时，弹层状态与动画应保持同步，不能意外关闭或重播丢失。
+	app.invalidate()
+	tt.Advance(120 * time.Millisecond)
+	tt.Frame()
+	if _, ok := tt.Find("pet-select-popover"); !ok {
+		t.Fatal("轮询刷新后区服下拉弹层被意外关闭")
+	}
+	if err := tt.Click("台服"); err != nil {
+		t.Fatalf("点击选项台服失败: %v", err)
+	}
+	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 
 	if app.settings.PetPluginGameRegion != string(petGameRegionTW) {
@@ -273,15 +300,25 @@ func TestPluginsPageTopbarRegionSwitcher(t *testing.T) {
 	if !strings.EqualFold(app.settings.PetPluginGameDir, twDir) {
 		t.Fatalf("dir=%q, want %q", app.settings.PetPluginGameDir, twDir)
 	}
-	if _, ok := tt.Find("切换区服 国服"); !ok {
-		t.Fatal("切服动画后国服切换按钮消失")
+	if _, ok := tt.Find("pet-select-popover"); ok {
+		t.Fatal("选中区服后下拉弹层未关闭")
 	}
-	if err := tt.Click("切换区服 国服"); err != nil {
+	if !tt.HasText("台服") {
+		t.Fatal("切服后下拉触发按钮未显示台服")
+	}
+	if err := tt.Click("切换区服"); err != nil {
+		t.Fatalf("动画后再次打开区服下拉失败: %v", err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	if err := tt.Click("国服"); err != nil {
 		t.Fatalf("动画后点击切回国服失败: %v", err)
 	}
-	tt.Advance(260 * time.Millisecond)
+	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	if app.settings.PetPluginGameRegion != string(petGameRegionCN) {
 		t.Fatalf("region=%q, want cn", app.settings.PetPluginGameRegion)
+	}
+	if _, ok := tt.Find("pet-select-popover"); ok {
+		t.Fatal("切回国服后下拉弹层未关闭")
 	}
 }

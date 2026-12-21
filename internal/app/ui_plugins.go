@@ -974,6 +974,7 @@ func (a *nativeApp) refreshMyPets() {
 		}
 		snapshot, err := readPetPluginSnapshot(entry)
 		if errors.Is(err, errPetPluginWaitingRuntime) {
+			a.appendPetBridgeLog("app", "MANUAL_REFRESH_WAITING err=%v", err)
 			a.finishRefresh(true, func() {
 				a.loadLocalData()
 				a.startLiveWatcher()
@@ -988,6 +989,7 @@ func (a *nativeApp) refreshMyPets() {
 			return
 		}
 		if err != nil {
+			a.appendPetBridgeLog("app", "MANUAL_REFRESH_FAILED err=%v", err)
 			a.finishRefresh(true, func() {
 				a.petPluginMessage = err.Error()
 				a.pushToast(ToastItem{

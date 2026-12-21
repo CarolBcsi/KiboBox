@@ -134,8 +134,8 @@ func main() {
 		t.Fatalf("inventory not parsed: %+v", snapshot.Inventory)
 	}
 	t.Setenv("KOGYOKU_PET_PLUGIN_WAITING_TEST", "1")
-	if _, err := readPetPluginSnapshot(installedEntry); !errors.Is(err, errPetPluginWaitingRuntime) {
-		t.Fatalf("expected waiting-runtime status, got %v", err)
+	if _, err := readPetPluginSnapshot(installedEntry); !errors.Is(err, errPetPluginWaitingRuntime) || !strings.Contains(err.Error(), "waiting") {
+		t.Fatalf("expected waiting-runtime status with detail, got %v", err)
 	}
 	if err := tester.Click("卸载"); err != nil {
 		t.Fatal(err)

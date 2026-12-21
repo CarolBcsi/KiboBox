@@ -33,6 +33,23 @@ const PetPluginReleaseURL = "https://github.com/kato-megumi-0923/KogyokuBox-Plug
 
 var ErrPetPluginWaitingRuntime = errors.New("等待游戏同步组件连接")
 
+func wrapPetPluginWaitingRuntime(detail string) error {
+	msg := strings.TrimSpace(detail)
+	prefix := ErrPetPluginWaitingRuntime.Error()
+	if msg == "" || msg == prefix {
+		return ErrPetPluginWaitingRuntime
+	}
+	if strings.HasPrefix(msg, prefix) {
+		rest := strings.TrimSpace(msg[len(prefix):])
+		rest = strings.TrimLeft(rest, "：: ")
+		if rest == "" {
+			return ErrPetPluginWaitingRuntime
+		}
+		return fmt.Errorf("%w：%s", ErrPetPluginWaitingRuntime, rest)
+	}
+	return fmt.Errorf("%w：%s", ErrPetPluginWaitingRuntime, msg)
+}
+
 const (
 	petPluginProtocol       = 1
 	PetPluginEntry          = "KogyokuPetPlugin.exe"
@@ -1212,7 +1229,7 @@ func ReadPetPluginSnapshotWithScope(entry, scope string) (*PetPluginSnapshot, er
 		return nil, fmt.Errorf("插件响应无效或协议版本不兼容")
 	}
 	if response.State == "waiting_runtime" {
-		return nil, ErrPetPluginWaitingRuntime
+		return nil, wrapPetPluginWaitingRuntime(response.Error)
 	}
 	if response.Error != "" {
 		return nil, fmt.Errorf("插件读取失败：%s", response.Error)

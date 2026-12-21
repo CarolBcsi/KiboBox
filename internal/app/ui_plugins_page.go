@@ -244,49 +244,32 @@ func (a *nativeApp) pluginsPageHeader(digest string, manifest petPluginManifest,
 			}
 		})
 
-		// 右侧快捷操作（含多区服一键互斥切换胶囊）
+		// 右侧快捷操作（含多区服互斥切换下拉）
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			if len(availRegions) >= 2 && !a.petPluginBusy && !a.petPluginRefreshing {
-				// 将内容区宽度编入 Match Key：同宽下点击切区服依然丝滑滑动，
-				// 窗口缩放或侧边栏展开/收起导致右对齐位置变化时则直接静态贴合，不再滞后乱飞。
-				regionPillKey := fmt.Sprintf("plugins-region-switch@%.0f", a.contentWidth())
-				ui.Row().Style(
-					s.Height(30), s.Padding(2), s.Radius(9), s.NoShrink(true),
-					s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
-					s.Align(s.Center), s.Gap(2),
-				).Children(func() {
-					for _, r := range availRegions {
-						region := r
-						label := petGameRegionLabel(region)
-						selected := region == activeRegion
-						fg := a.pal.muted
-						btnAttrs := []s.Attr{
-							s.Position(s.Relative), s.Height(24), s.Padding(0, 9), s.Radius(7), s.NoShrink(true),
-							s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
-						}
-						if selected {
-							fg = s.Hex("#ffffff")
-							btnAttrs = append(btnAttrs, s.ZIndex(1))
-						} else {
-							btnAttrs = append(btnAttrs, s.Hover(s.Background(a.pal.hover)))
-						}
-						txtStyle := []s.Attr{
-							s.Position(s.Relative), s.ZIndex(1), s.FontSize(11.5), s.TextColor(fg), s.NoWrap(true),
-						}
-						if selected {
-							txtStyle = append(txtStyle, s.FontWeight(s.Bold))
-						}
-						btn := motionButton().Label("切换区服 " + label).Style(btnAttrs...).Children(func() {
-							if selected {
-								a.selectionPill(regionPillKey, 7, a.pal.accentFill, selectionPillMotion, s.ZIndex(0))
-							}
-							ui.Text(label).Style(txtStyle...)
-						})
-						btn.OnClick(func() {
-							if !selected {
-								a.switchPetGameRegion(region)
-							}
-						})
+				labels := make([]string, 0, len(availRegions))
+				regionByLabel := make(map[string]petGameRegion, len(availRegions))
+				for _, r := range availRegions {
+					label := petGameRegionLabel(r)
+					labels = append(labels, label)
+					regionByLabel[label] = r
+				}
+				current := petGameRegionLabel(activeRegion)
+				if _, ok := regionByLabel[current]; !ok && len(labels) > 0 {
+					current = labels[0]
+				}
+				// 复用「我的奇波」同款通用单选下拉（玻璃弹层 / 弹簧进出场 / 选中圆点与浅红底），
+				// 弹层由 rev 之外的 host 持有，轮询刷新时不会重播动画。
+				a.pluginsRegionSelect(current, labels, petSelectConfig{
+					Width:    petSelectButtonWidth(current, 12, 10, 62, 108),
+					Height:   30,
+					FontSize: 12,
+					PadX:     10,
+					Label:    "切换区服",
+					Key:      "plugins-region-switch",
+				}, func(picked string) {
+					if region, ok := regionByLabel[picked]; ok && region != activeRegion {
+						a.switchPetGameRegion(region)
 					}
 				})
 			}
@@ -303,6 +286,7 @@ func (a *nativeApp) pluginsPageHeader(digest string, manifest petPluginManifest,
 				})
 				importBtn.OnClick(a.installPetPluginFromFile)
 
+				a.uiButton("导出日志", uiBtnSecondary, uiBtnSM, func() { a.exportPetPluginLogs(digest) }).Label("一键导出日志 ZIP")
 				a.uiButton("日志目录", uiBtnSecondary, uiBtnSM, func() { a.openPetPluginLogs(digest) }).Label("打开插件日志目录")
 			}
 			a.uiButton("底座与环境设置", uiBtnSecondary, uiBtnSM, a.openPluginSettings).Label("底座与环境设置")

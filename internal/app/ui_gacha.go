@@ -221,6 +221,9 @@ func fetchGachaFromRuntimeBridge() (data.GachaArchive, error) {
 		return data.GachaArchive{}, errors.New("同步响应格式无效")
 	}
 	if envelope.State == "waiting_runtime" {
+		if msg := strings.TrimSpace(envelope.Error); msg != "" {
+			return data.GachaArchive{}, errors.New(msg)
+		}
 		return data.GachaArchive{}, errors.New("等待游戏同步组件连接（请先进入游戏大世界）")
 	}
 	if envelope.Error != "" {
