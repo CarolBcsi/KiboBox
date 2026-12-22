@@ -344,7 +344,7 @@ func TestPluginConfigNumberInputSupportsValuesBeyondPresets(t *testing.T) {
 	}
 
 	// 直接输入 50000。
-	if err := tester.Click("输入 大地图距离"); err != nil {
+	if err := tester.Click("修改 大地图距离，当前 5000"); err != nil {
 		t.Fatalf("进入数值输入失败：%v", err)
 	}
 	tester.Frame()

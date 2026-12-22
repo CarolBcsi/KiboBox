@@ -344,19 +344,78 @@ func TestPluginNumberStepperAndHotkeyConfig(t *testing.T) {
 	}, 1100, 760)
 	tester.Frame()
 
-	if !tester.HasText("20") || !tester.HasExactText("增加 奇波蛋标记字号") {
-		t.Fatalf("number stepper not rendered")
+	if !tester.HasExactText("修改 奇波蛋标记字号，当前 20") || tester.HasExactText("输入") {
+		t.Fatalf("clickable number control not rendered")
 	}
-	if err := tester.Click("增加 奇波蛋标记字号"); err != nil {
-		t.Fatalf("click stepper failed: %v", err)
+	if err := tester.Click("修改 奇波蛋标记字号，当前 20"); err != nil {
+		t.Fatalf("click number to edit failed: %v", err)
 	}
 	tester.Frame()
+	if !tester.HasExactText("数值输入 奇波蛋标记字号") || tester.HasExactText("输入") {
+		t.Fatal("plugin numeric value should open inline editing without a separate input button")
+	}
 	opts := readModOptions(filepath.Join(dir, "runtime", "config", "kibo.eggprobe.ini"))
-	if opts["egg_font_size"] != "21" {
-		t.Fatalf("egg_font_size=%q, want 21", opts["egg_font_size"])
+	if opts["egg_font_size"] != "" {
+		t.Fatalf("opening inline editor should not save an unchanged value, got %q", opts["egg_font_size"])
 	}
 	if keyNameToVK("[") != 219 || vkToKeyName(219) != "[" {
 		t.Fatalf("vk mapping failed")
+	}
+}
+
+func TestPluginScoreClickToEdit(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("78", 32)
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, content string) {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("manifest.json", `{"id":"kogyoku.pets","version":"0.1.0","protocol_version":1,"entry":"KogyokuPetPlugin.exe"}`)
+	write("KogyokuPetPlugin.exe", "stub")
+	write("runtime/enabled.ini", "[mods]\r\nkogyoku.capture=1\r\n")
+	write("runtime/mods/kogyoku.capture/mod.ini", "[mod]\nid=kogyoku.capture\nname=奇波全能星结助手\nenabled=true\n")
+	write("runtime/mods/kogyoku.capture/config.ui.json", `{"schema":1,"fields":[
+		{"key":"mode","type":"select","label":"运行模式","default":"work","options":[{"value":"work","label":"工作奇波"}]},
+		{"key":"work_min_score","type":"integer","label":"工种评分达标线","description":"目标职业评分门槛。","min":1,"max":100,"step":5,"default":80,"when":{"mode":["work"]}},
+		{"key":"protect_other_work_score","type":"integer","label":"其他工种保护线","description":"达到此分数就保留。","min":0,"max":100,"step":5,"default":0,"when":{"mode":["work"]}}
+	]}`)
+	write("runtime/state/kogyoku.capture/score-recommendation.json", `{"schema":1,"job":6,"player_level":67,"maximum":93}`)
+	write("runtime/config/kogyoku.capture.ini", "[options]\r\nmode=work\r\nwork_job=6\r\nwork_min_score=80\r\n")
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.pluginsPage()
+		})
+	}, 1100, 760)
+	tester.Frame()
+	if !tester.HasExactText("80") || !tester.HasText("跟随达标线") || !tester.HasExactText("当前世界最高值 93 · 点击应用") {
+		t.Fatal("评分应以紧凑、可点击的数值显示")
+	}
+	if err := tester.Click("当前世界最高值 93 · 点击应用"); err != nil {
+		t.Fatalf("应用当前世界最高值失败：%v", err)
+	}
+	tester.Frame()
+	if got := readModOptions(filepath.Join(dir, "runtime", "config", "kogyoku.capture.ini"))["work_min_score"]; got != "93" {
+		t.Fatalf("应用当前世界最高值后 work_min_score=%q，期望 93", got)
+	}
+	if err := tester.Click("修改 工种评分达标线，当前 93"); err != nil {
+		t.Fatalf("点击评分编辑失败：%v", err)
+	}
+	tester.Frame()
+	if !tester.HasExactText("数值输入 工种评分达标线") {
+		t.Fatal("点击评分后应就地显示数值输入框")
 	}
 }
 

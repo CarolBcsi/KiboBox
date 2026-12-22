@@ -31,6 +31,41 @@ type captureResult struct {
 	Rows, Events                                []captureResultRow
 }
 
+type captureScoreRecommendation struct {
+	Schema      int `json:"schema"`
+	Job         int `json:"job"`
+	PlayerLevel int `json:"player_level"`
+	Maximum     int `json:"maximum"`
+}
+
+func readCaptureScoreRecommendation(digest string) captureScoreRecommendation {
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		return captureScoreRecommendation{}
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "runtime", "state", captureResultsModID, "score-recommendation.json"))
+	if err != nil || len(raw) > 4096 {
+		return captureScoreRecommendation{}
+	}
+	var recommendation captureScoreRecommendation
+	if json.Unmarshal(raw, &recommendation) != nil || recommendation.Schema != 1 || recommendation.PlayerLevel <= 0 || recommendation.Maximum <= 0 {
+		return captureScoreRecommendation{}
+	}
+	return recommendation
+}
+
+func captureScoreRecommendationStamp(digest string) string {
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		return ""
+	}
+	info, err := os.Stat(filepath.Join(dir, "runtime", "state", captureResultsModID, "score-recommendation.json"))
+	if err != nil {
+		return "score:missing"
+	}
+	return fmt.Sprintf("score:%d:%d", info.ModTime().UnixNano(), info.Size())
+}
+
 func captureResultFiles(digest string) []string {
 	dir, err := petPluginPackageDir(configRoot(), digest)
 	if err != nil {
