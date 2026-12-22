@@ -144,6 +144,27 @@ func TestModStateLabelCustomStates(t *testing.T) {
 	}
 }
 
+// TestModStatusDetailKeepsStatusBarCompact 顶部状态条只展示运行状态与任务进度，
+// 其他运行结果交给下方「运行信息」栏展示。
+func TestModStatusDetailKeepsStatusBarCompact(t *testing.T) {
+	cases := []struct {
+		state, msg, want string
+	}{
+		{"active", "待机：已还原 1225（发现=4，目标=异色·尾火羊）", ""},
+		{"active", "目标模式（有待领取暂存） · 种子仓 12/12", ""},
+		{"hidden", "大世界已就绪，等待小玉工具箱同步", ""},
+		{"active", "星结中 · 已抓 3 只", "星结中 · 已抓 3 只"},
+		{"idle", "待命 · 新芽山谷 · 当前没有追踪目标", "待命 · 新芽山谷 · 当前没有追踪目标"},
+		{"disabled", "旧状态", ""},
+		{"error", "", "请点击顶部「日志目录」查看详情"},
+	}
+	for _, c := range cases {
+		if got := modStatusDetail(petModRuntime{State: c.state, Message: c.msg}); got != c.want {
+			t.Fatalf("modStatusDetail(%q, %q) = %q, want %q", c.state, c.msg, got, c.want)
+		}
+	}
+}
+
 // TestPetModPinnedState 用宿主提示判断常驻开关的实时状态。
 func TestPetModPinnedState(t *testing.T) {
 	cases := []struct {
@@ -178,7 +199,7 @@ func TestSettingsPluginPageShowsRuntimeDetails(t *testing.T) {
 	}
 	status := `{"schema":1,"pid":4242,"runtime":"ready","mods":[
 		{"id":"kogyoku.petbridge","state":"active","message":"等待小玉请求"},
-		{"id":"kibo.hudrange","state":"active","message":""}]}`
+		{"id":"kibo.hudrange","state":"active","message":"待机：已还原 1225（发现=1，目标=星彩 · 左前 769m）"}]}`
 	if err := os.WriteFile(filepath.Join(dir, "runtime", "status.json"), []byte(status), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +225,8 @@ func TestSettingsPluginPageShowsRuntimeDetails(t *testing.T) {
 		"奇波/家园数据采集",
 		"特殊奇波超视距雷达（安全脉冲优化版）",
 		"平时保持原值，按 V 脉冲扫描。",
+		"运行信息",
+		"待机：已还原 1225",
 		"配置",
 		"探测范围（米）",
 		"10k",

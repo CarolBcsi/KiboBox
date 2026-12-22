@@ -312,15 +312,15 @@ type dialogGrowAnchor struct {
 
 var (
 	iosDialogGrowMotion = &ui.Transition{
-		Animation:    ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.08}},
+		Animation:    ui.Animation{Duration: 460 * time.Millisecond, Ease: ui.CubicBezier(.28, .82, .22, 1)},
 		Pose:         true,
-		ExitDuration: 260 * time.Millisecond,
-		ExitEase:     ui.CubicBezier(.32, 0, .2, 1),
+		ExitDuration: 300 * time.Millisecond,
+		ExitEase:     ui.CubicBezier(.42, 0, .2, 1),
 	}
 	iosDialogBodyFadeMotion = &ui.Transition{
-		Animation:    ui.Animation{Duration: 200 * time.Millisecond, Delay: 50 * time.Millisecond, Ease: ui.EaseOut},
+		Animation:    ui.Animation{Duration: 220 * time.Millisecond, Delay: 120 * time.Millisecond, Ease: ui.EaseOut},
 		Opacity:      true,
-		ExitDuration: 110 * time.Millisecond,
+		ExitDuration: 90 * time.Millisecond,
 		ExitEase:     ui.CubicBezier(.4, 0, 1, 1),
 	}
 )
@@ -341,7 +341,7 @@ func (a *nativeApp) prepareDialogGrow(g *dialogGrowAnchor, anchor ui.Element, pa
 		g.shiftY = bounds.Y + bounds.H/2 - float32(height)/2
 		g.originW = bounds.W
 		g.originH = bounds.H
-		g.originR = min32(bounds.H/2, 14)
+		g.originR = min32(bounds.H/2, 18)
 		g.hasRect = true
 		scale := min32(bounds.W/panelW, bounds.H/panelH)
 		g.scale = min32(max32(scale, 0.08), 1)
@@ -361,23 +361,31 @@ func (a *nativeApp) anchoredDialogUncached(open *ui.Signal[bool], g *dialogGrowA
 func (a *nativeApp) anchoredDialogWithCache(open *ui.Signal[bool], g *dialogGrowAnchor, radius float32, panelW, panelH func() float32, cacheBody bool, render func(panel ui.Element)) {
 	if g != nil && g.morph == nil {
 		g.morph = ui.NewAnimated(0, ui.Animation{
-			Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.08},
+			Duration: 460 * time.Millisecond,
+			Ease:     ui.CubicBezier(.28, .82, .22, 1),
 		})
 	}
 	if g != nil && g.morph != nil {
+		wasOpen := false
 		ui.Effect(func() {
-			if open.Get() {
+			isOpen := open.Get()
+			if isOpen && !wasOpen {
+				// 前段缓动更柔和（460ms），让按钮真实轮廓有清晰可见的舒展过程，末段带极轻弹性收稳。
 				g.morph.Jump(0)
-				g.morph.Set(1)
-			} else {
-				cur := g.morph.Get()
-				if cur > 0.001 {
-					g.morph.Play([]ui.Keyframe{
-						{At: 0, Value: cur},
-						{At: 240 * time.Millisecond, Value: 0, Ease: ui.CubicBezier(.32, 0, .2, 1)},
-					})
-				}
+				g.morph.Play([]ui.Keyframe{
+					{At: 0, Value: 0},
+					{At: 340 * time.Millisecond, Value: 1.012, Ease: ui.CubicBezier(.28, .82, .22, 1)},
+					{At: 460 * time.Millisecond, Value: 1, Ease: ui.EaseOut},
+				})
+			} else if !isOpen && wasOpen {
+				// 不在 Effect 内读取 g.morph.Get()，避免订阅动画值导致每帧重触发 Play。
+				g.morph.Jump(1)
+				g.morph.Play([]ui.Keyframe{
+					{At: 0, Value: 1},
+					{At: 300 * time.Millisecond, Value: 0, Ease: ui.CubicBezier(.42, 0, .2, 1)},
+				})
 			}
+			wasOpen = isOpen
 		})
 	}
 
@@ -395,7 +403,7 @@ func (a *nativeApp) anchoredDialogWithCache(open *ui.Signal[bool], g *dialogGrow
 			ui.Animate(iosDialogGrowMotion),
 		}
 		if canMorph {
-			// iOS 容器形变模式：外层只负责中心轨迹平移，真实宽高与圆角由玻璃外壳独立弹簧形变。
+			// iOS 容器形变模式：外层与 morph 使用同步曲线平移中心，真实宽高与圆角由玻璃外壳独立形变。
 			attrs = append(attrs,
 				s.Align(s.Center), s.Justify(s.Center),
 				s.Enter(s.Translate(shiftX, shiftY)),
@@ -422,7 +430,8 @@ func (a *nativeApp) anchoredDialogWithCache(open *ui.Signal[bool], g *dialogGrow
 				s.Exit(s.Opacity(0)),
 			}
 			if canMorph {
-				shellAttrs = append(shellAttrs, s.Align(s.Center), s.Justify(s.Center))
+				// 顶边对齐内容，展开时标题栏自然贴顶浮现，不再从中间裁切。
+				shellAttrs = append(shellAttrs, s.Align(s.Center), s.Justify(s.Start))
 				// 内容层锁定目标尺寸 + NoShrink，避免外壳从按钮形变到卡片期间触发内部文字重排抖动。
 				bodyAttrs = append(bodyAttrs, s.Width(panelW), s.Height(panelH), s.NoShrink(true))
 			} else {
@@ -446,16 +455,29 @@ func (a *nativeApp) anchoredDialogWithCache(open *ui.Signal[bool], g *dialogGrow
 					if p < 0 {
 						p = 0
 					}
+					pc := p
+					if pc > 1 {
+						pc = 1
+					}
+					overshoot := p - pc
+					// 宽高轻微错峰：宽胶囊按钮先舒展宽度再垂向展开，方钮柔顺绽放，保留按钮轮廓感。
+					smooth := pc * pc * (3 - 2*pc)
+					lead := pc + 0.14*pc*(1-pc)
+					px, py := smooth, smooth
+					if originW > originH*1.3 {
+						px = lead
+						py = smooth
+					}
 					tw, th := panelW(), panelH()
-					w := originW + (tw-originW)*p
-					h := originH + (th-originH)*p
+					w := originW + (tw-originW)*px + tw*overshoot
+					h := originH + (th-originH)*py + th*overshoot
 					if w < 1 {
 						w = 1
 					}
 					if h < 1 {
 						h = 1
 					}
-					r := originR + (radius-originR)*p
+					r := originR + (radius-originR)*smooth
 					if r < 0 {
 						r = 0
 					}

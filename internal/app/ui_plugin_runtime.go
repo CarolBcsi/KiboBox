@@ -388,7 +388,12 @@ func (a *nativeApp) ensurePluginModPoll() {
 				}
 				for _, id := range ids {
 					mod := info.Mods[id]
-					b.WriteString(id + "=" + mod.State + "|" + modStatusDetail(mod) + ";")
+					detail := modStatusDetail(mod)
+					// 其他模组的运行信息单独成栏展示，轮询指纹需包含完整消息才能实时刷新。
+					if onPluginsPage && a.pluginSelectedModID == id && id != captureResultsModID {
+						detail = strings.TrimSpace(mod.Message)
+					}
+					b.WriteString(id + "=" + mod.State + "|" + detail + ";")
 					if pinned, ok := petModPinnedState(mod); ok {
 						fmt.Fprintf(&b, "pinned=%t;", pinned)
 					}
@@ -1667,7 +1672,7 @@ func (a *nativeApp) pluginPerOptionIntRow(digest, modID string, allFields []petM
 									tip = fmt.Sprintf("%s理论上限 %d 分物种无足够野外点，推荐设为 %d 分以覆盖野外主力物种", option.Label, worldMax, autoVal)
 								}
 								applyNum := autoVal
-								btn := motionButton().Label(option.Label + " " + btnLabel).Tooltip(tip).Style(
+								btn := motionButton().Label(option.Label+" "+btnLabel).Tooltip(tip).Style(
 									s.Height(22), s.Padding(0, 8), s.Radius(999), s.NoShrink(true),
 									s.Background(a.pal.accentSoft), s.BorderWidth(1), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.30)),
 									s.Hover(s.Background(mixColor(a.pal.accent, a.pal.accentSoft, 0.10)), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.52))),

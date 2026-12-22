@@ -614,6 +614,9 @@ func (a *nativeApp) pluginsDetailPanel(digest string, taken bool, item petModInf
 					)
 					return
 				}
+				if item.ID != captureResultsModID {
+					a.pluginModRuntimeInfoCard(rt)
+				}
 
 				hasContent := false
 				if item.ID == "kogyoku.petbridge" {
@@ -749,6 +752,23 @@ func (a *nativeApp) pluginsDetailDisabledState(title, desc, btnLabel string, onA
 			})
 			btn.OnClick(onAction)
 		}
+	})
+}
+
+// pluginModRuntimeInfoCard 把宿主上报的模组运行结果单独展示为一栏，
+// 避免挤在顶部「运行中」状态条里，也与星结助手的「本轮结果」分区保持一致。
+func (a *nativeApp) pluginModRuntimeInfoCard(rt petModRuntime) {
+	message := strings.TrimSpace(rt.Message)
+	if message == "" {
+		return
+	}
+	a.pluginWorkbenchGroupCard("运行信息", func() {
+		a.settingsRow(true, func() {
+			ui.Text(message).Style(
+				s.Grow(1), s.MinWidth(0),
+				s.FontSize(12), s.TextColor(a.pal.ink), s.LineHeight(1.5),
+			)
+		})
 	})
 }
 
