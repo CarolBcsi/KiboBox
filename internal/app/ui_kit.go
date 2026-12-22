@@ -430,6 +430,9 @@ func nextPillMountKey(prefix string) string {
 }
 
 func (a *nativeApp) selectionPill(key string, radius float32, color s.Color, motion ui.Animation, extra ...s.Attr) ui.Element {
+	if a.sidebarToggleSeq > 0 {
+		key = fmt.Sprintf("%s@sb%d", key, a.sidebarToggleSeq)
+	}
 	attrs := []s.Attr{
 		s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0),
 		s.Background(color), s.Radius(radius),

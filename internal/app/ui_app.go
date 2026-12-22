@@ -578,6 +578,8 @@ type nativeApp struct {
 
 	sidebarCollapsed    *ui.Signal[bool]
 	sidebarWidthAnim    *ui.Animated
+	sidebarToggleSeq    int
+	sidebarAnimUntil    time.Time
 	sidebarTooltipText  *ui.Signal[string]
 	sidebarTooltipX     float32
 	sidebarTooltipY     float32
@@ -935,6 +937,9 @@ func (a *nativeApp) bindSearchInput(key string, el *ui.TextInputElement) {
 // invalidate 让当前页整页重建：1.0 的视图只运行一次，筛选、排序这类
 // 直接读结构体字段的旧代码要靠这次重建才能把结果画出来。
 func (a *nativeApp) invalidate() {
+	if !a.sidebarAnimUntil.IsZero() && time.Now().Before(a.sidebarAnimUntil) {
+		a.sidebarToggleSeq++
+	}
 	a.searchRefocus = ""
 	a.searchSelKey = ""
 	a.rev.Update(func(v int) int { return v + 1 })

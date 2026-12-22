@@ -127,6 +127,10 @@ func (a *nativeApp) toggleSidebar() {
 	a.clearSidebarTooltip()
 	next := !a.sidebarIsCollapsed()
 	a.settings.SidebarCollapsed = next
+	// 280ms 弹簧留足收敛余量：动画窗口期内（含本次 toggle 的 invalidate）推进
+	// sidebarToggleSeq，让全站 selectionPill 换代落位、不跨坐标补间，同时仍登记
+	// 新坐标供动画结束后首次切换时丝滑滑动。
+	a.sidebarAnimUntil = time.Now().Add(360 * time.Millisecond)
 	if a.sidebarCollapsed != nil {
 		a.sidebarCollapsed.Set(next)
 	}
@@ -309,18 +313,12 @@ func (a *nativeApp) sideNavButton(item sidebarNavItem, collapsed bool, pillKey s
 			pillBG = a.pal.surface
 		}
 
-		// 展开与折叠保持完全一致的 36px 行高和 22px 图标左起坐标，切换时零跳动。
-		var style []s.Attr
-		if collapsed {
-			style = []s.Attr{
-				s.Position(s.Relative), s.Width(s.Fill), s.Height(36), s.Radius(9),
-				s.Align(s.Center), s.Justify(s.Center), s.Background(s.Transparent),
-			}
-		} else {
-			style = []s.Attr{
-				s.Position(s.Relative), s.Width(s.Fill), s.Height(36), s.Padding(0, 10, 0, 14), s.Radius(9),
-				s.Align(s.Center), s.Justify(s.Start), s.Gap(10), s.Background(s.Transparent),
-			}
+		// 展开与折叠统一采用 PaddingLeft(14) + Justify(Start)：
+		// 折叠目标宽 60px 时 8+14+16+14+8=60 天然居中，避免收起瞬间在 196px 宽度下
+		// 切 Justify(Center) 导致图标先右跳 +68px 再左滑回来。
+		style := []s.Attr{
+			s.Position(s.Relative), s.Width(s.Fill), s.Height(36), s.Padding(0, 10, 0, 14), s.Radius(9),
+			s.Align(s.Center), s.Justify(s.Start), s.Gap(10), s.Background(s.Transparent),
 		}
 		if selected {
 			style = append(style, s.ZIndex(1))
@@ -343,7 +341,7 @@ func (a *nativeApp) sideNavButton(item sidebarNavItem, collapsed bool, pillKey s
 					)
 				})
 			}
-			ui.Icon(item.icon).Style(
+			ui.Icon(item.icon).Label("side-nav-icon-" + item.label).Style(
 				s.Position(s.Relative), s.ZIndex(2),
 				s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(fg),
 			)
@@ -372,14 +370,14 @@ func (a *nativeApp) sidebarSettingsButton(collapsed bool) ui.Element {
 	if collapsed {
 		var b ui.Element
 		b = motionButton().Label("设置").Style(
-			s.Position(s.Relative), s.Width(s.Fill), s.Height(36), s.Radius(9),
-			s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center),
+			s.Position(s.Relative), s.Width(s.Fill), s.Height(36), s.Padding(0, 10, 0, 14), s.Radius(9),
+			s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Start), s.Gap(10),
 			s.Hover(s.Background(a.pal.hover)),
 		).Children(func() {
-			ui.Icon(iconGear).Style(s.Width(16), s.Height(16), s.TextColor(a.pal.muted))
+			ui.Icon(iconGear).Label("side-nav-icon-设置").Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(a.pal.muted))
 			if showDot {
 				ui.Box().Style(
-					s.Position(s.Absolute), s.Top(6), s.Right(8),
+					s.Position(s.Absolute), s.Top(6), s.Left(28),
 					s.Width(7), s.Height(7), s.Radius(999), s.Background(a.pal.success),
 				)
 			}
@@ -397,7 +395,7 @@ func (a *nativeApp) sidebarSettingsButton(collapsed bool) ui.Element {
 		s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Start), s.Gap(10),
 		s.Hover(s.Background(a.pal.hover)),
 	).Children(func() {
-		ui.Icon(iconGear).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(a.pal.muted))
+		ui.Icon(iconGear).Label("side-nav-icon-设置").Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(a.pal.muted))
 		ui.Text("设置").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(a.pal.ink), s.NoWrap(true), s.Grow(1))
 		if showDot {
 			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(999), s.NoShrink(true), s.Background(a.pal.success))
