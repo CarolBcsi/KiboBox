@@ -317,11 +317,29 @@ func writeModOptions(digest, id string, updates map[string]string) error {
 	if err := os.WriteFile(tmp, encodeModConfigText(b.String()), 0600); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := renameModConfigWithRetry(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}
 	return nil
+}
+
+// renameModConfigWithRetry 处理 Windows 上模组宿主正在读取配置时的短暂占用：
+// 宿主每个采样周期会多次调用 GetPrivateProfileStringW 打开配置文件，
+// 与这里的原子 rename 撞上时会返回 Access is denied。短暂重试即可等到读取空隙。
+func renameModConfigWithRetry(tmp, path string) error {
+	const attempts = 30
+	const retryDelay = 15 * time.Millisecond
+	var err error
+	for i := 0; i < attempts; i++ {
+		if err = os.Rename(tmp, path); err == nil {
+			return nil
+		}
+		if i+1 < attempts {
+			time.Sleep(retryDelay)
+		}
+	}
+	return err
 }
 
 // newModRevision 生成动作按钮使用的新 revision，让模组能识别重复点击。
