@@ -52,7 +52,7 @@ var settingsTabs = []struct {
 	{settingsPageDesktopWidget, "桌面小组件"},
 	{settingsPageShortcuts, "快捷键"},
 	{settingsPagePlugins, "插件"},
-	{settingsPageCloudSync, "云同步（实验性）"},
+	// 云同步功能仍在开发中，暂在设置页隐藏入口。
 	{settingsPageAbout, "关于与更新"},
 }
 
@@ -66,7 +66,7 @@ var iconVariants = []struct {
 }
 
 func (a *nativeApp) openSettings() {
-	if a.settingsTab == "" {
+	if a.settingsTab == "" || a.settingsTab == settingsPageCloudSync {
 		a.settingsTab = settingsPagePets
 	}
 	a.settingsOpenSeq++

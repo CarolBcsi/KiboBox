@@ -1031,3 +1031,69 @@ func TestPluginActionToggleByRuntimeState(t *testing.T) {
 		t.Fatal("传送加载期间不应闪回开始星结 / 巡回")
 	}
 }
+
+// TestPluginHeaderDoesNotDuplicateRuntimeInfoOnWorldSwitch 回归：切换大世界期间（waiting_world），
+// 非星结助手的完整消息已展示在下方「运行信息」栏，顶部状态条只保留状态标签，不再把多行运行信息重复塞进顶栏。
+func TestPluginHeaderDoesNotDuplicateRuntimeInfoOnWorldSwitch(t *testing.T) {
+	worldSwitchMsg := "等待游戏加载完成\r\n跨图轮采 · 等待切图至 弗利斯城邦（0s）\r\n当前地图已识别的奇波蛋已全部收集 · 已收集 4 · 失败 0"
+	cases := []struct {
+		modID   string
+		running bool
+		rt      petModRuntime
+		want    string
+	}{
+		{"kogyoku.world", true, petModRuntime{State: "waiting_world", Message: worldSwitchMsg}, ""},
+		{"kogyoku.petbridge", true, petModRuntime{State: "active", Message: "等待进入大世界"}, ""},
+		{"kogyoku.world", true, petModRuntime{State: "error", Message: ""}, "请点击顶部「日志目录」查看详情"},
+		{"kogyoku.world", false, petModRuntime{State: "failed", Message: "加载失败：缺少依赖"}, "加载失败：缺少依赖"},
+		{captureResultsModID, true, petModRuntime{State: "waiting_world", Message: "等待场景加载…"}, "等待场景加载…"},
+		{captureResultsModID, true, petModRuntime{State: "running", Message: "巡回中 · 第 1/3 轮"}, "巡回中 · 第 1/3 轮"},
+	}
+	for _, c := range cases {
+		if got := modHeaderStatusDetail(c.modID, c.running, c.rt); got != c.want {
+			t.Fatalf("modHeaderStatusDetail(%q, %v, %+v) = %q, want %q", c.modID, c.running, c.rt, got, c.want)
+		}
+	}
+
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("e1", 32)
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, content string) {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("manifest.json", `{"id":"kogyoku.pets","version":"0.1.0","protocol_version":1,"entry":"KogyokuPetPlugin.exe"}`)
+	write("KogyokuPetPlugin.exe", "stub")
+	write("runtime/enabled.ini", "[mods]\r\nkogyoku.world=1\r\n")
+	write("runtime/mods/kogyoku.world/mod.ini", "[mod]\nid=kogyoku.world\nname=大世界全能助手\nversion=1.0.1\nenabled=true\n")
+	write("runtime/status.json", fmt.Sprintf(`{"schema":1,"pid":%d,"runtime":"ready","mods":[{"id":"kogyoku.world","state":"waiting_world","message":%q}]}`, os.Getpid(), worldSwitchMsg))
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.pluginsPage()
+		})
+	}, 1100, 760)
+	tester.Frame()
+
+	if !tester.HasExactText("等待进入大世界") {
+		t.Fatal("切图期间顶部状态条应展示状态标签「等待进入大世界」")
+	}
+	if tester.HasExactText("·") {
+		t.Fatal("切图期间顶部状态条不应再拼接运行信息明细")
+	}
+	if !tester.HasText("运行信息") || !tester.HasText("跨图轮采 · 等待切图至 弗利斯城邦（0s）") {
+		t.Fatal("下方「运行信息」栏应完整展示切图运行信息")
+	}
+}

@@ -695,9 +695,9 @@ func (a *nativeApp) pluginsDetailHeader(digest string, item petModInfo, rt petMo
 		}
 
 		// 第三行：实时运行状态条（开启状态下常驻展示）
-		if a.settings.PetPluginEnabled && (running || modStatusDetail(rt) != "") {
-			dotColor := a.modStateColor(rt.State, running || modStatusDetail(rt) != "")
-			liveMsg := modStatusDetail(rt)
+		liveMsg := modHeaderStatusDetail(item.ID, running, rt)
+		if a.settings.PetPluginEnabled && (running || liveMsg != "") {
+			dotColor := a.modStateColor(rt.State, running || liveMsg != "")
 			ui.Row().Style(
 				s.Width(s.Fill), s.Padding(8, 12), s.Radius(10),
 				s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
@@ -753,6 +753,16 @@ func (a *nativeApp) pluginsDetailDisabledState(title, desc, btnLabel string, onA
 			btn.OnClick(onAction)
 		}
 	})
+}
+
+// modHeaderStatusDetail 决定顶部状态条在状态名后是否拼接详细消息：
+// 非星结助手在运行态且存在宿主消息时，完整消息已单独展示在下方「运行信息」栏，
+// 顶部状态条只保留状态标签，避免切图（waiting_world）或等待状态把整段运行信息重复塞进顶栏。
+func modHeaderStatusDetail(modID string, running bool, rt petModRuntime) string {
+	if running && modID != captureResultsModID && strings.TrimSpace(rt.Message) != "" {
+		return ""
+	}
+	return modStatusDetail(rt)
 }
 
 // pluginModRuntimeInfoCard 把宿主上报的模组运行结果单独展示为一栏，
