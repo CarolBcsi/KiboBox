@@ -69,6 +69,7 @@ type petModField struct {
 	When             map[string][]string        `json:"when"`
 	Advanced         bool                       `json:"advanced"`
 	Source           string                     `json:"source"`
+	SourceField      string                     `json:"source_field"`
 	ExcludeField     string                     `json:"exclude_field"`
 	EmptyHint        string                     `json:"empty_hint"`
 	DefaultCollapsed bool                       `json:"default_collapsed"`
@@ -82,6 +83,8 @@ type petModAction struct {
 	Label      string
 	SaveFields *bool
 	Values     map[string]string
+	WhenState  []string
+	Variant    string
 }
 
 func (a *petModAction) UnmarshalJSON(raw []byte) error {
@@ -90,6 +93,8 @@ func (a *petModAction) UnmarshalJSON(raw []byte) error {
 		Label      string         `json:"label"`
 		SaveFields *bool          `json:"save_fields"`
 		Values     map[string]any `json:"values"`
+		WhenState  []string       `json:"when_state"`
+		Variant    string         `json:"variant"`
 	}
 	if err := json.Unmarshal(raw, &obj); err != nil {
 		return err
@@ -97,6 +102,8 @@ func (a *petModAction) UnmarshalJSON(raw []byte) error {
 	a.ID = obj.ID
 	a.Label = obj.Label
 	a.SaveFields = obj.SaveFields
+	a.WhenState = obj.WhenState
+	a.Variant = strings.TrimSpace(obj.Variant)
 	a.Values = map[string]string{}
 	for k, v := range obj.Values {
 		switch v := v.(type) {
@@ -117,6 +124,38 @@ func (a *petModAction) UnmarshalJSON(raw []byte) error {
 		}
 	}
 	return nil
+}
+
+// petModActionVisible 判断动作按钮在当前模组运行态下是否可见。
+// WhenState 支持肯定匹配（如 "running"）与否定匹配（如 "!running"）；未配置时始终可见。
+// 多个否定项按「全部不命中」判定（AND），多个肯定项按「命中任一」判定（OR）。
+func petModActionVisible(act petModAction, state string) bool {
+	if len(act.WhenState) == 0 {
+		return true
+	}
+	cur := strings.ToLower(strings.TrimSpace(state))
+	hasPositive := false
+	positiveMatched := false
+	for _, cond := range act.WhenState {
+		c := strings.ToLower(strings.TrimSpace(cond))
+		if c == "" {
+			continue
+		}
+		if strings.HasPrefix(c, "!") {
+			if cur == strings.TrimSpace(c[1:]) {
+				return false
+			}
+			continue
+		}
+		hasPositive = true
+		if cur == c {
+			positiveMatched = true
+		}
+	}
+	if hasPositive {
+		return positiveMatched
+	}
+	return true
 }
 
 // SavesFields 返回动作前是否要连同当前表单值一起保存；描述符缺省为 true。
@@ -153,6 +192,8 @@ func petModEffectiveValue(key string, cfg petModConfig) string {
 		return modBoolText(on)
 	case "select":
 		return pluginSelectCurrentValue(raw, *target)
+	case "multi_select":
+		return strings.Join(pluginMultiSelectCurrentValues(raw, *target), ",")
 	default:
 		if hasRaw && strings.TrimSpace(raw) != "" {
 			return strings.TrimSpace(raw)

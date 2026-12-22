@@ -448,6 +448,8 @@ type nativeApp struct {
 	pluginSwitchPos       map[string]*ui.Signal[float32]
 	pluginSwitchLoops     map[string]*ui.FrameLoop
 	pluginSwitchTargets   map[string]float32
+	pluginSwitchLoopRev   map[string]int
+	pluginReloadingMods   atomic.Bool
 	pluginModPending      map[string]pluginModIntent
 	pluginHotkeySigs      map[string]*ui.Signal[ui.KeyShortcut]
 	pluginConfigTextSigs    map[string]*ui.Signal[string]

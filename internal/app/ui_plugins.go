@@ -333,6 +333,10 @@ type petModInfo struct {
 
 // loadPetPluginMods 读取包内模组与各自的启停状态（带缓存，切换或 enabled.ini 磁盘变更时自动失效）。
 func (a *nativeApp) loadPetPluginMods(digest string) []petModInfo {
+	// reloadPetPluginMods 会临时把 enabled.ini 全写 0 再恢复，期间保留内存缓存避免所有开关闪烁成关闭态。
+	if a.pluginReloadingMods.Load() && a.pluginModsDigest == digest && len(a.pluginModsCache) > 0 {
+		return a.pluginModsCache
+	}
 	var iniMod time.Time
 	var iniSize int64
 	if dir, err := petPluginPackageDir(configRoot(), digest); err == nil {
@@ -782,12 +786,14 @@ func (a *nativeApp) runPetPluginInstall(install func(root string) (isMod bool, r
 				a.setPetPluginModEnabled(digest, next, enabledOn)
 				a.syncPetBridge()
 				a.petPluginMessage = "已导入外部模组 " + next
-				if gameSideWasOurs {
+				if gameSideWasOurs && a.pluginRuntimeInfo(digest).GameLive {
 					a.petPluginMessage = "已导入外部模组 " + next + "，游戏内模组正在重载…"
 					a.invalidate()
 					go func() {
 						reloadErr := a.reloadPetPluginMods()
 						a.win.Update(func() {
+							a.pluginModsReady = false
+							a.pluginRuntimeAt = time.Time{}
 							if reloadErr != nil {
 								a.petPluginMessage = "已导入外部模组 " + next + "，但游戏内模组重载失败：" + reloadErr.Error()
 							} else {
@@ -812,7 +818,7 @@ func (a *nativeApp) runPetPluginInstall(install func(root string) (isMod bool, r
 				a.invalidate()
 				return
 			}
-			if !gameSideWasOurs {
+			if !gameSideWasOurs || !a.pluginRuntimeInfo(next).GameLive {
 				a.invalidate()
 				return
 			}
@@ -823,6 +829,8 @@ func (a *nativeApp) runPetPluginInstall(install func(root string) (isMod bool, r
 			go func() {
 				reloadErr := a.reloadPetPluginMods()
 				a.win.Update(func() {
+					a.pluginModsReady = false
+					a.pluginRuntimeAt = time.Time{}
 					if reloadErr != nil {
 						a.petPluginMessage = "已更新，但游戏内模组重载失败：" + reloadErr.Error()
 					} else {

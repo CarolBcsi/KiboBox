@@ -503,6 +503,8 @@ func (a *nativeApp) reloadPetPluginMods() error {
 	if !changed {
 		return nil
 	}
+	a.pluginReloadingMods.Store(true)
+	defer a.pluginReloadingMods.Store(false)
 	if err := os.WriteFile(path, []byte(strings.Join(quiet, "\n")), 0600); err != nil {
 		return err
 	}
@@ -510,7 +512,6 @@ func (a *nativeApp) reloadPetPluginMods() error {
 	if err := os.WriteFile(path, raw, 0600); err != nil {
 		return err
 	}
-	a.pluginModsReady = false
 	time.Sleep(900 * time.Millisecond)
 	return nil
 }

@@ -630,7 +630,7 @@ func (a *nativeApp) pluginsDetailPanel(digest string, taken bool, item petModInf
 				}
 				if hasCfg {
 					hasContent = true
-					a.pluginsDetailConfigBody(digest, item, cfg, actionsTop)
+					a.pluginsDetailConfigBody(digest, item, cfg, actionsTop, rt.State)
 				}
 				if !hasContent {
 					a.settingsCard(func() {
@@ -726,7 +726,7 @@ func (a *nativeApp) pluginsDetailHeader(digest string, item petModInfo, rt petMo
 
 		// 第四行：actions_position=="top" 时，把操作按钮直接固定在顶栏
 		if a.settings.PetPluginEnabled && running && actionsTop {
-			a.pluginWorkbenchActionsBar(digest, item.ID, cfg, true)
+			a.pluginWorkbenchActionsBar(digest, item.ID, cfg, true, rt.State)
 		}
 	})
 }
@@ -764,10 +764,19 @@ func (a *nativeApp) pluginWorkbenchGroupCard(title string, body func()) {
 	})
 }
 
-func (a *nativeApp) pluginWorkbenchActionsBar(digest, modID string, cfg petModConfig, primaryFirst bool) {
+func (a *nativeApp) pluginWorkbenchActionsBar(digest, modID string, cfg petModConfig, primaryFirst bool, modState string) {
+	visible := make([]petModAction, 0, len(cfg.Actions))
+	for _, act := range cfg.Actions {
+		if petModActionVisible(act, modState) {
+			visible = append(visible, act)
+		}
+	}
+	if len(visible) == 0 {
+		return
+	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
-			for i, act := range cfg.Actions {
+			for i, act := range visible {
 				action := act
 				label := strings.TrimSpace(action.Label)
 				if label == "" {
@@ -777,7 +786,14 @@ func (a *nativeApp) pluginWorkbenchActionsBar(digest, modID string, cfg petModCo
 				border := a.pal.line
 				fg := a.pal.accent
 				hoverBg := a.pal.hover
-				if primaryFirst && i == 0 {
+				isDanger := strings.EqualFold(action.Variant, "danger")
+				isPrimary := (primaryFirst && i == 0) || strings.EqualFold(action.Variant, "primary") || isDanger
+				if isDanger {
+					bg = s.Hex("#c0492f")
+					border = s.Hex("#c0492f")
+					fg = s.Hex("#ffffff")
+					hoverBg = s.Hex("#a63c25")
+				} else if isPrimary {
 					bg = a.pal.accentFill
 					border = a.pal.accentFill
 					fg = s.Hex("#ffffff")
@@ -789,7 +805,7 @@ func (a *nativeApp) pluginWorkbenchActionsBar(digest, modID string, cfg petModCo
 					s.Hover(s.Background(hoverBg)), s.Align(s.Center), s.Justify(s.Center),
 				).Children(func() {
 					lblAttrs := []s.Attr{s.FontSize(12.5), s.TextColor(fg), s.NoWrap(true)}
-					if primaryFirst && i == 0 {
+					if isPrimary {
 						lblAttrs = append(lblAttrs, s.FontWeight(s.Bold))
 					}
 					ui.Text(label).Style(lblAttrs...)
@@ -801,7 +817,7 @@ func (a *nativeApp) pluginWorkbenchActionsBar(digest, modID string, cfg petModCo
 	})
 }
 
-func (a *nativeApp) pluginsDetailConfigBody(digest string, item petModInfo, cfg petModConfig, actionsTop bool) {
+func (a *nativeApp) pluginsDetailConfigBody(digest string, item petModInfo, cfg petModConfig, actionsTop bool, modState string) {
 	if desc := strings.TrimSpace(cfg.Desc); desc != "" && desc != strings.TrimSpace(item.Desc) {
 		a.settingsCard(func() {
 			a.settingsRow(true, func() {
@@ -899,7 +915,7 @@ func (a *nativeApp) pluginsDetailConfigBody(digest string, item petModInfo, cfg 
 		a.settingsCard(func() {
 			a.settingsRow(true, func() {
 				ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Padding(6, 2)).Children(func() {
-					a.pluginWorkbenchActionsBar(digest, item.ID, cfg, false)
+					a.pluginWorkbenchActionsBar(digest, item.ID, cfg, false, modState)
 				})
 			})
 		})

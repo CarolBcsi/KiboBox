@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -536,6 +537,126 @@ func TestPluginNumberCapsuleSpringWidth(t *testing.T) {
 	}
 }
 
+func TestReadCaptureResultAcceptsStringEventCard(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "result-1797940546-000001-295857.json")
+	raw := `{"schema":1,"id":"1797940546-000001-295857","mode":"work","job":6,"threshold":83,"state":"stopped","reason":"离开大世界，已自动停止","point":7,"points":11,"pass":1,"passes":3,"rows":[{"name":"水岩灵","score":79,"card":1000004,"state":"released","detail":"已确认离库"},{"name":"水岩卫","score":69,"card":1000004,"state":"protected","detail":"其他工种 84 分达到保护线 80"}],"events":[{"name":"水岩灵","card":"1000004","detail":"服务器确认出卡"},{"name":"水岩卫","card":"","detail":"跳过点位"}]}`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, ok := readCaptureResult(path)
+	if !ok {
+		t.Fatal("readCaptureResult should parse events with string card id")
+	}
+	if len(res.Rows) != 2 || len(res.Events) != 2 {
+		t.Fatalf("unexpected rows/events count: rows=%d events=%d", len(res.Rows), len(res.Events))
+	}
+	if int(res.Events[0].Card) != 1000004 || int(res.Events[1].Card) != 0 {
+		t.Fatalf("unexpected parsed event cards: %v, %v", res.Events[0].Card, res.Events[1].Card)
+	}
+	summary := res.summary(true)
+	if !strings.Contains(summary, "浇水 ≥83") || !strings.Contains(summary, "已停止") || !strings.Contains(summary, "已抓 2") {
+		t.Fatalf("unexpected capture summary: %q", summary)
+	}
+}
+
+func TestCaptureWorkProtectDynamicLinesAndPreview(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("bc", 32)
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, content string) {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("manifest.json", `{"id":"kogyoku.pets","version":"0.1.0","protocol_version":1,"entry":"KogyokuPetPlugin.exe"}`)
+	write("KogyokuPetPlugin.exe", "stub")
+	write("runtime/enabled.ini", "[mods]\r\nkogyoku.capture=1\r\n")
+	write("runtime/mods/kogyoku.capture/mod.ini", "[mod]\nid=kogyoku.capture\nname=奇波全能星结助手\nenabled=true\n")
+	write("runtime/mods/kogyoku.capture/config.ui.json", `{"schema":1,"fields":[
+		{"key":"mode","type":"select","label":"运行模式","default":"work","options":[{"value":"work","label":"工作奇波"}]},
+		{"key":"work_job","type":"select","label":"目标家园工种","default":"6","options":[{"value":"6","label":"浇水"}]},
+		{"key":"protect_other_work_mode","type":"select","label":"其他工种保护线","default":"auto","when":{"mode":["work"]},"options":[{"value":"auto","label":"按奇波库自动"},{"value":"fixed","label":"固定分数"}]},
+		{"key":"protect_other_work_score","type":"integer","label":"其他工种固定保护分","min":0,"max":100,"default":0,"when":{"mode":["work"],"protect_other_work_mode":["fixed"]}}
+	]}`)
+	write("runtime/config/kogyoku.capture.ini", "[options]\r\nmode=work\r\nwork_job=6\r\nprotect_other_work_mode=auto\r\n")
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	app.pets = &nativePetExport{
+		PlayerLV: 67,
+		Pets: []nativePet{
+			{Labor: []nativePetLabor{{LaborID: 9, LaborGrade: 91}, {LaborID: 7, LaborGrade: 66}}, TalentIDs: []int64{50010230, 20030130}},
+			{Labor: []nativePetLabor{{LaborID: 9, LaborGrade: 89}, {LaborID: 7, LaborGrade: 66}}, TalentIDs: []int64{50010230, 20030130}},
+			{Labor: []nativePetLabor{{LaborID: 9, LaborGrade: 85}, {LaborID: 7, LaborGrade: 65}}, TalentIDs: []int64{50010230, 20030130}},
+			{Labor: []nativePetLabor{{LaborID: 5, LaborGrade: 80}, {LaborID: 7, LaborGrade: 65}}, TalentIDs: []int64{10010330, 20030130}},
+			{Labor: []nativePetLabor{{LaborID: 5, LaborGrade: 69}, {LaborID: 7, LaborGrade: 66}}, TalentIDs: []int64{10010330, 20030230}},
+			{Labor: []nativePetLabor{{LaborID: 5, LaborGrade: 63}, {LaborID: 1, LaborGrade: 68}}, TalentIDs: []int64{10010330, 30030230}},
+			{Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 67}}, TalentIDs: []int64{30030230}},
+			{Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 66}}, TalentIDs: []int64{30030230}},
+		},
+	}
+
+	snap, ok := app.buildCaptureWorkProtectSnapshot(digest)
+	if !ok || snap.Live || snap.Schema != 2 {
+		t.Fatalf("expected offline schema 2 snapshot from local pets, got ok=%v live=%v schema=%d", ok, snap.Live, snap.Schema)
+	}
+	tracks := map[string]captureWorkProtectTrack{}
+	for _, line := range snap.Lines {
+		for _, tr := range line.Tracks {
+			tracks[tr.ID] = tr
+		}
+	}
+	// 照料：牧场纯评分仅比第 1（91分）、投食点仅比第 1、孵化桩仍按前 3（85/83/81 带 -1800s 应超过 330%）
+	if tracks["care_pasture"].SlotN != 1 || tracks["care_pasture"].BaselineText != "91分" {
+		t.Fatalf("照料牧场纯评分应仅比第1(91分)，实得 %+v", tracks["care_pasture"])
+	}
+	if tracks["care_hunt"].SlotN != 1 || tracks["water_eff"].SlotN != 1 || tracks["elem_eff"].SlotN != 1 || tracks["elem_ref"].SlotN != 1 {
+		t.Fatalf("投食/浇水/元素应仅比第1，实得 hunt=%d water=%d elem=%d elem_ref=%d",
+			tracks["care_hunt"].SlotN, tracks["water_eff"].SlotN, tracks["elem_eff"].SlotN, tracks["elem_ref"].SlotN)
+	}
+	if tracks["care_hatch"].SlotN != 3 || tracks["care_hatch"].Baseline < 3.30 {
+		t.Fatalf("照料孵化桩应仍按前3且带 -1800s 效率应超过 330%%，实得 %+v", tracks["care_hatch"])
+	}
+	// 采矿：前 5 带先锋/直觉效率应约 39.5%，高于 73 分白板保底（~30.5%）
+	if tracks["mine_eff"].SlotN != 5 || tracks["mine_eff"].FloorUsed || tracks["mine_eff"].Baseline < 0.39 {
+		t.Fatalf("采矿前5带天赋效率应超过 39%% 且不回退白板保底，实得 %+v", tracks["mine_eff"])
+	}
+	// 耕作：播种综合吃种植先锋 Lv.3（>27%），收获纯评分按世界5保底 78分
+	if tracks["farm_sow"].FloorUsed || tracks["farm_sow"].Baseline < 0.27 {
+		t.Fatalf("耕作播种综合吃种植先锋 Lv.3 应超过 27%%，实得 %+v", tracks["farm_sow"])
+	}
+	if tracks["farm_harvest"].BaselineText != "78分" || !tracks["farm_harvest"].FloorUsed {
+		t.Fatalf("耕作收获纯评分应走世界5保底 78分，实得 %+v", tracks["farm_harvest"])
+	}
+	// 燃火返料：已有 3 只 Lv.3（68/67/66，均低于世界 5 保底 83分），凑满 3 只后套用世界保底 Lv3/83分
+	if tracks["fire_ref"].BaselineText != "Lv3/83分" || !tracks["fire_ref"].FloorUsed {
+		t.Fatalf("燃火返料凑满 3 只且第 3 只低于世界保底时应走 Lv3/83分 保底，实得 %+v", tracks["fire_ref"])
+	}
+
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.pluginsPage()
+		})
+	}, 1100, 760)
+	tester.Frame()
+	if !tester.HasText("奇波库快照") || !tester.HasText("目标·浇水") || !tester.HasText(">91分") || !tester.HasText(">+39.") {
+		t.Fatal("自动模式下应渲染目标工种与其他各工种综合保护线预览胶囊")
+	}
+	if tester.HasExactText("其他工种固定保护分") {
+		t.Fatal("自动模式下不应展示固定保护分输入框")
+	}
+}
+
 // TestPluginSwitchSurvivesRebuildDuringAnimation 验证开关在滑动途中发生整页重建时不会卡死。
 func TestPluginSwitchSurvivesRebuildDuringAnimation(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
@@ -568,5 +689,322 @@ func TestPluginSwitchSurvivesRebuildDuringAnimation(t *testing.T) {
 	tester.Advance(250 * time.Millisecond)
 	if v := app.pluginSwitchPos[key].Get(); v > 0.01 {
 		t.Fatalf("switch stuck after rebuild, pos=%v", v)
+	}
+}
+
+func TestCaptureWorkJobMultiSelectAndPreview(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("bc", 32)
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, content string) {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("manifest.json", `{"id":"kogyoku.pets","version":"0.1.0","protocol_version":1,"entry":"KogyokuPetPlugin.exe"}`)
+	write("KogyokuPetPlugin.exe", "stub")
+	write("runtime/enabled.ini", "[mods]\r\nkogyoku.capture=1\r\n")
+	write("runtime/mods/kogyoku.capture/mod.ini", "[mod]\nid=kogyoku.capture\nname=奇波全能星结助手\nenabled=true\n")
+	write("runtime/mods/kogyoku.capture/config.ui.json", `{"schema":1,"fields":[
+		{"key":"mode","type":"select","label":"运行模式","default":"work","options":[{"value":"work","label":"工作奇波"}]},
+		{"key":"work_job","type":"multi_select","label":"目标家园工种","default":"6","when":{"mode":["work"]},"options":[
+			{"value":"1","label":"燃火"},{"value":"6","label":"浇水"},{"value":"7","label":"采矿"}
+		]},
+		{"key":"work_min_score","type":"integer","label":"工种评分达标线","min":1,"max":100,"step":5,"default":80,"when":{"mode":["work"]}},
+		{"key":"protect_other_work_mode","type":"select","label":"工种留存与保护线","default":"auto","when":{"mode":["work"]},"options":[{"value":"auto","label":"按奇波库自动"},{"value":"fixed","label":"固定分数"}]}
+	]}`)
+	write("runtime/state/kogyoku.capture/score-recommendation.json",
+		`{"schema":1,"job":6,"jobs":[6],"player_level":67,"maximum":88,"min_maximum":88,"max_maximum":88,"by_job":{"1":93,"6":88,"7":83}}`)
+	write("runtime/config/kogyoku.capture.ini", "[options]\r\nmode=work\r\nwork_job=6\r\nwork_min_score=80\r\nprotect_other_work_mode=auto\r\n")
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	app.pets = &nativePetExport{
+		PlayerLV: 67,
+		Pets: []nativePet{
+			{Labor: []nativePetLabor{{LaborID: 6, LaborGrade: 83}}},
+		},
+	}
+
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.pluginsPage()
+		})
+	}, 1100, 760)
+	tester.Frame()
+
+	// 仅剩最后一项（浇水）时点击不可清空
+	if err := tester.Click("目标家园工种 浇水"); err != nil {
+		t.Fatalf("click single selected job failed: %v", err)
+	}
+	tester.Frame()
+	if got := readModOptions(filepath.Join(dir, "runtime", "config", "kogyoku.capture.ini"))["work_job"]; got != "6" {
+		t.Fatalf("最后一项不可取消，work_job=%q，期望 6", got)
+	}
+
+	// 追加选择燃火和采矿
+	if err := tester.Click("目标家园工种 燃火"); err != nil {
+		t.Fatalf("click 燃火 failed: %v", err)
+	}
+	tester.Frame()
+	if err := tester.Click("目标家园工种 采矿"); err != nil {
+		t.Fatalf("click 采矿 failed: %v", err)
+	}
+	tester.Frame()
+	if got := readModOptions(filepath.Join(dir, "runtime", "config", "kogyoku.capture.ini"))["work_job"]; got != "1,6,7" {
+		t.Fatalf("多选后 work_job=%q，期望 1,6,7", got)
+	}
+	if !tester.HasText("已选 3 项") {
+		t.Fatal("多选后应展示已选计数徽标")
+	}
+	if !tester.HasExactText("当前世界最高 83~93 · 应用 83") {
+		t.Fatal("多选不同上限工种时应展示上限区间并推荐应用最低上限 83")
+	}
+	if !tester.HasText("目标·燃火") || !tester.HasText("目标·浇水") || !tester.HasText("目标·采矿") {
+		t.Fatal("保护线预览应高亮所有已选目标工种")
+	}
+	if err := tester.Click("当前世界最高 83~93 · 应用 83"); err != nil {
+		t.Fatalf("点击应用推荐分失败：%v", err)
+	}
+	tester.Frame()
+	if got := readModOptions(filepath.Join(dir, "runtime", "config", "kogyoku.capture.ini"))["work_min_score"]; got != "83" {
+		t.Fatalf("应用后 work_min_score=%q，期望 83", got)
+	}
+
+	// 取消燃火，仅剩 6,7
+	if err := tester.Click("目标家园工种 燃火"); err != nil {
+		t.Fatalf("unselect 燃火 failed: %v", err)
+	}
+	tester.Frame()
+	if got := readModOptions(filepath.Join(dir, "runtime", "config", "kogyoku.capture.ini"))["work_job"]; got != "6,7" {
+		t.Fatalf("取消燃火后 work_job=%q，期望 6,7", got)
+	}
+
+	// 多工种结果摘要文案
+	res := captureResult{Mode: "work", Job: 5, Jobs: []int{5, 6}, Threshold: 83, State: "completed"}
+	if got := res.summary(false); !strings.HasPrefix(got, "耕作、浇水 ≥83 · 已完成") {
+		t.Fatalf("多工种结果摘要不正确：%q", got)
+	}
+	resPerJob := captureResult{
+		Mode:          "work",
+		Job:           5,
+		Jobs:          []int{5, 6, 7},
+		Threshold:     83,
+		JobThresholds: map[string]int{"5": 83, "6": 88, "7": 83},
+		State:         "completed",
+	}
+	if got := resPerJob.summary(false); !strings.HasPrefix(got, "耕作≥83、浇水≥88、采矿≥83 · 已完成") {
+		t.Fatalf("分工作不同门槛摘要不正确：%q", got)
+	}
+}
+
+func TestCaptureWorkScoreModeAutoAndPerJobManual(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("cd", 32)
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, content string) {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("manifest.json", `{"id":"kogyoku.pets","version":"0.1.0","protocol_version":1,"entry":"KogyokuPetPlugin.exe"}`)
+	write("KogyokuPetPlugin.exe", "stub")
+	write("runtime/enabled.ini", "[mods]\r\nkogyoku.capture=1\r\n")
+	write("runtime/mods/kogyoku.capture/mod.ini", "[mod]\nid=kogyoku.capture\nname=奇波全能星结助手\nenabled=true\n")
+	write("runtime/mods/kogyoku.capture/config.ui.json", `{"schema":1,"fields":[
+		{"key":"mode","type":"select","label":"运行模式","default":"work","options":[{"value":"work","label":"工作奇波"}]},
+		{"key":"work_job","type":"multi_select","label":"目标家园工种","default":"5,6","when":{"mode":["work"]},"options":[
+			{"value":"1","label":"燃火"},{"value":"5","label":"耕作"},{"value":"6","label":"浇水"},{"value":"7","label":"采矿"}
+		]},
+		{"key":"work_score_mode","type":"select","label":"工种评分达标线","default":"auto","when":{"mode":["work"]},"options":[
+			{"value":"auto","label":"按世界高档"},{"value":"manual","label":"按工种单独设"}
+		]},
+		{"key":"work_job_scores","type":"per_option_int","source_field":"work_job","label":"各工种评分达标线","min":1,"max":100,"step":5,"default":60,"when":{"mode":["work"],"work_score_mode":["manual"]}}
+	]}`)
+	write("runtime/state/kogyoku.capture/score-recommendation.json",
+		`{"schema":1,"job":5,"jobs":[5,6],"player_level":67,"maximum":88,"by_job":{"1":93,"5":88,"6":88,"7":83},"auto_by_job":{"1":88,"5":83,"6":88,"7":83}}`)
+	write("runtime/config/kogyoku.capture.ini", "[options]\r\nmode=work\r\nwork_job=5,6\r\nwork_score_mode=auto\r\n")
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.pluginsPage()
+		})
+	}, 1100, 760)
+	tester.Frame()
+
+	// 自动模式：展示实时高档微胶囊（耕作 83档、浇水 88档），不展示逐工种输入框
+	if !tester.HasText("实时高档") || !tester.HasText("83档") || !tester.HasText("88档") {
+		t.Fatal("自动模式下应渲染各已选工种的实时高档微胶囊")
+	}
+	if tester.HasExactText("各工种评分达标线") {
+		t.Fatal("自动模式下不应展示各工种单独配置行")
+	}
+
+	// 切换到「按工种单独设」
+	if err := tester.Click("按工种单独设"); err != nil {
+		t.Fatalf("切换按工种单独设失败：%v", err)
+	}
+	tester.Frame()
+	if !tester.HasExactText("各工种评分达标线") {
+		t.Fatal("手动模式下应展开各工种评分达标线")
+	}
+	if !tester.HasText("推荐 83（上限 88）· 应用") || !tester.HasText("当前世界最高值 88 · 点击应用") {
+		t.Fatal("手动模式下应分别为耕作与浇水展示各自的推荐按钮")
+	}
+	if err := tester.Click("耕作 推荐 83（上限 88）· 应用"); err != nil {
+		t.Fatalf("点击耕作推荐应用失败：%v", err)
+	}
+	tester.Frame()
+	if err := tester.Click("浇水 当前世界最高值 88 · 点击应用"); err != nil {
+		t.Fatalf("点击浇水推荐应用失败：%v", err)
+	}
+	tester.Frame()
+	if got := readModOptions(filepath.Join(dir, "runtime", "config", "kogyoku.capture.ini"))["work_job_scores"]; got != "5:83,6:88" {
+		t.Fatalf("按工种应用后 work_job_scores=%q，期望 5:83,6:88", got)
+	}
+}
+
+// TestPluginSwitchDoesNotStuckOnConsecutiveRebuildsOrReload 复现导入模组后开关卡在 0 的两类竞态：
+// 1. reloadPetPluginMods 临时写 enabled.ini=0 期间，loadPetPluginMods 应保留内存开启态不闪烁关掉；
+// 2. 开关刚启动 0->1 动画尚未走帧时遭遇连续整页重建，新作用域应无缝接管动画并顺利滑到 1。
+func TestPluginSwitchDoesNotStuckOnConsecutiveRebuildsOrReload(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("78", 32)
+	installFakePluginWithMods(t, digest)
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.pluginsPage()
+		})
+	}, 1100, 760)
+	tester.Frame()
+
+	key := digest + "|kogyoku.petbridge"
+	if v := app.pluginSwitchPos[key].Get(); v < 0.99 {
+		t.Fatalf("初始开启模组开关应为 1，实得 %v", v)
+	}
+
+	// 场景 1：模拟 reloadPetPluginMods 期间 enabled.ini 被临时写 0，UI 刷新不应把开关拉回 0
+	app.pluginReloadingMods.Store(true)
+	if err := os.WriteFile(filepath.Join(dir, "runtime", "enabled.ini"), []byte("[mods]\r\nkogyoku.petbridge=0\r\nkibo.hudrange=0\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.invalidate()
+	tester.Frame()
+	tester.Advance(250 * time.Millisecond)
+	if v := app.pluginSwitchPos[key].Get(); v < 0.99 {
+		t.Fatalf("重载临时写 0 期间开关不应被滑回关闭，pos=%v", v)
+	}
+	app.pluginReloadingMods.Store(false)
+	if err := os.WriteFile(filepath.Join(dir, "runtime", "enabled.ini"), []byte("[mods]\r\nkogyoku.petbridge=1\r\nkibo.hudrange=0\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// 场景 2：pos 处于 0 而真实状态为开启，连续触发两次整页重建（未等动画跑完），新作用域应接管并滑满 1
+	app.pluginSwitchPos[key].Set(0)
+	app.invalidate()
+	tester.Frame()
+	app.invalidate()
+	tester.Frame()
+	tester.Advance(250 * time.Millisecond)
+	if v := app.pluginSwitchPos[key].Get(); v < 0.99 {
+		t.Fatalf("连续整页重建后开关动画不应卡死在 0，pos=%v", v)
+	}
+}
+
+func TestPluginActionToggleByRuntimeState(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("de", 32)
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, content string) {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("manifest.json", `{"id":"kogyoku.pets","version":"0.1.0","protocol_version":1,"entry":"KogyokuPetPlugin.exe"}`)
+	write("KogyokuPetPlugin.exe", "stub")
+	write("runtime/enabled.ini", "[mods]\r\nkogyoku.capture=1\r\n")
+	write("runtime/mods/kogyoku.capture/mod.ini", "[mod]\nid=kogyoku.capture\nname=奇波全能星结助手\nenabled=true\n")
+	write("runtime/mods/kogyoku.capture/config.ui.json", `{"schema":1,"actions_position":"top","fields":[],"actions":[
+		{"id":"start","label":"开始星结 / 巡回","when_state":["!running","!loading"],"values":{"action":"start"}},
+		{"id":"stop","label":"停止巡回","variant":"danger","when_state":["running","loading"],"save_fields":false,"values":{"action":"stop"}},
+		{"id":"scan","label":"刷新扫描","save_fields":false,"values":{"action":"scan"}}
+	]}`)
+	// 游戏在线且待命（idle）时：只显示「开始星结 / 巡回」和「刷新扫描」，不显示「停止巡回」
+	write("runtime/status.json", fmt.Sprintf(`{"schema":1,"pid":%d,"runtime":"ready","mods":[{"id":"kogyoku.capture","state":"idle","message":"待命中"}]}`, os.Getpid()))
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.pluginsPage()
+		})
+	}, 1100, 760)
+	tester.Frame()
+	if !tester.HasExactText("开始星结 / 巡回") || !tester.HasExactText("刷新扫描") {
+		t.Fatal("待命时应展示开始星结 / 巡回和刷新扫描")
+	}
+	if tester.HasExactText("停止巡回") {
+		t.Fatal("待命时不应同时展示停止巡回")
+	}
+
+	// 切换为巡回中（running）：原地切换为「停止巡回」，隐藏「开始星结 / 巡回」
+	write("runtime/status.json", fmt.Sprintf(`{"schema":1,"pid":%d,"runtime":"ready","mods":[{"id":"kogyoku.capture","state":"running","message":"巡回中 · 第 1/3 轮"}]}`, os.Getpid()))
+	app.pluginRuntimeAt = time.Time{}
+	app.invalidate()
+	tester.Frame()
+	if !tester.HasExactText("停止巡回") || !tester.HasExactText("刷新扫描") {
+		t.Fatal("巡回中应展示停止巡回和刷新扫描")
+	}
+	if tester.HasExactText("开始星结 / 巡回") {
+		t.Fatal("巡回中不应再展示开始星结 / 巡回")
+	}
+
+	// 巡回传送切图瞬间（loading）：仍应保持「停止巡回」，不闪回「开始星结 / 巡回」
+	write("runtime/status.json", fmt.Sprintf(`{"schema":1,"pid":%d,"runtime":"ready","mods":[{"id":"kogyoku.capture","state":"loading","message":"等待场景加载…"}]}`, os.Getpid()))
+	app.pluginRuntimeAt = time.Time{}
+	app.invalidate()
+	tester.Frame()
+	if !tester.HasExactText("停止巡回") {
+		t.Fatal("传送加载期间仍应保持停止巡回")
+	}
+	if tester.HasExactText("开始星结 / 巡回") {
+		t.Fatal("传送加载期间不应闪回开始星结 / 巡回")
 	}
 }

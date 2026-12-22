@@ -177,11 +177,11 @@ func modStatusDetail(rt petModRuntime) string {
 			return "请点击顶部「日志目录」查看详情"
 		}
 		return message
-	case "starting", "loading", "retrying", "waiting_world", "waiting_bridge", "paused":
+	case "starting", "loading", "retrying", "waiting_world", "waiting_bridge", "paused", "idle":
 		return message
-	case "running", "active", "idle", "hidden":
-		// 部分旧模组在正常状态中上报独立的加载或异常提示。
-		for _, prefix := range []string{"等待", "加载", "正在加载", "运行异常", "加载失败", "初始化失败"} {
+	case "running", "active", "hidden":
+		// 放行加载/异常提示，以及星结助手等明确上报的任务实时进度。
+		for _, prefix := range []string{"巡回中", "星结中", "待命中", "等待", "加载", "正在加载", "运行异常", "加载失败", "初始化失败"} {
 			if strings.HasPrefix(message, prefix) {
 				return message
 			}
@@ -255,6 +255,10 @@ func (a *nativeApp) pluginSwitchSized(key string, value bool, animateOnClick boo
 		a.pluginSwitchPos = map[string]*ui.Signal[float32]{}
 		a.pluginSwitchLoops = map[string]*ui.FrameLoop{}
 		a.pluginSwitchTargets = map[string]float32{}
+		a.pluginSwitchLoopRev = map[string]int{}
+	}
+	if a.pluginSwitchLoopRev == nil {
+		a.pluginSwitchLoopRev = map[string]int{}
 	}
 	pos := a.pluginSwitchPos[key]
 	if pos == nil {
@@ -265,19 +269,32 @@ func (a *nativeApp) pluginSwitchSized(key string, value bool, animateOnClick boo
 		pos = ui.NewSignal(initial)
 		a.pluginSwitchPos[key] = pos
 	}
-	animateTo := func(target float32) {
+	curRev := 0
+	if a.rev != nil {
+		curRev = a.rev.Peek()
+	}
+	animateTo := func(target float32, fromBuild bool) {
 		if loop := a.pluginSwitchLoops[key]; loop != nil && loop.Running() {
-			if math.Abs(float64(a.pluginSwitchTargets[key]-target)) < 0.01 {
+			sameTarget := math.Abs(float64(a.pluginSwitchTargets[key]-target)) < 0.01
+			// 仅当同一次构建里（左栏/右栏共用同一 key）或点击事件触发且目标未变时复用；
+			// 跨次整页重建时旧 loop 绑定在即将销毁的旧 Dynamic 作用域上，必须由新作用域接管，否则旧作用域 OnCleanup 会把动画杀停卡死。
+			if sameTarget && (!fromBuild || a.pluginSwitchLoopRev[key] == curRev) {
 				return
 			}
 			loop.Stop()
 		}
 		a.pluginSwitchTargets[key] = target
+		if fromBuild {
+			a.pluginSwitchLoopRev[key] = curRev
+		} else {
+			a.pluginSwitchLoopRev[key] = -1
+		}
 		start := pos.Peek()
+		dur := math.Max(0.04, 0.18*math.Abs(float64(target-start)))
 		elapsed := 0.0
 		a.pluginSwitchLoops[key] = ui.OnFrame(func(f ui.Frame) bool {
 			elapsed += f.Delta.Seconds()
-			t := elapsed / 0.18
+			t := elapsed / dur
 			if t >= 1 {
 				pos.Set(target)
 				return false
@@ -287,13 +304,13 @@ func (a *nativeApp) pluginSwitchSized(key string, value bool, animateOnClick boo
 			return true
 		})
 	}
-	// 页面因轮询重建时，开关跟着宿主真实状态走；正在滑动时不打断。
+	// 页面因轮询重建时，开关跟着宿主真实状态走；跨次重建由当前作用域平滑接管，避免旧作用域清理打断动画。
 	want := float32(0)
 	if value {
 		want = 1
 	}
 	if math.Abs(float64(pos.Peek()-want)) > 0.01 {
-		animateTo(want)
+		animateTo(want, true)
 	}
 	accent := a.pal.accentFill
 	knob := height - 4
@@ -327,7 +344,7 @@ func (a *nativeApp) pluginSwitchSized(key string, value bool, animateOnClick boo
 			if next {
 				target = 1
 			}
-			animateTo(target)
+			animateTo(target, false)
 		}
 		apply(next)
 	})
@@ -380,6 +397,7 @@ func (a *nativeApp) ensurePluginModPoll() {
 					if a.pluginSelectedModID == captureResultsModID {
 						b.WriteString(captureResultsStamp(a.settings.PetPluginPackage))
 						b.WriteString(captureScoreRecommendationStamp(a.settings.PetPluginPackage))
+						b.WriteString(captureWorkProtectStamp(a.settings.PetPluginPackage))
 					}
 					if stamp := pluginChecklistSourceStamp(a.settings.PetPluginPackage, a.pluginSelectedModID); stamp != "" {
 						b.WriteString("cl=" + stamp + ";")
@@ -654,12 +672,26 @@ func (a *nativeApp) pluginConfigGroupRow(group string) {
 
 // pluginConfigActionsRow 渲染 config.ui.json 的动作按钮；点击后写入动作值并生成新的 revision。
 func (a *nativeApp) pluginConfigActionsRow(digest, modID string, cfg petModConfig) {
+	info := a.pluginRuntimeInfo(digest)
+	modState := ""
+	if info.GameLive {
+		modState = info.Mods[modID].State
+	}
+	visible := make([]petModAction, 0, len(cfg.Actions))
+	for _, act := range cfg.Actions {
+		if petModActionVisible(act, modState) {
+			visible = append(visible, act)
+		}
+	}
+	if len(visible) == 0 {
+		return
+	}
 	a.settingsRow(false, func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Padding(8, 14)).Children(func() {
 			ui.Text("操作 · 修改即保存").Style(s.FontSize(12), s.TextColor(a.pal.muted))
 			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
 				primaryTop := strings.EqualFold(strings.TrimSpace(cfg.ActionsPosition), "top")
-				for i, act := range cfg.Actions {
+				for i, act := range visible {
 					action := act
 					label := strings.TrimSpace(action.Label)
 					if label == "" {
@@ -669,7 +701,14 @@ func (a *nativeApp) pluginConfigActionsRow(digest, modID string, cfg petModConfi
 					border := a.pal.line
 					fg := a.pal.accent
 					hoverBg := a.pal.hover
-					if primaryTop && i == 0 {
+					isDanger := strings.EqualFold(action.Variant, "danger")
+					isPrimary := (primaryTop && i == 0) || strings.EqualFold(action.Variant, "primary") || isDanger
+					if isDanger {
+						bg = s.Hex("#c0492f")
+						border = s.Hex("#c0492f")
+						fg = s.Hex("#ffffff")
+						hoverBg = s.Hex("#a63c25")
+					} else if isPrimary {
 						bg = a.pal.accent
 						border = a.pal.accent
 						fg = s.Hex("#ffffff")
@@ -806,6 +845,12 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 				notice = "已保存的值无效，当前显示默认值"
 			}
 		}
+	case "multi_select":
+		if hasRaw && strings.TrimSpace(raw) != "" {
+			if _, ok := pluginMultiSelectParse(raw, field.Options); !ok {
+				notice = "已保存的值无效，当前显示默认值"
+			}
+		}
 	case "hotkey":
 		if _, _, _, _, ok := petModHotkeyRead(field, values); !ok {
 			notice = "已保存的热键无效，当前显示默认值"
@@ -817,6 +862,92 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 	}
 	if field.Type == "ordered_list" {
 		a.pluginOrderedListRow(digest, modID, allFields, field, values, raw, hasRaw, first)
+		return
+	}
+	if field.Type == "per_option_int" {
+		a.pluginPerOptionIntRow(digest, modID, allFields, field, values, raw, first)
+		return
+	}
+	if field.Type == "multi_select" {
+		selectedList := pluginMultiSelectCurrentValues(raw, field)
+		selectedSet := make(map[string]bool, len(selectedList))
+		for _, v := range selectedList {
+			selectedSet[v] = true
+		}
+		a.settingsRow(first, func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Padding(6, 14, 8, 2)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+						ui.Text(label).Style(s.FontSize(12.5), s.TextColor(a.pal.ink), s.NoWrap(true))
+						if len(selectedList) > 1 {
+							ui.Row().Style(
+								s.Height(20), s.Padding(0, 7), s.Radius(999), s.NoShrink(true),
+								s.Background(a.pal.accentSoft), s.Align(s.Center), s.Justify(s.Center),
+							).Children(func() {
+								ui.Text(fmt.Sprintf("已选 %d 项", len(selectedList))).Style(s.FontSize(10.5), s.TextColor(a.pal.accent), s.NoWrap(true))
+							})
+						}
+					})
+					if field.Desc != "" {
+						ui.Text(field.Desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.5))
+					}
+					if notice != "" {
+						ui.Text(notice).Style(s.FontSize(11), s.TextColor(s.Hex("#c08a2f")), s.Width(s.Fill))
+					}
+				})
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+					for _, opt := range field.Options {
+						option := opt
+						selected := selectedSet[option.Value]
+						bg := a.pal.paper
+						border := a.pal.line
+						fg := a.pal.ink
+						hoverBg := a.pal.hover
+						if selected {
+							bg = a.pal.accent
+							border = a.pal.accent
+							fg = s.Hex("#ffffff")
+							hoverBg = a.pal.accent
+						}
+						btn := motionButton().Label(label+" "+option.Label).Style(
+							s.Height(28), s.Padding(0, 12), s.Radius(14), s.NoShrink(true),
+							s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+							s.Hover(s.Background(hoverBg)), s.Align(s.Center), s.Justify(s.Center),
+						).Children(func() {
+							ui.Text(option.Label).Style(s.FontSize(12), s.TextColor(fg), s.NoWrap(true))
+						})
+						btn.OnClick(func() {
+							nextSet := make(map[string]bool, len(selectedSet)+1)
+							for k, v := range selectedSet {
+								if v {
+									nextSet[k] = true
+								}
+							}
+							if nextSet[option.Value] {
+								if len(nextSet) <= 1 {
+									return
+								}
+								delete(nextSet, option.Value)
+							} else {
+								nextSet[option.Value] = true
+							}
+							nextVals := make([]string, 0, len(nextSet))
+							for _, item := range field.Options {
+								if nextSet[item.Value] {
+									nextVals = append(nextVals, item.Value)
+								}
+							}
+							if err := writeModOption(digest, modID, field.Key, strings.Join(nextVals, ",")); err != nil {
+								a.petPluginMessage = "写入模组配置失败：" + err.Error()
+							} else {
+								a.petPluginMessage = ""
+							}
+							a.invalidate()
+						})
+					}
+				})
+			})
+		})
 		return
 	}
 	if field.Type == "select" && !pluginSelectUsesDropdown(field.Options) && pluginSelectNeedsWrap(field.Options) {
@@ -882,6 +1013,14 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 			}
 			if field.Desc != "" {
 				ui.Text(field.Desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.5))
+			}
+			if modID == captureResultsModID && field.Key == "work_score_mode" && pluginSelectCurrentValue(raw, field) == "auto" {
+				targetJobs := parseCaptureWorkJobIDs(values["work_job"])
+				a.pluginWorkAutoScorePreview(digest, targetJobs)
+			}
+			if modID == captureResultsModID && field.Key == "protect_other_work_mode" && pluginSelectCurrentValue(raw, field) == "auto" {
+				targetJobs := parseCaptureWorkJobIDs(values["work_job"])
+				a.pluginWorkProtectPreview(digest, targetJobs)
 			}
 			if notice != "" {
 				ui.Text(notice).Style(s.FontSize(11), s.TextColor(s.Hex("#c08a2f")), s.Width(s.Fill))
@@ -962,9 +1101,17 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 					labels[i] = opt.Label
 					values[i] = opt.Value
 				}
+				needRefresh := pluginConfigFieldHasDependents(allFields, field.Key) ||
+					(modID == captureResultsModID && (field.Key == "work_score_mode" || field.Key == "protect_other_work_mode"))
 				a.settingsSegmented(labels, values, &curVal, func(val string) {
+					prevMsg := a.petPluginMessage
 					if err := writeModOption(digest, modID, field.Key, val); err != nil {
 						a.petPluginMessage = "写入模组配置失败：" + err.Error()
+						a.invalidate()
+						return
+					}
+					a.petPluginMessage = ""
+					if prevMsg != "" || needRefresh {
 						a.invalidate()
 					}
 				})
@@ -1177,6 +1324,78 @@ func pluginSelectCurrentValue(raw string, field petModField) string {
 	}
 }
 
+func pluginMultiSelectParse(raw string, options []petModOption) ([]string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(options) == 0 {
+		return nil, false
+	}
+	allowed := make(map[string]bool, len(options))
+	for _, opt := range options {
+		allowed[opt.Value] = true
+	}
+	found := map[string]bool{}
+	tokens := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == '，' || r == '、' || r == ';' || r == ' ' || r == '\t'
+	})
+	for _, tok := range tokens {
+		v := strings.TrimSpace(tok)
+		if v != "" && allowed[v] {
+			found[v] = true
+		}
+	}
+	if len(found) == 0 {
+		return nil, false
+	}
+	out := make([]string, 0, len(found))
+	for _, opt := range options {
+		if found[opt.Value] {
+			out = append(out, opt.Value)
+		}
+	}
+	return out, true
+}
+
+func pluginMultiSelectCurrentValues(raw string, field petModField) []string {
+	if len(field.Options) == 0 {
+		return nil
+	}
+	if vals, ok := pluginMultiSelectParse(raw, field.Options); ok {
+		return vals
+	}
+	if field.Default != nil {
+		if vals, ok := pluginMultiSelectParse(fmt.Sprint(field.Default), field.Options); ok {
+			return vals
+		}
+	}
+	return []string{field.Options[0].Value}
+}
+
+func parseCaptureWorkJobIDs(raw string) []int {
+	valid := map[int]bool{}
+	for _, jid := range captureWorkJobOrder {
+		valid[jid] = true
+	}
+	found := map[int]bool{}
+	tokens := strings.FieldsFunc(strings.TrimSpace(raw), func(r rune) bool {
+		return r == ',' || r == '，' || r == '、' || r == ';' || r == ' ' || r == '\t'
+	})
+	for _, tok := range tokens {
+		if n, err := strconv.Atoi(strings.TrimSpace(tok)); err == nil && valid[n] {
+			found[n] = true
+		}
+	}
+	if len(found) == 0 {
+		return []int{1}
+	}
+	out := make([]int, 0, len(found))
+	for _, jid := range captureWorkJobOrder {
+		if found[jid] {
+			out = append(out, jid)
+		}
+	}
+	return out
+}
+
 func (a *nativeApp) pluginTextInput(digest, modID string, field petModField, raw string) {
 	key := digest + "|" + modID + "|" + field.Key
 	if a.pluginConfigTextSigs == nil {
@@ -1314,18 +1533,193 @@ func pluginConfigFieldHasDependents(fields []petModField, fieldKey string) bool 
 	return false
 }
 
+func parsePerOptionIntMap(raw string) map[string]int {
+	out := map[string]int{}
+	for _, part := range strings.FieldsFunc(strings.TrimSpace(raw), func(r rune) bool {
+		return r == ',' || r == '，' || r == ';' || r == ' ' || r == '\t'
+	}) {
+		k, v, ok := strings.Cut(strings.TrimSpace(part), ":")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && k != "" {
+			out[k] = n
+		}
+	}
+	return out
+}
+
+func formatPerOptionIntMap(values map[string]int, options []petModOption) string {
+	seen := map[string]bool{}
+	parts := make([]string, 0, len(values))
+	for _, opt := range options {
+		if n, ok := values[opt.Value]; ok {
+			parts = append(parts, fmt.Sprintf("%s:%d", opt.Value, n))
+			seen[opt.Value] = true
+		}
+	}
+	// 保留其他未列在 options 中的合法键（按字典序稳定输出）
+	var extras []string
+	for k := range values {
+		if !seen[k] {
+			extras = append(extras, k)
+		}
+	}
+	sort.Strings(extras)
+	for _, k := range extras {
+		parts = append(parts, fmt.Sprintf("%s:%d", k, values[k]))
+	}
+	return strings.Join(parts, ",")
+}
+
+func (a *nativeApp) pluginPerOptionIntRow(digest, modID string, allFields []petModField, field petModField, values map[string]string, raw string, first bool) {
+	srcKey := strings.TrimSpace(field.SourceField)
+	var srcField *petModField
+	for i := range allFields {
+		if allFields[i].Key == srcKey {
+			srcField = &allFields[i]
+			break
+		}
+	}
+	if srcField == nil || len(srcField.Options) == 0 {
+		return
+	}
+	selectedVals := pluginMultiSelectCurrentValues(values[srcKey], *srcField)
+	selectedSet := make(map[string]bool, len(selectedVals))
+	for _, v := range selectedVals {
+		selectedSet[v] = true
+	}
+	var activeOpts []petModOption
+	for _, opt := range srcField.Options {
+		if selectedSet[opt.Value] {
+			activeOpts = append(activeOpts, opt)
+		}
+	}
+	if len(activeOpts) == 0 {
+		return
+	}
+	savedMap := parsePerOptionIntMap(raw)
+	legacyMin, hasLegacyMin := strconv.Atoi(strings.TrimSpace(values["work_min_score"]))
+	if hasLegacyMin != nil || legacyMin <= 0 {
+		legacyMin = 0
+	}
+	label := strings.TrimSpace(field.Label)
+	if label == "" {
+		label = field.Key
+	}
+
+	writeEntry := func(optVal, formatted string) error {
+		n, err := strconv.Atoi(strings.TrimSpace(formatted))
+		if err != nil {
+			return fmt.Errorf("无效整数")
+		}
+		dir, err := petPluginPackageDir(configRoot(), digest)
+		if err != nil {
+			return err
+		}
+		latest := readModOptions(filepath.Join(dir, "runtime", "config", modID+".ini"))
+		curMap := parsePerOptionIntMap(latest[field.Key])
+		curMap[optVal] = n
+		return writeModOption(digest, modID, field.Key, formatPerOptionIntMap(curMap, srcField.Options))
+	}
+
+	a.settingsRow(first, func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Padding(4, 0, 4, 2)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(0, 14, 0, 0)).Children(func() {
+				ui.Text(label).Style(s.FontSize(12.5), s.TextColor(a.pal.ink), s.Width(s.Fill))
+				if field.Desc != "" {
+					ui.Text(field.Desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.5))
+				}
+			})
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				for _, opt := range activeOpts {
+					option := opt
+					jid, _ := strconv.Atoi(option.Value)
+					autoVal, worldMax := 0, 0
+					if modID == captureResultsModID && field.Key == "work_job_scores" && jid > 0 {
+						autoVal, worldMax, _ = a.resolveCaptureJobScoreGuide(digest, jid)
+					}
+					itemRaw := ""
+					if v, ok := savedMap[option.Value]; ok && v > 0 {
+						itemRaw = strconv.Itoa(v)
+					} else if autoVal > 0 {
+						itemRaw = strconv.Itoa(autoVal)
+					} else if legacyMin > 0 {
+						itemRaw = strconv.Itoa(legacyMin)
+					} else {
+						itemRaw = field.defaultText()
+					}
+					itemField := field
+					itemField.Type = "integer"
+					itemField.Key = field.Key + ":" + option.Value
+					itemField.Label = option.Label + "评分达标线"
+					capKey := digest + "|" + modID + "|" + field.Key + "|" + option.Value
+
+					ui.Row().Style(s.Width(s.Fill), s.MinHeight(34), s.Align(s.Center), s.Gap(10)).Children(func() {
+						ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+							ui.Text(option.Label).Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(a.pal.ink), s.NoWrap(true))
+							if modID == captureResultsModID && field.Key == "work_job_scores" && autoVal > 0 {
+								btnLabel := fmt.Sprintf("当前世界最高值 %d · 点击应用", autoVal)
+								tip := fmt.Sprintf("%s当前世界野外可刷最高档为 %d 分", option.Label, autoVal)
+								if worldMax > autoVal {
+									btnLabel = fmt.Sprintf("推荐 %d（上限 %d）· 应用", autoVal, worldMax)
+									tip = fmt.Sprintf("%s理论上限 %d 分物种无足够野外点，推荐设为 %d 分以覆盖野外主力物种", option.Label, worldMax, autoVal)
+								}
+								applyNum := autoVal
+								btn := motionButton().Label(option.Label + " " + btnLabel).Tooltip(tip).Style(
+									s.Height(22), s.Padding(0, 8), s.Radius(999), s.NoShrink(true),
+									s.Background(a.pal.accentSoft), s.BorderWidth(1), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.30)),
+									s.Hover(s.Background(mixColor(a.pal.accent, a.pal.accentSoft, 0.10)), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.52))),
+									s.Align(s.Center), s.Justify(s.Center),
+								).Children(func() {
+									ui.Text(btnLabel).Style(s.FontSize(11), s.TextColor(a.pal.accent), s.NoWrap(true))
+								})
+								btn.OnClick(func() {
+									text := strconv.Itoa(applyNum)
+									prevMsg := a.petPluginMessage
+									a.pluginNumDraftSignal(capKey, text).Set(text)
+									a.pluginNumValSignal(capKey, text).Set(text)
+									a.setPluginNumEditing(capKey, false)
+									if err := writeEntry(option.Value, text); err != nil {
+										a.petPluginMessage = "写入模组配置失败：" + err.Error()
+										a.invalidate()
+										return
+									}
+									a.petPluginMessage = ""
+									if prevMsg != "" {
+										a.invalidate()
+									}
+								})
+							}
+						})
+						a.pluginNumberCapsule(capKey, itemField, itemRaw, false, func(formatted string) error {
+							return writeEntry(option.Value, formatted)
+						})
+					})
+				}
+			})
+		})
+	})
+}
+
 func (a *nativeApp) pluginNumberStepper(digest, modID string, allFields []petModField, field petModField, raw string) {
+	key := digest + "|" + modID + "|" + field.Key
+	needFullRefreshAfterCommit := len(petModFieldPresets(field)) > 0 || pluginConfigFieldHasDependents(allFields, field.Key)
+	a.pluginNumberCapsule(key, field, raw, needFullRefreshAfterCommit, func(formatted string) error {
+		return writeModOption(digest, modID, field.Key, formatted)
+	})
+}
+
+func (a *nativeApp) pluginNumberCapsule(key string, field petModField, raw string, needFullRefreshAfterCommit bool, onWrite func(formatted string) error) {
 	current, _ := petModFieldNumber(raw, field)
 	formattedCurrent := formatModNumber(field, current)
-	key := digest + "|" + modID + "|" + field.Key
 	sig := a.pluginNumDraftSignal(key, formattedCurrent)
 	valSig := a.pluginNumValSignal(key, formattedCurrent)
 	editSig := a.pluginNumEditSignal(key)
 	if !editSig.Peek() && valSig.Peek() != formattedCurrent {
 		valSig.Set(formattedCurrent)
 	}
-
-	needFullRefreshAfterCommit := len(petModFieldPresets(field)) > 0 || pluginConfigFieldHasDependents(allFields, field.Key)
 
 	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 		// 常驻胶囊外壳：复用全站 pillSizeMotion（280ms 低回弹物理弹簧，Width + Colors 平滑过渡），
@@ -1369,7 +1763,7 @@ func (a *nativeApp) pluginNumberStepper(digest, modID string, allFields []petMod
 							prevVal := valSig.Peek()
 							sig.Set(formatted)
 							valSig.Set(formatted)
-							if err := writeModOption(digest, modID, field.Key, formatted); err != nil {
+							if err := onWrite(formatted); err != nil {
 								a.petPluginMessage = "写入模组配置失败：" + err.Error()
 								shouldInvalidate = true
 							} else {
@@ -1430,11 +1824,9 @@ func (a *nativeApp) pluginScoreRecommendation(digest, modID string, field petMod
 		return
 	}
 	values := readModOptions(filepath.Join(dir, "runtime", "config", modID+".ini"))
-	jobValue, err := strconv.Atoi(strings.TrimSpace(values["work_job"]))
-	if err != nil || jobValue == 0 {
-		jobValue = 1
-	}
-	if recommendation.Schema != 1 || recommendation.Job != jobValue {
+	selectedJobs := parseCaptureWorkJobIDs(values["work_job"])
+	applyVal, minMax, maxMax, tip, ok := resolveCaptureScoreRecommendation(recommendation, selectedJobs)
+	if !ok {
 		ui.Text("等待世界等级读取后显示当前世界最高值").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
 		return
 	}
@@ -1443,8 +1835,10 @@ func (a *nativeApp) pluginScoreRecommendation(digest, modID string, field petMod
 	key := digest + "|" + modID + "|" + field.Key
 	sig := a.pluginNumDraftSignal(key, formattedCurrent)
 	valSig := a.pluginNumValSignal(key, formattedCurrent)
-	maximum := recommendation.Maximum
-	label := fmt.Sprintf("当前世界最高值 %d · 点击应用", maximum)
+	label := fmt.Sprintf("当前世界最高值 %d · 点击应用", applyVal)
+	if minMax > 0 && maxMax > minMax {
+		label = fmt.Sprintf("当前世界最高 %d~%d · 应用 %d", minMax, maxMax, applyVal)
+	}
 	button := motionButton().Label(label).Style(
 		s.Height(22), s.Padding(0, 8), s.Radius(999), s.NoShrink(true),
 		s.Background(a.pal.accentSoft), s.BorderWidth(1), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.30)),
@@ -1453,8 +1847,11 @@ func (a *nativeApp) pluginScoreRecommendation(digest, modID string, field petMod
 	).Children(func() {
 		ui.Text(label).Style(s.FontSize(11), s.TextColor(a.pal.accent), s.NoWrap(true))
 	})
+	if tip != "" {
+		button.Tooltip(tip)
+	}
 	button.OnClick(func() {
-		text := strconv.Itoa(maximum)
+		text := strconv.Itoa(applyVal)
 		prevMsg := a.petPluginMessage
 		sig.Set(text)
 		valSig.Set(text)
