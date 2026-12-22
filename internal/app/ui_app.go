@@ -450,9 +450,11 @@ type nativeApp struct {
 	pluginSwitchTargets   map[string]float32
 	pluginModPending      map[string]pluginModIntent
 	pluginHotkeySigs      map[string]*ui.Signal[ui.KeyShortcut]
-	pluginConfigTextSigs  map[string]*ui.Signal[string]
-	pluginConfigNumSigs   map[string]*ui.Signal[string]
-	pluginConfigNumEdit      map[string]bool
+	pluginConfigTextSigs    map[string]*ui.Signal[string]
+	pluginConfigNumSigs     map[string]*ui.Signal[string]
+	pluginConfigNumValSigs  map[string]*ui.Signal[string]
+	pluginConfigNumEdit     map[string]bool
+	pluginConfigNumEditSigs map[string]*ui.Signal[bool]
 	pluginConfigAdvOpen      map[string]bool
 	pluginCaptureResultOpen  bool
 	pluginCaptureHistory     bool

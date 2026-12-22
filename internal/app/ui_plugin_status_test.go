@@ -344,7 +344,7 @@ func TestPluginNumberStepperAndHotkeyConfig(t *testing.T) {
 	}, 1100, 760)
 	tester.Frame()
 
-	if !tester.HasExactText("修改 奇波蛋标记字号，当前 20") || tester.HasExactText("输入") {
+	if !tester.HasExactText("20") || tester.HasExactText("点击修改") || tester.HasExactText("输入") {
 		t.Fatalf("clickable number control not rendered")
 	}
 	if err := tester.Click("修改 奇波蛋标记字号，当前 20"); err != nil {
@@ -400,7 +400,7 @@ func TestPluginScoreClickToEdit(t *testing.T) {
 		})
 	}, 1100, 760)
 	tester.Frame()
-	if !tester.HasExactText("80") || !tester.HasText("跟随达标线") || !tester.HasExactText("当前世界最高值 93 · 点击应用") {
+	if !tester.HasText("80") || !tester.HasText("跟随达标线") || !tester.HasExactText("当前世界最高值 93 · 点击应用") {
 		t.Fatal("评分应以紧凑、可点击的数值显示")
 	}
 	if err := tester.Click("当前世界最高值 93 · 点击应用"); err != nil {
@@ -416,6 +416,123 @@ func TestPluginScoreClickToEdit(t *testing.T) {
 	tester.Frame()
 	if !tester.HasExactText("数值输入 工种评分达标线") {
 		t.Fatal("点击评分后应就地显示数值输入框")
+	}
+}
+
+// TestPluginNumberCapsuleSpringWidth 验证数值胶囊复用 pillSizeMotion 物理弹簧：
+// 1. 点击进入编辑态时，胶囊宽度连续弹簧展开，右侧推荐按钮保持原位不消失；
+// 2. 编辑态输入变长后胶囊继续弹性拓宽；
+// 3. 提交退出编辑态时，宽度连续弹簧缩回（不残留固定宽度），「跟随达标线」与数字间切换也能平滑伸缩。
+func TestPluginNumberCapsuleSpringWidth(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("9a", 32)
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, content string) {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("manifest.json", `{"id":"kogyoku.pets","version":"0.1.0","protocol_version":1,"entry":"KogyokuPetPlugin.exe"}`)
+	write("KogyokuPetPlugin.exe", "stub")
+	write("runtime/enabled.ini", "[mods]\r\nkogyoku.capture=1\r\n")
+	write("runtime/mods/kogyoku.capture/mod.ini", "[mod]\nid=kogyoku.capture\nname=奇波全能星结助手\nenabled=true\n")
+	write("runtime/mods/kogyoku.capture/config.ui.json", `{"schema":1,"fields":[
+		{"key":"mode","type":"select","label":"运行模式","default":"work","options":[{"value":"work","label":"工作奇波"}]},
+		{"key":"work_min_score","type":"integer","label":"工种评分达标线","min":1,"max":100000000,"step":5,"default":80,"when":{"mode":["work"]}},
+		{"key":"protect_other_work_score","type":"integer","label":"其他工种保护线","min":0,"max":100,"step":5,"default":0,"when":{"mode":["work"]}}
+	]}`)
+	write("runtime/state/kogyoku.capture/score-recommendation.json", `{"schema":1,"job":6,"player_level":67,"maximum":93}`)
+	write("runtime/config/kogyoku.capture.ini", "[options]\r\nmode=work\r\nwork_job=6\r\nwork_min_score=80\r\n")
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.pluginsPage()
+		})
+	}, 1100, 760)
+	tester.Frame()
+
+	findRect := func(label string) ui.Rect {
+		t.Helper()
+		r, ok := tester.Find(label)
+		if !ok {
+			t.Fatalf("missing element %q", label)
+		}
+		return r
+	}
+
+	initCap := findRect("数值胶囊 工种评分达标线")
+	initRec := findRect("当前世界最高值 93 · 点击应用")
+	initProtect := findRect("数值胶囊 其他工种保护线")
+	t.Logf("init: scoreCap=(x=%.2f,w=%.2f,r=%.2f) recX=%.2f protectCap=(x=%.2f,w=%.2f,r=%.2f)",
+		initCap.X, initCap.W, initCap.X+initCap.W, initRec.X, initProtect.X, initProtect.W, initProtect.X+initProtect.W)
+	if diff := (initCap.X + initCap.W) - (initProtect.X + initProtect.W); diff < -1 || diff > 1 {
+		t.Fatalf("工种评分达标线胶囊应与下方数值胶囊右对齐: scoreRight=%.2f protectRight=%.2f",
+			initCap.X+initCap.W, initProtect.X+initProtect.W)
+	}
+	if initRec.X >= initCap.X {
+		t.Fatalf("推荐胶囊应位于标题旁而非挤在右侧数值胶囊右边: recX=%.2f scoreCapX=%.2f", initRec.X, initCap.X)
+	}
+
+	// 1. 点击进入编辑态：右侧推荐按钮不能消失或乱跳，胶囊宽度应平滑弹簧展开。
+	if err := tester.Click("修改 工种评分达标线，当前 80"); err != nil {
+		t.Fatalf("click edit failed: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasExactText("当前世界最高值 93 · 点击应用") {
+		t.Fatal("进入编辑态后右侧推荐按钮不应消失")
+	}
+	editRec := findRect("当前世界最高值 93 · 点击应用")
+	if diff := editRec.X - initRec.X; diff < -1 || diff > 1 {
+		t.Fatalf("编辑态右侧推荐按钮发生位移: %.2f -> %.2f", initRec.X, editRec.X)
+	}
+	tester.Advance(60 * time.Millisecond)
+	midExpand := findRect("数值胶囊 工种评分达标线")
+	tester.Advance(500 * time.Millisecond)
+	endExpand := findRect("数值胶囊 工种评分达标线")
+	t.Logf("expand: init=%.2f mid(60ms)=%.2f end=%.2f", initCap.W, midExpand.W, endExpand.W)
+	if !(midExpand.W > initCap.W+2 && midExpand.W < endExpand.W-1) {
+		t.Fatalf("展开未呈连续宽度过渡: init=%.2f mid=%.2f end=%.2f", initCap.W, midExpand.W, endExpand.W)
+	}
+
+	// 2. 编辑态输入长数字后，胶囊继续弹性撑宽。
+	scoreKey := digest + "|" + captureResultsModID + "|work_min_score"
+	app.pluginConfigNumSigs[scoreKey].Set("123456789")
+	tester.Frame()
+	tester.Advance(60 * time.Millisecond)
+	midGrow := findRect("数值胶囊 工种评分达标线")
+	tester.Advance(500 * time.Millisecond)
+	endGrow := findRect("数值胶囊 工种评分达标线")
+	t.Logf("grow: start=%.2f mid(60ms)=%.2f end=%.2f", endExpand.W, midGrow.W, endGrow.W)
+	if !(endGrow.W > endExpand.W+10 && midGrow.W > endExpand.W+1 && midGrow.W < endGrow.W-1) {
+		t.Fatalf("输入变长未弹性拓宽: start=%.2f mid=%.2f end=%.2f", endExpand.W, midGrow.W, endGrow.W)
+	}
+
+	// 3. 点击推荐按钮一键应用退出编辑态：胶囊应平滑弹簧缩回展示态宽度（不能卡死在 96/112px）。
+	if err := tester.Click("当前世界最高值 93 · 点击应用"); err != nil {
+		t.Fatalf("click apply failed: %v", err)
+	}
+	tester.Frame()
+	tester.Advance(60 * time.Millisecond)
+	midShrink := findRect("数值胶囊 工种评分达标线")
+	tester.Advance(500 * time.Millisecond)
+	endShrink := findRect("数值胶囊 工种评分达标线")
+	t.Logf("shrink: start=%.2f mid(60ms)=%.2f end=%.2f", endGrow.W, midShrink.W, endShrink.W)
+	if !(midShrink.W < endGrow.W-2 && midShrink.W > endShrink.W+1) {
+		t.Fatalf("收起未呈连续宽度过渡: start=%.2f mid=%.2f end=%.2f", endGrow.W, midShrink.W, endShrink.W)
+	}
+	if diff := endShrink.W - initCap.W; diff < -2 || diff > 2 {
+		t.Fatalf("退出编辑后胶囊宽度未回弹至展示宽: init=%.2f end=%.2f", initCap.W, endShrink.W)
 	}
 }
 

@@ -713,11 +713,16 @@ func (a *nativeApp) runModAction(digest, modID string, cfg petModConfig, action 
 	if err := writeModOptions(digest, modID, updates); err != nil {
 		a.petPluginMessage = "写入模组操作失败：" + err.Error()
 	} else {
-		if a.pluginConfigNumEdit != nil {
+		if a.pluginConfigNumEdit != nil || a.pluginConfigNumEditSigs != nil {
 			prefix := digest + "|" + modID + "|"
 			for k := range a.pluginConfigNumEdit {
 				if strings.HasPrefix(k, prefix) {
 					delete(a.pluginConfigNumEdit, k)
+				}
+			}
+			for k, sig := range a.pluginConfigNumEditSigs {
+				if strings.HasPrefix(k, prefix) && sig != nil && sig.Peek() {
+					sig.Set(false)
 				}
 			}
 		}
@@ -867,7 +872,14 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 	}
 	a.settingsRow(first, func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2), s.Padding(4, 14, 4, 2)).Children(func() {
-			ui.Text(label).Style(s.FontSize(12.5), s.TextColor(a.pal.ink), s.Width(s.Fill))
+			if field.Key == "work_min_score" && modID == captureResultsModID {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+					ui.Text(label).Style(s.FontSize(12.5), s.TextColor(a.pal.ink), s.NoWrap(true))
+					a.pluginScoreRecommendation(digest, modID, field, raw)
+				})
+			} else {
+				ui.Text(label).Style(s.FontSize(12.5), s.TextColor(a.pal.ink), s.Width(s.Fill))
+			}
 			if field.Desc != "" {
 				ui.Text(field.Desc).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.5))
 			}
@@ -892,13 +904,23 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 						}
 					}
 					a.settingsSegmented(labels, values, &curVal, func(val string) {
+						key := digest + "|" + modID + "|" + field.Key
+						a.pluginNumDraftSignal(key, val).Set(val)
+						a.pluginNumValSignal(key, val).Set(val)
+						a.setPluginNumEditing(key, false)
+						prevMsg := a.petPluginMessage
 						if err := writeModOption(digest, modID, field.Key, val); err != nil {
 							a.petPluginMessage = "写入模组配置失败：" + err.Error()
+							a.invalidate()
+							return
 						}
-						a.invalidate()
+						a.petPluginMessage = ""
+						if prevMsg != "" || pluginConfigFieldHasDependents(allFields, field.Key) {
+							a.invalidate()
+						}
 					})
 				}
-				a.pluginNumberStepper(digest, modID, field, raw)
+				a.pluginNumberStepper(digest, modID, allFields, field, raw)
 			})
 		case "checkbox":
 			on, _ := petModCheckboxValue(raw, field.Default)
@@ -1208,85 +1230,200 @@ func (a *nativeApp) pluginTextInput(digest, modID string, field petModField, raw
 	})
 }
 
-func (a *nativeApp) pluginNumberStepper(digest, modID string, field petModField, raw string) {
-	current, _ := petModFieldNumber(raw, field)
-	key := digest + "|" + modID + "|" + field.Key
+func (a *nativeApp) pluginNumDraftSignal(key, initial string) *ui.Signal[string] {
 	if a.pluginConfigNumSigs == nil {
 		a.pluginConfigNumSigs = map[string]*ui.Signal[string]{}
 	}
 	sig := a.pluginConfigNumSigs[key]
 	if sig == nil {
-		sig = ui.NewSignal(formatModNumber(field, current))
+		sig = ui.NewSignal(initial)
 		a.pluginConfigNumSigs[key] = sig
 	}
-	editing := a.pluginConfigNumEdit != nil && a.pluginConfigNumEdit[key]
+	return sig
+}
+
+func (a *nativeApp) pluginNumValSignal(key, initial string) *ui.Signal[string] {
+	if a.pluginConfigNumValSigs == nil {
+		a.pluginConfigNumValSigs = map[string]*ui.Signal[string]{}
+	}
+	sig := a.pluginConfigNumValSigs[key]
+	if sig == nil {
+		sig = ui.NewSignal(initial)
+		a.pluginConfigNumValSigs[key] = sig
+	}
+	return sig
+}
+
+func (a *nativeApp) pluginNumEditSignal(key string) *ui.Signal[bool] {
+	if a.pluginConfigNumEditSigs == nil {
+		a.pluginConfigNumEditSigs = map[string]*ui.Signal[bool]{}
+	}
+	sig := a.pluginConfigNumEditSigs[key]
+	if sig == nil {
+		initial := a.pluginConfigNumEdit != nil && a.pluginConfigNumEdit[key]
+		sig = ui.NewSignal(initial)
+		a.pluginConfigNumEditSigs[key] = sig
+	}
+	return sig
+}
+
+func (a *nativeApp) setPluginNumEditing(key string, editing bool) {
 	if editing {
-		done := false
-		commit := func() {
-			if done {
-				return
-			}
-			done = true
-			text := strings.TrimSpace(sig.Peek())
-			value, ok := petModFieldNumber(text, field)
-			if text == "" || !ok {
-				a.petPluginMessage = field.Label + " 请输入有效数字"
-			} else {
-				formatted := formatModNumber(field, value)
-				sig.Set(formatted)
-				if err := writeModOption(digest, modID, field.Key, formatted); err != nil {
-					a.petPluginMessage = "写入模组配置失败：" + err.Error()
-				} else {
-					a.petPluginMessage = ""
-				}
-			}
-			delete(a.pluginConfigNumEdit, key)
-			a.invalidate()
+		if a.pluginConfigNumEdit == nil {
+			a.pluginConfigNumEdit = map[string]bool{}
 		}
-		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			inp := ui.TextInput(sig)
-			inp.Label("数值输入 " + field.Label)
-			inp.Placeholder(formatModNumber(field, current))
-			inp.Style(
-				s.Width(96), s.Height(28), s.Padding(0, 8), s.FontSize(12.5), s.TextColor(a.pal.ink),
-				s.Background(a.pal.canvas), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Radius(7),
-			)
-			inp.AutoFocus()
-			inp.OnSubmit(commit)
-			inp.OnFocus(func(in bool) {
-				if !in {
-					commit()
+		a.pluginConfigNumEdit[key] = true
+	} else if a.pluginConfigNumEdit != nil {
+		delete(a.pluginConfigNumEdit, key)
+	}
+	sig := a.pluginNumEditSignal(key)
+	if sig.Peek() != editing {
+		sig.Set(editing)
+	}
+}
+
+func pluginNumberDisplayText(field petModField, raw string) string {
+	val, ok := petModFieldNumber(raw, field)
+	if !ok {
+		return raw
+	}
+	if field.Key == "protect_other_work_score" && val == 0 {
+		return "跟随达标线"
+	}
+	return formatModNumber(field, val)
+}
+
+func pluginNumberEditWidth(text string) float32 {
+	runes := len([]rune(strings.TrimSpace(text)))
+	w := float32(96)
+	if runes > 6 {
+		w = float32(runes)*8.5 + 36
+	}
+	if w > 168 {
+		w = 168
+	}
+	return w
+}
+
+func pluginConfigFieldHasDependents(fields []petModField, fieldKey string) bool {
+	for _, f := range fields {
+		if _, ok := f.When[fieldKey]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *nativeApp) pluginNumberStepper(digest, modID string, allFields []petModField, field petModField, raw string) {
+	current, _ := petModFieldNumber(raw, field)
+	formattedCurrent := formatModNumber(field, current)
+	key := digest + "|" + modID + "|" + field.Key
+	sig := a.pluginNumDraftSignal(key, formattedCurrent)
+	valSig := a.pluginNumValSignal(key, formattedCurrent)
+	editSig := a.pluginNumEditSignal(key)
+	if !editSig.Peek() && valSig.Peek() != formattedCurrent {
+		valSig.Set(formattedCurrent)
+	}
+
+	needFullRefreshAfterCommit := len(petModFieldPresets(field)) > 0 || pluginConfigFieldHasDependents(allFields, field.Key)
+
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		// 常驻胶囊外壳：复用全站 pillSizeMotion（280ms 低回弹物理弹簧，Width + Colors 平滑过渡），
+		// 通过局部 Signal 切换编辑/展示态，避免整页重建打断弹性伸缩，同时保持右侧推荐按钮稳态不乱飞。
+		ui.Box().Key("plugin-num-capsule:"+key).Label("数值胶囊 "+field.Label).Style(
+			s.Height(30), s.Radius(8), s.NoShrink(true),
+			s.Background(a.pal.canvas), s.BorderWidth(1),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Overflow(s.Clip),
+			ui.Animate(pillSizeMotion),
+			s.Dynamic(func() s.Attr {
+				if editSig.Get() {
+					return s.Of(
+						s.Width(pluginNumberEditWidth(sig.Get())),
+						s.BorderColor(a.pal.accent),
+					)
 				}
+				return s.Of(
+					s.MinWidth(56),
+					s.BorderColor(a.pal.line),
+				)
+			}),
+		).Children(func() {
+			ui.Dynamic(func() {
+				if editSig.Get() {
+					done := false
+					commit := func() {
+						if done {
+							return
+						}
+						done = true
+						text := strings.TrimSpace(sig.Peek())
+						value, ok := petModFieldNumber(text, field)
+						prevMsg := a.petPluginMessage
+						shouldInvalidate := false
+						if text == "" || !ok {
+							a.petPluginMessage = field.Label + " 请输入有效数字"
+							shouldInvalidate = true
+						} else {
+							formatted := formatModNumber(field, value)
+							prevVal := valSig.Peek()
+							sig.Set(formatted)
+							valSig.Set(formatted)
+							if err := writeModOption(digest, modID, field.Key, formatted); err != nil {
+								a.petPluginMessage = "写入模组配置失败：" + err.Error()
+								shouldInvalidate = true
+							} else {
+								a.petPluginMessage = ""
+								if prevMsg != "" || (needFullRefreshAfterCommit && formatted != prevVal) {
+									shouldInvalidate = true
+								}
+							}
+						}
+						a.setPluginNumEditing(key, false)
+						if shouldInvalidate {
+							a.invalidate()
+						}
+					}
+					inp := ui.TextInput(sig)
+					inp.Label("数值输入 " + field.Label)
+					inp.Placeholder(valSig.Peek())
+					inp.Style(
+						s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 9),
+						s.Background(s.Transparent), s.BorderWidth(0),
+						s.FontSize(12.5), s.TextColor(a.pal.ink),
+					)
+					inp.AutoFocus()
+					inp.OnSubmit(commit)
+					inp.OnFocus(func(in bool) {
+						if !in {
+							commit()
+						}
+					})
+					return
+				}
+				valueBtn := motionButton().Label(func() string {
+					return "修改 " + field.Label + "，当前 " + valSig.Get()
+				}).Style(
+					s.MinWidth(54), s.Height(s.Fill), s.Padding(0, 10), s.Radius(7), s.NoShrink(true),
+					s.Background(s.Transparent), s.Hover(s.Background(a.pal.accentSoft)),
+					s.Align(s.Center), s.Justify(s.Center),
+				).Children(func() {
+					ui.Text(func() string {
+						return pluginNumberDisplayText(field, valSig.Get())
+					}).Style(
+						s.FontSize(12.5), s.TextColor(a.pal.accent), s.NoWrap(true),
+					).ContentTransition(pillTextMorphMotion)
+				})
+				valueBtn.OnClick(func() {
+					sig.Set(valSig.Peek())
+					a.setPluginNumEditing(key, true)
+				})
 			})
 		})
-		return
-	}
-	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-		valueBtn := motionButton().Label("修改 "+field.Label+"，当前 "+formatModNumber(field, current)).Style(
-			s.MinWidth(32), s.Height(28), s.Padding(0, 7), s.Radius(7), s.NoShrink(true),
-			s.Background(s.Transparent), s.Hover(s.Background(a.pal.hover)), s.Align(s.Center), s.Justify(s.Center),
-		).Children(func() {
-			value := formatModNumber(field, current)
-			if field.Key == "protect_other_work_score" && current == 0 {
-				value = "跟随达标线"
-			}
-			ui.Text(value).Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
-		})
-		valueBtn.OnClick(func() {
-			sig.Set(formatModNumber(field, current))
-			if a.pluginConfigNumEdit == nil {
-				a.pluginConfigNumEdit = map[string]bool{}
-			}
-			a.pluginConfigNumEdit[key] = true
-			a.invalidate()
-		})
-		if field.Key == "work_min_score" && modID == captureResultsModID {
-			a.pluginScoreRecommendation(digest, modID, field, current, sig)
-		}
 	})
 }
 
-func (a *nativeApp) pluginScoreRecommendation(digest, modID string, field petModField, current float64, sig *ui.Signal[string]) {
+func (a *nativeApp) pluginScoreRecommendation(digest, modID string, field petModField, raw string) {
 	recommendation := readCaptureScoreRecommendation(digest)
 	dir, err := petPluginPackageDir(configRoot(), digest)
 	if err != nil {
@@ -1301,24 +1438,36 @@ func (a *nativeApp) pluginScoreRecommendation(digest, modID string, field petMod
 		ui.Text("等待世界等级读取后显示当前世界最高值").Style(s.FontSize(11), s.TextColor(a.pal.muted), s.NoWrap(true))
 		return
 	}
+	current, _ := petModFieldNumber(raw, field)
+	formattedCurrent := formatModNumber(field, current)
+	key := digest + "|" + modID + "|" + field.Key
+	sig := a.pluginNumDraftSignal(key, formattedCurrent)
+	valSig := a.pluginNumValSignal(key, formattedCurrent)
 	maximum := recommendation.Maximum
 	label := fmt.Sprintf("当前世界最高值 %d · 点击应用", maximum)
 	button := motionButton().Label(label).Style(
-		s.Height(26), s.Padding(0, 8), s.Radius(7), s.NoShrink(true),
-		s.Background(s.Transparent), s.Hover(s.Background(a.pal.accentSoft)),
+		s.Height(22), s.Padding(0, 8), s.Radius(999), s.NoShrink(true),
+		s.Background(a.pal.accentSoft), s.BorderWidth(1), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.30)),
+		s.Hover(s.Background(mixColor(a.pal.accent, a.pal.accentSoft, 0.10)), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.52))),
 		s.Align(s.Center), s.Justify(s.Center),
 	).Children(func() {
-		ui.Text(label).Style(s.FontSize(11.5), s.TextColor(a.pal.accent), s.NoWrap(true))
+		ui.Text(label).Style(s.FontSize(11), s.TextColor(a.pal.accent), s.NoWrap(true))
 	})
 	button.OnClick(func() {
 		text := strconv.Itoa(maximum)
+		prevMsg := a.petPluginMessage
 		sig.Set(text)
+		valSig.Set(text)
+		a.setPluginNumEditing(key, false)
 		if err := writeModOption(digest, modID, field.Key, text); err != nil {
 			a.petPluginMessage = "写入模组配置失败：" + err.Error()
-		} else {
-			a.petPluginMessage = ""
+			a.invalidate()
+			return
 		}
-		a.invalidate()
+		a.petPluginMessage = ""
+		if prevMsg != "" {
+			a.invalidate()
+		}
 	})
 }
 
