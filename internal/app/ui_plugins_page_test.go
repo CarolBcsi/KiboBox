@@ -63,7 +63,7 @@ func TestPluginsTopTabAndSettingsJump(t *testing.T) {
 func TestPluginsWorkbenchConditionalAndAdvancedFields(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	digest := strings.Repeat("99", 32)
-	modID := "ext.capture"
+	modID := captureResultsModID
 	descriptor := `{
 		"schema":1,
 		"actions_position":"top",
@@ -92,6 +92,18 @@ func TestPluginsWorkbenchConditionalAndAdvancedFields(t *testing.T) {
 	if err := os.WriteFile(statusPath, []byte(`{"schema":1,"pid":4242,"runtime":"ready","mods":[{"id":"`+modID+`","state":"active","message":"首领巡回中 3/12"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	resultDir := filepath.Join(dir, "runtime", "state", modID)
+	if err := os.MkdirAll(resultDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{
+		"result-1797933600-000001-000001.json": `{"schema":1,"id":"1797933600-000001-000001","mode":"work","job":11,"threshold":80,"state":"stopped","rows":[{"name":"嘻哈蝠","card":1000004,"score":79,"state":"released","detail":"已确认离库"}],"events":[{"detail":"服务器确认出卡"}]}`,
+		"result-1797933500-000001-000001.json": `{"schema":1,"id":"1797933500-000001-000001","mode":"nearby","state":"completed","rows":[]}`,
+	} {
+		if err := os.WriteFile(filepath.Join(resultDir, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	app := newNativeApp(buildInfo{}, false)
 	app.settings.PetPluginPackage = digest
@@ -105,11 +117,42 @@ func TestPluginsWorkbenchConditionalAndAdvancedFields(t *testing.T) {
 	}, 1180, 900)
 	tt.Frame()
 
-	for _, want := range []string{"外部模组", "首领巡回中 3/12", "开始星结 / 巡回", "停止", "第一步 · 选择玩法"} {
+	for _, want := range []string{"外部模组", "运行中", "开始星结 / 巡回", "停止", "第一步 · 选择玩法"} {
 		if !tt.HasText(want) {
 			t.Fatalf("缺少工作台内容：%s", want)
 		}
 	}
+	if tt.HasText("首领巡回中 3/12") {
+		t.Fatal("状态栏不应展示插件内部进度")
+	}
+	const resultRow = "嘻哈蝠 · 闪耀 · 79 分 · 已放生 · 已确认离库"
+	if !tt.HasText("锻造 ≥80 · 已停止 · 已抓 1 · 达标 0 · 保护保留 0 · 已放生 1") || tt.HasText(resultRow) {
+		t.Fatal("收起时只应显示本轮汇总")
+	}
+	if err := tt.Click("查看详情 ▸"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(resultRow) {
+		t.Fatal("展开后应显示已停止轮次的逐只结果")
+	}
+	for _, step := range []struct{ button, want string }{
+		{"过程记录", "服务器确认出卡"},
+		{"查看上一轮", "附近星结 · 已完成 · 已抓 0 · 保护保留 0 · 已放生 0"},
+		{"返回本轮", "服务器确认出卡"},
+	} {
+		if err := tt.Click(step.button); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !tt.HasText(step.want) {
+			t.Fatalf("点击 %s 后没有显示 %s", step.button, step.want)
+		}
+	}
+	if err := tt.Click("收起详情 ▾"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	// 默认 mode=nearby 时，boss 专属选项与高级项均应隐藏
 	if tt.HasText("击杀普通首领刷新") {
 		t.Fatal("nearby 模式下不应展示 boss 专属字段")
@@ -438,7 +481,3 @@ func TestPluginsWorkbenchChecklistCollapsibleToggleGroups(t *testing.T) {
 		t.Fatalf("关闭大类开关后选项错误: cat_plants=%q selected_items=%q", opts["cat_plants"], opts["selected_items"])
 	}
 }
-
-
-
-

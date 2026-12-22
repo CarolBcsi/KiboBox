@@ -130,6 +130,8 @@ func modStateLabel(state string, enabled bool) string {
 		return "待命"
 	case "starting":
 		return "启动中"
+	case "loading":
+		return "加载中"
 	case "retrying":
 		return "重试中"
 	case "waiting_world":
@@ -165,6 +167,27 @@ func modStateLabel(state string, enabled bool) string {
 		return "等待游戏"
 	}
 	return "已停用"
+}
+
+func modStatusDetail(rt petModRuntime) string {
+	message := strings.TrimSpace(rt.Message)
+	switch rt.State {
+	case "error", "failed", "blocked", "stop_failed":
+		if message == "" {
+			return "请点击顶部「日志目录」查看详情"
+		}
+		return message
+	case "starting", "loading", "retrying", "waiting_world", "waiting_bridge", "paused":
+		return message
+	case "running", "active", "idle", "hidden":
+		// 部分旧模组在正常状态中上报独立的加载或异常提示。
+		for _, prefix := range []string{"等待", "加载", "正在加载", "运行异常", "加载失败", "初始化失败"} {
+			if strings.HasPrefix(message, prefix) {
+				return message
+			}
+		}
+	}
+	return ""
 }
 
 // pluginRuntimeInfo 缓存运行时状态一秒，避免每帧读 status.json。
@@ -348,9 +371,15 @@ func (a *nativeApp) ensurePluginModPoll() {
 				}
 				for _, id := range ids {
 					mod := info.Mods[id]
-					b.WriteString(id + "=" + mod.State + "|" + mod.Message + ";")
+					b.WriteString(id + "=" + mod.State + "|" + modStatusDetail(mod) + ";")
+					if pinned, ok := petModPinnedState(mod); ok {
+						fmt.Fprintf(&b, "pinned=%t;", pinned)
+					}
 				}
 				if onPluginsPage && a.pluginSelectedModID != "" {
+					if a.pluginSelectedModID == captureResultsModID {
+						b.WriteString(captureResultsStamp(a.settings.PetPluginPackage))
+					}
 					if stamp := pluginChecklistSourceStamp(a.settings.PetPluginPackage, a.pluginSelectedModID); stamp != "" {
 						b.WriteString("cl=" + stamp + ";")
 					}
@@ -811,7 +840,7 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 							fg = s.Hex("#ffffff")
 							hoverBg = a.pal.accent
 						}
-						btn := motionButton().Label(label + " " + option.Label).Style(
+						btn := motionButton().Label(label+" "+option.Label).Style(
 							s.Height(28), s.Padding(0, 12), s.Radius(14), s.NoShrink(true),
 							s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
 							s.Hover(s.Background(hoverBg)), s.Align(s.Center), s.Justify(s.Center),
@@ -978,7 +1007,7 @@ func (a *nativeApp) pluginSelectDropdown(digest, modID string, field petModField
 	if !active {
 		triggerAttrs = append(triggerAttrs, s.Hover(s.Background(a.pal.hover)))
 	}
-	trigger := motionButton().Style(triggerAttrs...).Label("下拉选择 "+label).Children(func() {
+	trigger := motionButton().Style(triggerAttrs...).Label("下拉选择 " + label).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
 			tAttrs := []s.Attr{s.FontSize(12.5), s.TextColor(textColor), s.Grow(1), s.MinWidth(0), s.Ellipsis(curLabel), s.NoWrap(true)}
 			if active {
@@ -1012,7 +1041,7 @@ func (a *nativeApp) pluginSelectDropdown(digest, modID string, field petModField
 			}
 		}
 		if next {
-			a.scrollState("popover:" + openKey).ScrollTo(0, 0)
+			a.scrollState("popover:"+openKey).ScrollTo(0, 0)
 			a.prepareAnchoredPopover(popLayout, trigger, panelW, estPanelH)
 		}
 		open.Set(next)
@@ -1059,7 +1088,7 @@ func (a *nativeApp) pluginSelectDropdown(digest, modID string, field petModField
 							} else {
 								rowAttrs = append(rowAttrs, s.Hover(s.Background(a.pal.hover)))
 							}
-							row := ui.ButtonBase().Label(label+" "+option.Label).Style(rowAttrs...).Children(func() {
+							row := ui.ButtonBase().Label(label + " " + option.Label).Style(rowAttrs...).Children(func() {
 								a.petSelectDot(selected)
 								ui.Text(option.Label).Style(optTextAttrs...)
 							})

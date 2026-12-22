@@ -81,7 +81,7 @@ func (a *nativeApp) modStateColor(state string, enabled bool) s.Color {
 			return s.Hex("#22a06b")
 		}
 		return a.pal.muted
-	case "starting", "retrying", "waiting_world", "waiting_bridge", "paused":
+	case "starting", "loading", "retrying", "waiting_world", "waiting_bridge", "paused":
 		if enabled {
 			return s.Hex("#c57d18")
 		}
@@ -207,7 +207,6 @@ func (a *nativeApp) pluginsPageHeader(digest string, manifest petPluginManifest,
 			subParts = append(subParts, "上次同步 "+ts)
 		}
 	}
-
 
 	// 收集已探寻/配置有效的区服，用于顶栏展示当前指向与一键互斥切服。
 	gameDirs, activeRegion := a.petGameDirs()
@@ -594,6 +593,9 @@ func (a *nativeApp) pluginsDetailPanel(digest string, taken bool, item petModInf
 				s.Width(s.Fill), s.Gap(12),
 				a.pluginDetailSlideStyle(),
 			).Children(func() {
+				if item.ID == captureResultsModID {
+					a.pluginCaptureResults(digest, info.GameLive)
+				}
 				if !a.settings.PetPluginEnabled {
 					a.pluginsDetailDisabledState(
 						"插件总开关未开启",
@@ -690,19 +692,9 @@ func (a *nativeApp) pluginsDetailHeader(digest string, item petModInfo, rt petMo
 		}
 
 		// 第三行：实时运行状态条（开启状态下常驻展示）
-		if a.settings.PetPluginEnabled && running {
-			dotColor := a.modStateColor(rt.State, running)
-			liveMsg := strings.TrimSpace(rt.Message)
-			if liveMsg == "" {
-				switch {
-				case rt.State == "failed" || rt.State == "stop_failed":
-					liveMsg = "运行异常，请点击顶部「日志目录」查看详情"
-				case running && rt.State == "active":
-					liveMsg = "模组已在游戏内正常运行"
-				default:
-					liveMsg = "等待游戏运行并进入大世界…"
-				}
-			}
+		if a.settings.PetPluginEnabled && (running || modStatusDetail(rt) != "") {
+			dotColor := a.modStateColor(rt.State, running || modStatusDetail(rt) != "")
+			liveMsg := modStatusDetail(rt)
 			ui.Row().Style(
 				s.Width(s.Fill), s.Padding(8, 12), s.Radius(10),
 				s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
@@ -710,8 +702,11 @@ func (a *nativeApp) pluginsDetailHeader(digest string, item petModInfo, rt petMo
 			).Children(func() {
 				ui.Box().Style(s.Width(8), s.Height(8), s.Radius(999), s.NoShrink(true), s.Background(dotColor))
 				ui.Text(stateText).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
-				ui.Text("·").Style(s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
-				ui.Text(liveMsg).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Grow(1), s.MinWidth(0), s.LineHeight(1.4))
+				if liveMsg != "" && liveMsg != stateText {
+					ui.Text("·").Style(s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
+					ui.Text(liveMsg).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.MinWidth(0), s.LineHeight(1.4))
+				}
+				ui.Box().Style(s.Grow(1))
 				if item.ID == seedKeeperModID {
 					jumpBtn := motionButton().Label("前往烹饪-种子").Style(
 						s.Height(24), s.Padding(0, 10), s.Radius(999), s.NoShrink(true),

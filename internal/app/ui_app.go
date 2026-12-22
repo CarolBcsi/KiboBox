@@ -454,6 +454,9 @@ type nativeApp struct {
 	pluginConfigNumSigs   map[string]*ui.Signal[string]
 	pluginConfigNumEdit      map[string]bool
 	pluginConfigAdvOpen      map[string]bool
+	pluginCaptureResultOpen  bool
+	pluginCaptureHistory     bool
+	pluginCaptureProcess     bool
 	pluginChecklistQuery     map[string]string
 	pluginChecklistCollapsed map[string]bool
 	pluginSelectedModID      string
