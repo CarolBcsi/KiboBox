@@ -306,6 +306,7 @@ func (a *nativeApp) weeklyModal() {
 			s.Padding(0),
 			s.Background(s.RGBA(0, 0, 0, 0)),
 			s.BorderWidth(0),
+			s.Origin(0.5, 0),
 			ui.Animate(settingsGrowMotion),
 			s.Enter(
 				s.Translate(a.weeklyShiftX, a.weeklyShiftY),

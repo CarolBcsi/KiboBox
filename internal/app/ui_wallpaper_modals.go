@@ -12,10 +12,32 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *nativeApp) openWallpaperPacksModal() {
+const (
+	wallpaperPacksModalW    float32 = 680
+	wallpaperPacksModalH    float32 = 630
+	wallpaperSettingsModalW float32 = 540
+	wallpaperSettingsModalH float32 = 520
+)
+
+func (a *nativeApp) openWallpaperPacksModal(anchors ...ui.Element) {
 	ws := &a.wallpaperState
 	ws.engines = wallpaper.AllEngineStatuses()
 	ws.installed = wallpaper.LoadInstalledPacks(wallpaper.DefaultWallpapersDir())
+	anchor := ws.packsAnchor
+	if len(anchors) > 0 {
+		anchor = anchors[0]
+	}
+	tw, th := wallpaperPacksModalW, wallpaperPacksModalH
+	if a.win != nil {
+		w, h := a.win.ContentSize()
+		if w > 0 {
+			tw = min32(wallpaperPacksModalW, max32(float32(w)-48, 360))
+		}
+		if h > 0 {
+			th = min32(wallpaperPacksModalH, max32(float32(h)-72, 380))
+		}
+	}
+	a.prepareDialogGrow(&ws.packsGrow, anchor, tw, th)
 	ws.packsOpen.Set(true)
 	a.invalidate()
 	if ws.manifest == nil && !ws.manifestLoading {
@@ -23,10 +45,25 @@ func (a *nativeApp) openWallpaperPacksModal() {
 	}
 }
 
-func (a *nativeApp) openWallpaperSettingsModal() {
+func (a *nativeApp) openWallpaperSettingsModal(anchors ...ui.Element) {
 	ws := &a.wallpaperState
 	ws.monitors, _ = wallpaper.ListMonitors()
 	ws.dirInput.Set(strings.TrimSpace(a.settings.WallpaperDir))
+	anchor := ws.settingsAnchor
+	if len(anchors) > 0 {
+		anchor = anchors[0]
+	}
+	tw, th := wallpaperSettingsModalW, wallpaperSettingsModalH
+	if a.win != nil {
+		w, h := a.win.ContentSize()
+		if w > 0 {
+			tw = min32(wallpaperSettingsModalW, max32(float32(w)-48, 360))
+		}
+		if h > 0 {
+			th = min32(wallpaperSettingsModalH, max32(float32(h)-72, 360))
+		}
+	}
+	a.prepareDialogGrow(&ws.settingsGrow, anchor, tw, th)
 	ws.settingsOpen.Set(true)
 	a.invalidate()
 }
@@ -198,15 +235,21 @@ func (a *nativeApp) uninstallWallpaperPack(pack wallpaper.PackInfo) {
 
 func (a *nativeApp) wallpaperPacksModal() {
 	ws := &a.wallpaperState
-	a.mountedDialog(ws.packsOpen, func(panel ui.Element) {
-		panel.Style(
-			s.Width(680),
-			s.MaxHeight(720),
-			s.Radius(radiusDialog),
-			s.Background(a.pal.paper),
-			s.BorderWidth(1), s.BorderColor(a.pal.line),
-			s.Overflow(s.Clip),
-		).Children(func() {
+	winSize := ui.Current().Size()
+	panelW := func() float32 {
+		if w := winSize.Get().Width; w > 0 {
+			return min32(wallpaperPacksModalW, max32(w-48, 360))
+		}
+		return wallpaperPacksModalW
+	}
+	panelH := func() float32 {
+		if h := winSize.Get().Height; h > 0 {
+			return min32(wallpaperPacksModalH, max32(h-72, 380))
+		}
+		return wallpaperPacksModalH
+	}
+	a.anchoredDialog(ws.packsOpen, &ws.packsGrow, radiusDialog, panelW, panelH, func(panel ui.Element) {
+		panel.Children(func() {
 			// 顶栏
 			ui.Row().Style(
 				s.Width(s.Fill),
@@ -214,6 +257,7 @@ func (a *nativeApp) wallpaperPacksModal() {
 				s.Align(s.Center),
 				s.Justify(s.SpaceBetween),
 				s.Gap(12),
+				s.NoShrink(true),
 			).Children(func() {
 				ui.Column().Style(s.Gap(2)).Children(func() {
 					ui.Text("壁纸包与渲染引擎管理").Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(a.pal.ink))
@@ -237,10 +281,10 @@ func (a *nativeApp) wallpaperPacksModal() {
 				})
 			})
 
-			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.line))
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.line), s.NoShrink(true))
 
 			// 滚动主体
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(560)).Children(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(16, 20, 22, 20), s.Gap(16)).Children(func() {
 					a.wallpaperEnginesSection()
 					ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.line))
@@ -479,26 +523,35 @@ func (a *nativeApp) wallpaperProgressBar(p wallpaper.DownloadProgress) {
 
 func (a *nativeApp) wallpaperSettingsModal() {
 	ws := &a.wallpaperState
-	a.mountedDialog(ws.settingsOpen, func(panel ui.Element) {
-		panel.Style(
-			s.Width(540),
-			s.Radius(radiusDialog),
-			s.Background(a.pal.paper),
-			s.BorderWidth(1), s.BorderColor(a.pal.line),
-			s.Overflow(s.Clip),
-		).Children(func() {
+	winSize := ui.Current().Size()
+	panelW := func() float32 {
+		if w := winSize.Get().Width; w > 0 {
+			return min32(wallpaperSettingsModalW, max32(w-48, 360))
+		}
+		return wallpaperSettingsModalW
+	}
+	panelH := func() float32 {
+		if h := winSize.Get().Height; h > 0 {
+			return min32(wallpaperSettingsModalH, max32(h-72, 360))
+		}
+		return wallpaperSettingsModalH
+	}
+	a.anchoredDialog(ws.settingsOpen, &ws.settingsGrow, radiusDialog, panelW, panelH, func(panel ui.Element) {
+		panel.Children(func() {
 			// 顶栏
 			ui.Row().Style(
 				s.Width(s.Fill), s.Padding(16, 20),
 				s.Align(s.Center), s.Justify(s.SpaceBetween),
+				s.NoShrink(true),
 			).Children(func() {
 				ui.Text("壁纸设置").Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(a.pal.ink))
 				a.detailCloseButton(func() { ws.settingsOpen.Set(false) })
 			})
 
-			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.line))
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(a.pal.line), s.NoShrink(true))
 
-			ui.Column().Style(s.Width(s.Fill), s.Padding(18, 20, 22, 20), s.Gap(16)).Children(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(18, 20, 22, 20), s.Gap(16)).Children(func() {
 				// 1. 目标显示器选择
 				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
@@ -607,6 +660,7 @@ func (a *nativeApp) wallpaperSettingsModal() {
 
 				// 5. 托盘驻留说明
 				a.notice("开启壁纸时，点击主窗口关闭按钮将自动隐藏到系统托盘以保持壁纸运行；右键托盘图标可随时暂停/恢复壁纸或彻底退出软件。")
+				})
 			})
 		})
 	})

@@ -396,8 +396,10 @@ func (a *nativeApp) computeTopGroupPopoverLayout(originAnchor ui.Element, panelW
 		px = 8
 	}
 	py = originBounds.Y + originBounds.H + 6
+	// 配合 panel 的 s.Origin(0.5, 0)（顶边中点为缩放原点）：起点严格锁在胶囊按钮顶边中点，
+	// 不再依赖预估 panelH，彻底消除自适应高度导致的起点上下漂移。
 	shiftX = (originBounds.X + originBounds.W/2) - (px + panelW/2)
-	shiftY = (originBounds.Y + originBounds.H/2) - (py + panelH/2)
+	shiftY = originBounds.Y - py
 	rawScale := min32(originBounds.W/panelW, originBounds.H/panelH)
 	scale = min32(max32(rawScale, 0.06), 1)
 	return px, py, shiftX, shiftY, scale
@@ -483,6 +485,7 @@ func (a *nativeApp) staminaModal() {
 			s.Padding(0),
 			s.Background(s.RGBA(0, 0, 0, 0)),
 			s.BorderWidth(0),
+			s.Origin(0.5, 0),
 			ui.Animate(settingsGrowMotion),
 			s.Enter(
 				s.Translate(a.staminaShiftX, a.staminaShiftY),

@@ -38,9 +38,13 @@ type nativeWallpaperState struct {
 	query    string
 	scanning bool
 
-	packsOpen    *ui.Signal[bool]
-	settingsOpen *ui.Signal[bool]
-	dirInput     *ui.Signal[string]
+	packsOpen      *ui.Signal[bool]
+	packsAnchor    ui.Element
+	packsGrow      dialogGrowAnchor
+	settingsOpen   *ui.Signal[bool]
+	settingsAnchor ui.Element
+	settingsGrow   dialogGrowAnchor
+	dirInput       *ui.Signal[string]
 
 	manifest        *wallpaper.Manifest
 	manifestLoading bool
@@ -660,34 +664,40 @@ func (a *nativeApp) wallpaperTopControlBar(st wallpaper.Status, active bool) {
 			})
 
 			// 壁纸包管理按钮
-			motionButton().Style(
+			var packsBtn ui.Element
+			packsBtn = motionButton().Style(
 				s.Padding(7, 13),
 				s.Radius(radiusControl),
 				s.Background(a.pal.accentSoft),
 				s.BorderWidth(1), s.BorderColor(a.pal.accent),
 				s.Cursor(s.CursorPointer),
 				s.Hover(s.Background(a.pal.hover)),
-			).OnClick(func() {
-				a.openWallpaperPacksModal()
-			}).Children(func() {
+			).Children(func() {
 				ui.Text("壁纸包管理").Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent))
+			})
+			a.wallpaperState.packsAnchor = packsBtn
+			packsBtn.OnClick(func() {
+				a.openWallpaperPacksModal(packsBtn)
 			})
 
 			// 壁纸设置按钮
-			motionButton().Style(
+			var settingsBtn ui.Element
+			settingsBtn = motionButton().Style(
 				s.Padding(7, 11),
 				s.Radius(radiusControl),
 				s.Background(a.pal.surface),
 				s.BorderWidth(1), s.BorderColor(a.pal.line),
 				s.Cursor(s.CursorPointer),
 				s.Hover(s.Background(a.pal.hover)),
-			).OnClick(func() {
-				a.openWallpaperSettingsModal()
-			}).Children(func() {
+			).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
 					ui.Icon(iconGear).Style(s.Width(14), s.Height(14), s.TextColor(a.pal.muted))
 					ui.Text("设置").Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
 				})
+			})
+			a.wallpaperState.settingsAnchor = settingsBtn
+			settingsBtn.OnClick(func() {
+				a.openWallpaperSettingsModal(settingsBtn)
 			})
 
 			// 电源总开关
@@ -777,26 +787,30 @@ func (a *nativeApp) wallpaperEmptyGuideBanner() {
 			)
 		})
 		ui.Row().Style(s.Gap(8), s.NoShrink(true)).Children(func() {
-			motionButton().Style(
+			var dlBtn ui.Element
+			dlBtn = motionButton().Style(
 				s.Padding(7, 14),
 				s.Radius(radiusControl),
 				s.Background(a.pal.accentFill),
 				s.Cursor(s.CursorPointer),
-			).OnClick(func() {
-				a.openWallpaperPacksModal()
-			}).Children(func() {
+			).Children(func() {
 				ui.Text("下载壁纸包").Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(s.Hex("#ffffff")))
 			})
-			motionButton().Style(
+			dlBtn.OnClick(func() {
+				a.openWallpaperPacksModal(dlBtn)
+			})
+			var dirBtn ui.Element
+			dirBtn = motionButton().Style(
 				s.Padding(7, 12),
 				s.Radius(radiusControl),
 				s.Background(a.pal.paper),
 				s.BorderWidth(1), s.BorderColor(a.pal.line),
 				s.Cursor(s.CursorPointer),
-			).OnClick(func() {
-				a.openWallpaperSettingsModal()
-			}).Children(func() {
+			).Children(func() {
 				ui.Text("指定本地目录").Style(s.FontSize(12.5), s.TextColor(a.pal.ink))
+			})
+			dirBtn.OnClick(func() {
+				a.openWallpaperSettingsModal(dirBtn)
 			})
 		})
 	})

@@ -504,6 +504,7 @@ type nativeApp struct {
 	currentSwitchKey      string
 	settingsError         string
 	settingsAnchor        ui.Element
+	settingsGrow          dialogGrowAnchor
 	settingsShiftX        float32
 	settingsShiftY        float32
 	settingsScale         float32

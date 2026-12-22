@@ -75,19 +75,17 @@ func (a *nativeApp) openSettings() {
 	a.settingsSpotlight = ""
 	a.loadReleaseDraft(a.releaseConfig)
 	a.settingsError = ""
-	a.settingsShiftX, a.settingsShiftY, a.settingsScale = 0, 0, 1
-	// 从齿轮按钮长出：按钮中心到弹窗中心的距离就是起始位移，按钮尺寸
-	// 和面板尺寸的比值是起始缩放，最低按 main 夹到 0.06。
+	targetW, targetH := float32(settingsPanelWidth), float32(settingsPanelHeight)
 	if a.win != nil {
 		width, height := a.win.ContentSize()
-		bounds := a.settingsAnchor.Bounds()
-		if width > 0 && height > 0 && bounds.W > 0 && bounds.H > 0 {
-			a.settingsShiftX = bounds.X + bounds.W/2 - float32(width)/2
-			a.settingsShiftY = bounds.Y + bounds.H/2 - float32(height)/2
-			scale := min32(bounds.W/settingsPanelWidth, bounds.H/settingsPanelHeight)
-			a.settingsScale = min32(max32(scale, 0.06), 1)
+		if width > 0 {
+			targetW = min32(settingsPanelWidth, max32(float32(width)-48, 360))
+		}
+		if height > 0 {
+			targetH = max32(float32(height)-72, 420)
 		}
 	}
+	a.prepareDialogGrow(&a.settingsGrow, a.settingsAnchor, targetW, targetH)
 	a.scrollState("settings-content").ScrollTo(0, 0)
 	a.settingsOpen.Set(true)
 	if !a.settings.DataSyncNoticeShown {
@@ -197,57 +195,27 @@ func (a *nativeApp) settingsModal() {
 		}
 		return settingsPanelHeight
 	}
-	ui.DialogBase(a.settingsOpen, func(backdrop, panel ui.Element) {
-		a.styleGlassDialogBackdrop(backdrop)
-		panel.Style(mygostyle.Width(panelW), mygostyle.Height(panelH), mygostyle.MaxWidth(settingsPanelWidth),
-			mygostyle.Padding(0), mygostyle.Background(mygostyle.RGBA(0, 0, 0, 0)), mygostyle.BorderWidth(0),
-			ui.Animate(settingsGrowMotion),
-			mygostyle.Enter(
-				mygostyle.Translate(a.settingsShiftX, a.settingsShiftY),
-				mygostyle.Scale(a.settingsScale),
-			),
-			mygostyle.Exit(
-				mygostyle.Translate(a.settingsShiftX, a.settingsShiftY),
-				mygostyle.Scale(a.settingsScale),
-			))
+	a.anchoredDialog(a.settingsOpen, &a.settingsGrow, 20, panelW, panelH, func(panel ui.Element) {
 		panel.Children(func() {
-			// 玻璃外壳与淡入缓存容器放在 Dynamic 之外，防止后台刷新或弹窗内操作重建离屏缓存并重播淡入动画。
-			shell := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill))
-			a.applyGlassDialogSurface(shell, 20).Children(func() {
-				// 参照 Cloudy scalingBody：GPU 缓存子树 + 错峰淡入（展开时玻璃先滑出，
-				// 随后内容柔顺浮现；关闭时内容先淡出，纯净玻璃片干脆缩回齿轮）。
-				ui.Column().Style(
-					mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill),
-					ui.Animate(settingsBodyFadeMotion),
-					mygostyle.Enter(mygostyle.Opacity(0)),
-					mygostyle.Exit(mygostyle.Opacity(0)),
-				).Cache().Children(func() {
-					ui.Dynamic(func() {
-						_ = a.rev.Get()
-						ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill)).Children(func() {
-							ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(66), mygostyle.NoShrink(true),
-								mygostyle.Padding(0, 20), mygostyle.Gap(14), mygostyle.Align(mygostyle.Center),
-								mygostyle.BorderWidth(0, 0, 1, 0), mygostyle.BorderColor(a.pal.line)).Children(func() {
-								ui.Text("设置").Style(mygostyle.FontSize(22), mygostyle.FontWeight(mygostyle.Bold))
-								ui.Box().Style(mygostyle.Grow(1))
-								a.settingsSearchField()
-								a.settingsCloseButton()
-							})
-							ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinHeight(0),
-								mygostyle.Align(mygostyle.Stretch)).Children(func() {
-								a.settingsSidebar()
-								ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(0)).Children(func() {
-									ui.ScrollView().TrackScroll(a.scrollState("settings-content")).
-										Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(0), mygostyle.Padding(22, 24, 20, 24)).Children(func() {
-										ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(10)).Children(a.settingsPages)
-									})
-									if a.releaseDraftDirty() {
-										a.settingsReleaseFooter()
-									}
-								})
-							})
-						})
+			ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(66), mygostyle.NoShrink(true),
+				mygostyle.Padding(0, 20), mygostyle.Gap(14), mygostyle.Align(mygostyle.Center),
+				mygostyle.BorderWidth(0, 0, 1, 0), mygostyle.BorderColor(a.pal.line)).Children(func() {
+				ui.Text("设置").Style(mygostyle.FontSize(22), mygostyle.FontWeight(mygostyle.Bold))
+				ui.Box().Style(mygostyle.Grow(1))
+				a.settingsSearchField()
+				a.settingsCloseButton()
+			})
+			ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinHeight(0),
+				mygostyle.Align(mygostyle.Stretch)).Children(func() {
+				a.settingsSidebar()
+				ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(0)).Children(func() {
+					ui.ScrollView().TrackScroll(a.scrollState("settings-content")).
+						Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(0), mygostyle.Padding(22, 24, 20, 24)).Children(func() {
+						ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(10)).Children(a.settingsPages)
 					})
+					if a.releaseDraftDirty() {
+						a.settingsReleaseFooter()
+					}
 				})
 			})
 		})

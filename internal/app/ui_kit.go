@@ -298,11 +298,16 @@ func styleDialogPanelMotion(panel ui.Element) {
 	)
 }
 
-// dialogGrowAnchor 记录 iOS 风格「从按钮展开/缩回按钮」的锚点几何参数。
+// dialogGrowAnchor 记录 iOS 风格「从按钮真实形状形变展开/缩回按钮」的锚点几何参数。
 type dialogGrowAnchor struct {
-	shiftX float32
-	shiftY float32
-	scale  float32
+	shiftX  float32
+	shiftY  float32
+	scale   float32
+	originW float32
+	originH float32
+	originR float32
+	hasRect bool
+	morph   *ui.Animated
 }
 
 var (
@@ -325,6 +330,7 @@ func (a *nativeApp) prepareDialogGrow(g *dialogGrowAnchor, anchor ui.Element, pa
 		return
 	}
 	g.shiftX, g.shiftY, g.scale = 0, 0, 0.94
+	g.originW, g.originH, g.originR, g.hasRect = 0, 0, 0, false
 	if a.win == nil || panelW <= 0 || panelH <= 0 {
 		return
 	}
@@ -333,6 +339,10 @@ func (a *nativeApp) prepareDialogGrow(g *dialogGrowAnchor, anchor ui.Element, pa
 	if width > 0 && height > 0 && bounds.W > 0 && bounds.H > 0 {
 		g.shiftX = bounds.X + bounds.W/2 - float32(width)/2
 		g.shiftY = bounds.Y + bounds.H/2 - float32(height)/2
+		g.originW = bounds.W
+		g.originH = bounds.H
+		g.originR = min32(bounds.H/2, 14)
+		g.hasRect = true
 		scale := min32(bounds.W/panelW, bounds.H/panelH)
 		g.scale = min32(max32(scale, 0.08), 1)
 	}
@@ -349,18 +359,53 @@ func (a *nativeApp) anchoredDialogUncached(open *ui.Signal[bool], g *dialogGrowA
 }
 
 func (a *nativeApp) anchoredDialogWithCache(open *ui.Signal[bool], g *dialogGrowAnchor, radius float32, panelW, panelH func() float32, cacheBody bool, render func(panel ui.Element)) {
+	if g != nil && g.morph == nil {
+		g.morph = ui.NewAnimated(0, ui.Animation{
+			Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.08},
+		})
+	}
+	if g != nil && g.morph != nil {
+		ui.Effect(func() {
+			if open.Get() {
+				g.morph.Jump(0)
+				g.morph.Set(1)
+			} else {
+				cur := g.morph.Get()
+				if cur > 0.001 {
+					g.morph.Play([]ui.Keyframe{
+						{At: 0, Value: cur},
+						{At: 240 * time.Millisecond, Value: 0, Ease: ui.CubicBezier(.32, 0, .2, 1)},
+					})
+				}
+			}
+		})
+	}
+
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
 		a.styleGlassDialogBackdrop(backdrop)
+		canMorph := g != nil && g.hasRect && g.morph != nil && panelW != nil && panelH != nil
 		scale := float32(0.94)
 		var shiftX, shiftY float32
 		if g != nil && g.scale > 0 {
 			shiftX, shiftY, scale = g.shiftX, g.shiftY, g.scale
 		}
+
 		attrs := []s.Attr{
 			s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0),
 			ui.Animate(iosDialogGrowMotion),
-			s.Enter(s.Translate(shiftX, shiftY), s.Scale(scale)),
-			s.Exit(s.Translate(shiftX, shiftY), s.Scale(scale)),
+		}
+		if canMorph {
+			// iOS 容器形变模式：外层只负责中心轨迹平移，真实宽高与圆角由玻璃外壳独立弹簧形变。
+			attrs = append(attrs,
+				s.Align(s.Center), s.Justify(s.Center),
+				s.Enter(s.Translate(shiftX, shiftY)),
+				s.Exit(s.Translate(shiftX, shiftY)),
+			)
+		} else {
+			attrs = append(attrs,
+				s.Enter(s.Translate(shiftX, shiftY), s.Scale(scale)),
+				s.Exit(s.Translate(shiftX, shiftY), s.Scale(scale)),
+			)
 		}
 		if panelW != nil {
 			attrs = append(attrs, s.Width(panelW))
@@ -368,6 +413,7 @@ func (a *nativeApp) anchoredDialogWithCache(open *ui.Signal[bool], g *dialogGrow
 		if panelH != nil {
 			attrs = append(attrs, s.Height(panelH))
 		}
+
 		panel.Style(attrs...).Children(func() {
 			shellAttrs := []s.Attr{}
 			bodyAttrs := []s.Attr{
@@ -375,16 +421,49 @@ func (a *nativeApp) anchoredDialogWithCache(open *ui.Signal[bool], g *dialogGrow
 				s.Enter(s.Opacity(0)),
 				s.Exit(s.Opacity(0)),
 			}
-			if panelW != nil {
-				shellAttrs = append(shellAttrs, s.Width(s.Fill))
-				bodyAttrs = append(bodyAttrs, s.Width(s.Fill))
+			if canMorph {
+				shellAttrs = append(shellAttrs, s.Align(s.Center), s.Justify(s.Center))
+				// 内容层锁定目标尺寸 + NoShrink，避免外壳从按钮形变到卡片期间触发内部文字重排抖动。
+				bodyAttrs = append(bodyAttrs, s.Width(panelW), s.Height(panelH), s.NoShrink(true))
+			} else {
+				if panelW != nil {
+					shellAttrs = append(shellAttrs, s.Width(s.Fill))
+					bodyAttrs = append(bodyAttrs, s.Width(s.Fill))
+				}
+				if panelH != nil {
+					shellAttrs = append(shellAttrs, s.Height(s.Fill))
+					bodyAttrs = append(bodyAttrs, s.Height(s.Fill))
+				}
 			}
-			if panelH != nil {
-				shellAttrs = append(shellAttrs, s.Height(s.Fill))
-				bodyAttrs = append(bodyAttrs, s.Height(s.Fill))
-			}
+
 			shell := ui.Column().Style(shellAttrs...)
-			a.applyGlassDialogSurface(shell, radius).Children(func() {
+			shell = a.applyGlassDialogSurface(shell, radius)
+			if canMorph {
+				originW, originH, originR := g.originW, g.originH, g.originR
+				morph := g.morph
+				shell = shell.Style(s.Dynamic(func() s.Attr {
+					p := morph.Get()
+					if p < 0 {
+						p = 0
+					}
+					tw, th := panelW(), panelH()
+					w := originW + (tw-originW)*p
+					h := originH + (th-originH)*p
+					if w < 1 {
+						w = 1
+					}
+					if h < 1 {
+						h = 1
+					}
+					r := originR + (radius-originR)*p
+					if r < 0 {
+						r = 0
+					}
+					return s.Of(s.Width(w), s.Height(h), s.Radius(r))
+				}))
+			}
+
+			shell.Children(func() {
 				// 玻璃外壳与淡入容器放在 Dynamic 之外，防止弹窗内点击选项触发 invalidate 时重播入场动画。
 				body := ui.Column().Style(bodyAttrs...)
 				if cacheBody {
