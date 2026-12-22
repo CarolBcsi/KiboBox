@@ -54,7 +54,7 @@ func (a *nativeApp) buildTrayMenu() *mygo.Menu {
 			a.showMainFromTray()
 		}},
 	}
-	if a.wallpaperIsActive() {
+	if wallpaperFeatureEnabled && a.wallpaperIsActive() {
 		pauseLabel := "暂停壁纸"
 		if a.wallpaperIsManualPaused() {
 			pauseLabel = "恢复壁纸"

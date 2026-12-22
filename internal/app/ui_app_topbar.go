@@ -171,7 +171,10 @@ func parseNativePageKey(name string) (nativePage, bool) {
 	case "plugins":
 		return nativePagePlugins, true
 	case "wallpaper":
-		return nativePageWallpaper, true
+		if wallpaperFeatureEnabled {
+			return nativePageWallpaper, true
+		}
+		return nativePagePets, false
 	}
 	return nativePagePets, false
 }

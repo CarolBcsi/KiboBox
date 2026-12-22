@@ -283,6 +283,9 @@ func (a *nativeApp) sideBar() {
 							})
 						}
 						for _, item := range group.items {
+							if item.page == nativePageWallpaper && !wallpaperFeatureEnabled {
+								continue
+							}
 							a.sideNavButton(item, collapsed, pillKey)
 						}
 					}

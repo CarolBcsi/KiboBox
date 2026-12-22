@@ -828,8 +828,10 @@ func (a *nativeApp) view() {
 	a.gachaDetailModal()
 	a.seedDetailModal()
 	a.seedForecastModal()
-	a.wallpaperPacksModal()
-	a.wallpaperSettingsModal()
+	if wallpaperFeatureEnabled {
+		a.wallpaperPacksModal()
+		a.wallpaperSettingsModal()
+	}
 	ui.Dynamic(func() {
 		_ = a.rev.Get()
 		a.dataSyncNoticeModal()
@@ -907,7 +909,9 @@ func (a *nativeApp) pageSurface(page nativePage) {
 				case nativePagePlugins:
 					a.pluginsPage()
 				case nativePageWallpaper:
-					a.wallpaperPage()
+					if wallpaperFeatureEnabled {
+						a.wallpaperPage()
+					}
 				}
 			})
 		})

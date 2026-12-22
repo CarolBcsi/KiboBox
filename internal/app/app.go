@@ -80,7 +80,7 @@ func Run() {
 			}
 		})
 		window.OnClose(func(event *mygo.CloseEvent) {
-			if shouldCloseToTray(application.settings.CloseToTrayOnClose || application.wallpaperIsActive(), application.quitting) && application.ensureSystemTray() {
+			if shouldCloseToTray(application.settings.CloseToTrayOnClose || (wallpaperFeatureEnabled && application.wallpaperIsActive()), application.quitting) && application.ensureSystemTray() {
 				event.PreventDefault()
 				window.Hide()
 				return
@@ -119,7 +119,9 @@ func Run() {
 		// 桌面卡片独立于游戏和采集桥，离线时沿用本地快照。
 		application.invalidateDesktopWidget()
 		// 动态壁纸：扫描托管库与本地目录，若上次已开启则自动恢复。
-		application.initWallpaper()
+		if wallpaperFeatureEnabled {
+			application.initWallpaper()
+		}
 	})
 
 	if err := mygo.App.Run(); err != nil {

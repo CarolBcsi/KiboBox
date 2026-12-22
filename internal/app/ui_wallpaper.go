@@ -15,6 +15,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// wallpaperFeatureEnabled 控制动态壁纸功能是否对外开放。
+// 未完工前暂置为 false：隐藏侧边栏入口与弹窗、跳过后台初始化及托盘菜单；
+// 继续开发或正式发布时改为 true 即可一键恢复。
+const wallpaperFeatureEnabled = false
+
 type nativeWallpaperState struct {
 	mgr *wallpaper.Manager
 
