@@ -22,16 +22,7 @@ func (a *nativeApp) ensureSystemTray() bool {
 	if err != nil {
 		log.Printf("系统托盘图标失败：%v", err)
 	}
-	menu := mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "打开小玉工具箱", Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.showMainFromTray()
-		}},
-		mygo.Separator(),
-		{Label: "关闭软件", Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.quitting = true
-			mygo.App.Quit()
-		}},
-	})
+	menu := a.buildTrayMenu()
 	tray, err := mygo.NewTray(mygo.TrayOptions{
 		ID:      "kogyokubox",
 		Icon:    icon,
@@ -47,14 +38,42 @@ func (a *nativeApp) ensureSystemTray() bool {
 		// Linux 的托盘实现需要保留菜单，面板会用激活事件触发 OnClick。
 		a.tray.SetMenu(menu)
 	} else {
-		// Windows 和 macOS 左键由 OnClick 唤出主窗口，右键只临时弹出菜单。
+		// Windows 和 macOS 左键由 OnClick 唤出主窗口，右键动态生成菜单以反映壁纸状态。
 		a.tray.OnRightClick(func() {
-			a.tray.SetMenu(menu)
+			a.tray.SetMenu(a.buildTrayMenu())
 			defer a.tray.SetMenu(nil)
 			a.tray.PopUpMenu()
 		})
 	}
 	return true
+}
+
+func (a *nativeApp) buildTrayMenu() *mygo.Menu {
+	items := []*mygo.MenuItem{
+		{Label: "打开小玉工具箱", Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.showMainFromTray()
+		}},
+	}
+	if a.wallpaperIsActive() {
+		pauseLabel := "暂停壁纸"
+		if a.wallpaperIsManualPaused() {
+			pauseLabel = "恢复壁纸"
+		}
+		items = append(items,
+			mygo.Separator(),
+			&mygo.MenuItem{Label: pauseLabel, Click: func(*mygo.MenuItem, *mygo.Window) {
+				a.toggleWallpaperManualPause()
+			}},
+		)
+	}
+	items = append(items,
+		mygo.Separator(),
+		&mygo.MenuItem{Label: "关闭软件", Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.quitting = true
+			mygo.App.Quit()
+		}},
+	)
+	return mygo.NewMenu(items)
 }
 
 func (a *nativeApp) showMainFromTray() {

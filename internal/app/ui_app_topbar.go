@@ -45,9 +45,29 @@ func (a *nativeApp) topBar() {
 			toggleBtn.OnHover(func(in bool) { a.setHoverTip(toggleTip, toggleBtn, true, in) })
 			toggleBtn.OnClick(a.toggleSidebar)
 			ui.Box().Style(s.Width(1), s.Height(14), s.Background(a.pal.line), s.Opacity(0.75), s.NoShrink(true))
-			ui.Text(nativePageTitle(a.page.Get())).Style(
+			curPage := a.page.Get()
+			ui.Text(nativePageTitle(curPage)).Style(
 				s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true), s.NoShrink(true),
 			)
+			if curPage == nativePageWallpaper {
+				ui.Box().Style(
+					s.Padding(2, 6),
+					s.Radius(radiusPill),
+					s.Background(a.pal.accentSoft),
+					s.BorderWidth(1),
+					s.BorderColor(s.RGBA(a.pal.accent.R, a.pal.accent.G, a.pal.accent.B, 0.28)),
+					s.Align(s.Center),
+					s.Justify(s.Center),
+					s.NoShrink(true),
+				).Children(func() {
+					ui.Text("BETA").Style(
+						s.FontSize(9.5),
+						s.FontWeight(s.Bold),
+						s.TextColor(a.pal.accent),
+						s.NoWrap(true),
+					)
+				})
+			}
 		})
 		ui.Box().Style(s.Grow(1), s.MinWidth(0))
 		ui.Row().Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
@@ -126,6 +146,8 @@ func nativePageKey(page nativePage) string {
 		return "gacha"
 	case nativePagePlugins:
 		return "plugins"
+	case nativePageWallpaper:
+		return "wallpaper"
 	}
 	return ""
 }
@@ -148,6 +170,8 @@ func parseNativePageKey(name string) (nativePage, bool) {
 		return nativePageGacha, true
 	case "plugins":
 		return nativePagePlugins, true
+	case "wallpaper":
+		return nativePageWallpaper, true
 	}
 	return nativePagePets, false
 }

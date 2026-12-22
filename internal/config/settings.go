@@ -132,6 +132,15 @@ type UserSettings struct {
 	CloudSyncPassphrase string `json:"cloudSyncPassphrase,omitempty"`
 	// CloudSyncEndpoint 为空时默认使用内置官方节点；仅用户在「高级设置」中填写时覆盖。
 	CloudSyncEndpoint string `json:"cloudSyncEndpoint,omitempty"`
+
+	// 动态壁纸配置（路线 1：单 exe + 按需下载引擎 DLL 与壁纸包）。
+	WallpaperEnabled           bool     `json:"wallpaperEnabled,omitempty"`
+	WallpaperDir               string   `json:"wallpaperDir,omitempty"`
+	WallpaperSelectedID        string   `json:"wallpaperSelectedId,omitempty"`
+	WallpaperMonitorID         string   `json:"wallpaperMonitorId,omitempty"`
+	WallpaperTargetFPS         int      `json:"wallpaperTargetFps,omitempty"`
+	WallpaperPauseOnFullscreen *bool    `json:"wallpaperPauseOnFullscreen,omitempty"`
+	WallpaperFavorites         []string `json:"wallpaperFavorites,omitempty"`
 }
 
 type SettingsService struct{}

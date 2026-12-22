@@ -15,8 +15,9 @@ var (
 	iconNavHome    = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11h16v2.5A6.5 6.5 0 0 1 13.5 20h-3A6.5 6.5 0 0 1 4 13.5V11z"/><path d="M9 7.5c0-1.1.8-1.8.8-3"/><path d="M15 7.5c0-1.1.8-1.8.8-3"/><path d="M12 6.8c0-1.1.8-1.8.8-3"/></svg>`))
 	iconNavCraft   = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-5.1 5.1a1.6 1.6 0 1 0 2.3 2.3l5.1-5.1a4 4 0 0 0 5.4-5.4l-2.2 2.2-2.3-2.3z"/></svg>`))
 	iconNavStorage = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/></svg>`))
-	iconNavCatalog = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h12.5v15H7a2.5 2.5 0 0 0-2.5 2.5z"/><path d="M4.5 19.5V6.5"/><path d="M9 8.5h6.5"/><path d="M9 12h4.5"/></svg>`))
-	iconNavPlugins = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><path d="M16.5 13.5v6"/><path d="M13.5 16.5h6"/></svg>`))
+	iconNavCatalog   = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h12.5v15H7a2.5 2.5 0 0 0-2.5 2.5z"/><path d="M4.5 19.5V6.5"/><path d="M9 8.5h6.5"/><path d="M9 12h4.5"/></svg>`))
+	iconNavPlugins   = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><path d="M16.5 13.5v6"/><path d="M13.5 16.5h6"/></svg>`))
+	iconNavWallpaper = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2.2"/><path d="M8 20h8"/><path d="M12 17v3"/><circle cx="8.5" cy="9" r="1.2"/><path d="M21 13.5l-4.2-4.2a1.2 1.2 0 0 0-1.7 0L9.5 15"/></svg>`))
 
 	iconSidebarCollapse = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path d="M15.5 9.5L13 12l2.5 2.5"/></svg>`))
 	iconSidebarExpand   = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path d="M13 9.5l2.5 2.5-2.5 2.5"/></svg>`))
@@ -55,6 +56,7 @@ var sidebarNavGroups = []sidebarNavGroup{
 		items: []sidebarNavItem{
 			{page: nativePageCatalog, label: "图鉴", icon: iconNavCatalog},
 			{page: nativePagePlugins, label: "插件", icon: iconNavPlugins},
+			{page: nativePageWallpaper, label: "壁纸", icon: iconNavWallpaper},
 		},
 	},
 }
@@ -77,6 +79,8 @@ func nativePageTitle(page nativePage) string {
 		return "抽卡"
 	case nativePagePlugins:
 		return "插件"
+	case nativePageWallpaper:
+		return "壁纸"
 	default:
 		return "小玉工具箱"
 	}

@@ -22,6 +22,7 @@ const (
 	nativePageStorage
 	nativePageGacha
 	nativePagePlugins
+	nativePageWallpaper
 )
 
 // 一级页切换照 main 的 WAAPI 参数：新页 360ms 从导航方向整幅盖入，
@@ -559,8 +560,9 @@ type nativeApp struct {
 	petsState     nativePetsState
 	petsOptions   nativePetsOptionsState
 	starState     nativeStarState
-	heroesState   nativeHeroesState
-	gachaState    nativeGachaState
+	heroesState    nativeHeroesState
+	gachaState     nativeGachaState
+	wallpaperState nativeWallpaperState
 	// dark 记录当前是否暗色主题，卡片这类按元素取色的组件要用。
 	dark      bool
 	homeState nativeHomeState
@@ -652,10 +654,11 @@ func newNativeApp(build buildInfo, pinned bool) *nativeApp {
 			detailOpen: ui.NewSignal(false),
 			mapOpen:    ui.NewSignal(false),
 		},
-		starState:     newNativeStarState(),
-		releaseConfig: defaultReleaseConfig(),
-		storage:       nativeStorageState{group: "all", groupSig: ui.NewSignal("all"), detailOpen: ui.NewSignal(false), groupDrag: ui.NewSignal(ui.Point{})},
-		craft:         nativeCraftState{tier: "全部", facility: "all", facilitySig: ui.NewSignal("all"), facilityDrag: ui.NewSignal(ui.Point{}), detailOpen: ui.NewSignal(false)},
+		starState:      newNativeStarState(),
+		wallpaperState: newNativeWallpaperState(),
+		releaseConfig:  defaultReleaseConfig(),
+		storage:        nativeStorageState{group: "all", groupSig: ui.NewSignal("all"), detailOpen: ui.NewSignal(false), groupDrag: ui.NewSignal(ui.Point{})},
+		craft:          nativeCraftState{tier: "全部", facility: "all", facilitySig: ui.NewSignal("all"), facilityDrag: ui.NewSignal(ui.Point{}), detailOpen: ui.NewSignal(false)},
 	}
 }
 
@@ -825,6 +828,8 @@ func (a *nativeApp) view() {
 	a.gachaDetailModal()
 	a.seedDetailModal()
 	a.seedForecastModal()
+	a.wallpaperPacksModal()
+	a.wallpaperSettingsModal()
 	ui.Dynamic(func() {
 		_ = a.rev.Get()
 		a.dataSyncNoticeModal()
@@ -901,6 +906,8 @@ func (a *nativeApp) pageSurface(page nativePage) {
 					a.gachaPage()
 				case nativePagePlugins:
 					a.pluginsPage()
+				case nativePageWallpaper:
+					a.wallpaperPage()
 				}
 			})
 		})
