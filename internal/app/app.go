@@ -16,7 +16,7 @@ import (
 type buildInfo = updater.BuildInfo
 
 func loadBuildInfo() buildInfo {
-	fallback := buildInfo{Version: "0.6.7", Display: "0.6.7"}
+	fallback := buildInfo{Version: "0.6.8", Display: "0.6.8"}
 	raw, err := assets.ReadFile("data/version.json")
 	if err != nil {
 		return fallback
