@@ -57,6 +57,8 @@ func (v *captureResultInt) UnmarshalJSON(data []byte) error {
 type captureResultRow struct {
 	Name, State, Detail string
 	Card, Score         captureResultInt
+	CardsUsed           captureResultInt `json:"cards_used"`
+	CardsDetail         string           `json:"cards_detail"`
 }
 
 type captureResult struct {
@@ -1020,6 +1022,69 @@ func (r captureResult) summary(gameLive bool) string {
 	return text + fmt.Sprintf(" · 保护保留 %d · 已放生 %d", protected, released)
 }
 
+func captureCardDisplayName(id int) string {
+	if name := captureCards[id]; name != "" {
+		return name
+	}
+	if id > 0 {
+		return fmt.Sprintf("卡%d", id)
+	}
+	return "—"
+}
+
+// formatCaptureRowCards 格式化逐只详情中的用卡信息：
+// - 单种卡（新版带数量）：如「出众卡 ×3」
+// - 混用多种卡：如「共 3 张（珍贵×2 + 出众×1）」
+// - 历史旧格式（无 cards_used / cards_detail）：回退为卡名本身（如「闪耀」）。
+func formatCaptureRowCards(row captureResultRow) string {
+	detail := strings.TrimSpace(row.CardsDetail)
+	if detail != "" {
+		type cardCount struct {
+			id  int
+			cnt int
+		}
+		var list []cardCount
+		total := 0
+		for _, tok := range strings.Split(detail, ",") {
+			tok = strings.TrimSpace(tok)
+			if tok == "" {
+				continue
+			}
+			parts := strings.SplitN(tok, ":", 2)
+			if len(parts) != 2 {
+				continue
+			}
+			cid, err1 := strconv.Atoi(strings.TrimSpace(parts[0]))
+			cnt, err2 := strconv.Atoi(strings.TrimSpace(parts[1]))
+			if err1 == nil && err2 == nil && cid > 0 && cnt > 0 {
+				list = append(list, cardCount{id: cid, cnt: cnt})
+				total += cnt
+			}
+		}
+		if len(list) == 1 {
+			return fmt.Sprintf("%s卡 ×%d", captureCardDisplayName(list[0].id), list[0].cnt)
+		}
+		if len(list) > 1 {
+			segs := make([]string, 0, len(list))
+			for _, it := range list {
+				segs = append(segs, fmt.Sprintf("%s×%d", captureCardDisplayName(it.id), it.cnt))
+			}
+			return fmt.Sprintf("共 %d 张（%s）", total, strings.Join(segs, " + "))
+		}
+	}
+	if row.CardsUsed > 0 {
+		if row.Card > 0 {
+			return fmt.Sprintf("%s卡 ×%d", captureCardDisplayName(int(row.Card)), int(row.CardsUsed))
+		}
+		return fmt.Sprintf("共 %d 张", int(row.CardsUsed))
+	}
+	card := captureCards[int(row.Card)]
+	if card == "" {
+		return "—"
+	}
+	return card
+}
+
 func captureResultOutcome(row captureResultRow) string {
 	label := map[string]string{"caught": "已捕获", "pending": "待评分", "passed": "达标保留", "below": "未达标", "unknown": "无法核对，保留", "protected": "保护保留", "releasing": "放生待确认", "released": "已放生", "release_failed": "放生失败", "release_unknown": "放生未确认"}[row.State]
 	if row.Detail != "" {
@@ -1153,10 +1218,7 @@ func (a *nativeApp) pluginCaptureResults(digest string, gameLive, modRunning boo
 			if row.Score > 0 {
 				score = fmt.Sprintf("%d 分", row.Score)
 			}
-			card := captureCards[int(row.Card)]
-			if card == "" {
-				card = "—"
-			}
+			card := formatCaptureRowCards(row)
 			a.captureResultLine(fmt.Sprintf("%s · %s · %s · %s", row.Name, card, score, captureResultOutcome(row)))
 		}
 	})

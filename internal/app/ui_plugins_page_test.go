@@ -595,3 +595,37 @@ func TestPluginsDetailHeaderReloadButton(t *testing.T) {
 		t.Fatal("停用态详情页右上角应隐藏「重新加载」按钮")
 	}
 }
+
+func TestFormatCaptureRowCards(t *testing.T) {
+	cases := []struct {
+		name string
+		row  captureResultRow
+		want string
+	}{
+		{
+			name: "单种卡带次数",
+			row:  captureResultRow{Card: 1000008, CardsUsed: 3, CardsDetail: "1000008:3"},
+			want: "出众卡 ×3",
+		},
+		{
+			name: "混用多种卡按顺序展示明细",
+			row:  captureResultRow{Card: 1000008, CardsUsed: 3, CardsDetail: "1000003:2,1000008:1"},
+			want: "共 3 张（珍贵×2 + 出众×1）",
+		},
+		{
+			name: "仅提供总张数与最终卡ID",
+			row:  captureResultRow{Card: 1000004, CardsUsed: 2},
+			want: "闪耀卡 ×2",
+		},
+		{
+			name: "兼容历史旧记录无用卡张数",
+			row:  captureResultRow{Card: 1000004},
+			want: "闪耀",
+		},
+	}
+	for _, tc := range cases {
+		if got := formatCaptureRowCards(tc.row); got != tc.want {
+			t.Fatalf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
