@@ -350,28 +350,29 @@ func captureWorkProtectStamp(digest string) string {
 }
 
 type captureProtectTrackSpec struct {
-	id    string
-	job   int
-	label string
-	kind  string // eff | sow | water | hatch | pure | refund
-	field string
-	pkey  int
-	dkey  int
-	rkey  int
-	slotN int
+	id                 string
+	job                int
+	label              string
+	kind               string // eff | sow | water | hatch | pure | refund
+	field              string
+	pkey               int
+	dkey               int
+	rkey               int
+	requiresPioneerLv3 bool
+	slotN              int
 }
 
 var captureProtectTrackSpecs = []captureProtectTrackSpec{
-	{id: "fire_eff", job: 1, label: "熔炉效率", kind: "eff", field: "TimeReduct", pkey: 3003, slotN: 3},
+	{id: "fire_eff", job: 1, label: "熔炉效率", kind: "eff", field: "TimeReduct", pkey: 3003, requiresPioneerLv3: true, slotN: 3},
 	{id: "fire_ref", job: 1, label: "熔炉返料", kind: "refund", rkey: 3003, slotN: 3},
-	{id: "leather_eff", job: 2, label: "制革效率", kind: "eff", field: "TimeReduct", pkey: 3004, slotN: 3},
+	{id: "leather_eff", job: 2, label: "制革效率", kind: "eff", field: "TimeReduct", pkey: 3004, requiresPioneerLv3: true, slotN: 3},
 	{id: "leather_ref", job: 2, label: "制革返料", kind: "refund", rkey: 3004, slotN: 3},
-	{id: "spin_eff", job: 2, label: "纺车效率", kind: "eff", field: "TimeReduct", pkey: 3007, slotN: 3},
+	{id: "spin_eff", job: 2, label: "纺车效率", kind: "eff", field: "TimeReduct", pkey: 3007, requiresPioneerLv3: true, slotN: 3},
 	{id: "spin_ref", job: 2, label: "纺车返料", kind: "refund", rkey: 3007, slotN: 3},
-	{id: "mill_eff", job: 2, label: "磨坊效率", kind: "eff", field: "TimeReduct", pkey: 3006, slotN: 3},
+	{id: "mill_eff", job: 2, label: "磨坊效率", kind: "eff", field: "TimeReduct", pkey: 3006, requiresPioneerLv3: true, slotN: 3},
 	{id: "mill_ref", job: 2, label: "磨坊返料", kind: "refund", rkey: 3006, slotN: 3},
 	{id: "lumber_eff", job: 3, label: "林果园", kind: "eff", field: "GatherTimeReduct", pkey: 2001, dkey: 2001, slotN: 3},
-	{id: "elem_eff", job: 4, label: "石炉效率", kind: "eff", field: "TimeReduct", pkey: 3005, slotN: 1},
+	{id: "elem_eff", job: 4, label: "石炉效率", kind: "eff", field: "TimeReduct", pkey: 3005, requiresPioneerLv3: true, slotN: 1},
 	{id: "elem_ref", job: 4, label: "石炉返料", kind: "refund", rkey: 3005, slotN: 1},
 	{id: "farm_sow", job: 5, label: "播种综合", kind: "sow", field: "SeedRecycle", pkey: 1001, slotN: 3},
 	{id: "farm_harvest", job: 5, label: "收获纯分", kind: "pure", slotN: 3},
@@ -535,6 +536,9 @@ func (a *nativeApp) evalCaptureTrack(spec captureProtectTrackSpec, grade int, ta
 	default:
 		pr := t.pioneer[spec.pkey]
 		dr := t.dbl[spec.dkey]
+		if spec.requiresPioneerLv3 && pr < 0.099 {
+			return 0, "", false
+		}
 		br := a.captureLaborEffRate(spec.field, grade)
 		rem := (1 - br) * (1 - pr)
 		if rem < 0.01 {
@@ -552,8 +556,8 @@ func (a *nativeApp) evalCaptureTrack(spec captureProtectTrackSpec, grade int, ta
 	}
 }
 
-func formatCaptureTrackMetric(kind string, val float64) string {
-	switch kind {
+func formatCaptureTrackMetric(spec captureProtectTrackSpec, val float64) string {
+	switch spec.kind {
 	case "pure":
 		return fmt.Sprintf("%d分", int(val+0.5))
 	case "refund":
@@ -562,6 +566,9 @@ func formatCaptureTrackMetric(kind string, val float64) string {
 		}
 		return fmt.Sprintf("Lv3/%d分", int(val+0.5))
 	default:
+		if spec.requiresPioneerLv3 {
+			return fmt.Sprintf("Lv3/+%.1f%%", val*100)
+		}
 		return fmt.Sprintf("+%.1f%%", val*100)
 	}
 }
@@ -656,7 +663,11 @@ func (a *nativeApp) buildCaptureWorkProtectSnapshot(digest string) (captureWorkP
 		} else {
 			floorVal := 0.0
 			if floorGrade > 0 {
-				floorVal, _, _ = a.evalCaptureTrack(spec, floorGrade, nil)
+				var floorTal *captureParsedTalents
+				if spec.requiresPioneerLv3 && spec.pkey > 0 {
+					floorTal = &captureParsedTalents{pioneer: map[int]float64{spec.pkey: 0.10}}
+				}
+				floorVal, _, _ = a.evalCaptureTrack(spec, floorGrade, floorTal)
 			}
 			if wmax > 0 {
 				if floorVal > nthVal {
@@ -675,7 +686,7 @@ func (a *nativeApp) buildCaptureWorkProtectSnapshot(digest string) (captureWorkP
 			Kind:         spec.kind,
 			SlotN:        spec.slotN,
 			Baseline:     baseline,
-			BaselineText: formatCaptureTrackMetric(spec.kind, baseline),
+			BaselineText: formatCaptureTrackMetric(spec, baseline),
 			NthText:      nthDesc,
 			Top1Text:     top1Desc,
 			Count:        len(arr),
@@ -763,7 +774,11 @@ func formatCaptureWorkProtectTooltip(name string, line captureWorkProtectLine) s
 		case tr.Kind == "refund":
 			fmt.Fprintf(&b, "Lv.3 且 >%s（第%d只 %s）", tr.BaselineText, tr.SlotN, tr.NthText)
 		case tr.FloorUsed:
-			fmt.Fprintf(&b, "≥%s（世界保底 %d分", tr.BaselineText, tr.FloorGrade)
+			if strings.HasPrefix(tr.BaselineText, "Lv3/") {
+				fmt.Fprintf(&b, "≥%s（世界保底 先锋Lv.3 %d分", tr.BaselineText, tr.FloorGrade)
+			} else {
+				fmt.Fprintf(&b, "≥%s（世界保底 %d分", tr.BaselineText, tr.FloorGrade)
+			}
 			if tr.NthText != "" {
 				fmt.Fprintf(&b, "，当前第%d只 %s", tr.SlotN, tr.NthText)
 			}

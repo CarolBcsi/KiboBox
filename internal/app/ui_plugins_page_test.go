@@ -122,8 +122,8 @@ func TestPluginsWorkbenchConditionalAndAdvancedFields(t *testing.T) {
 			t.Fatalf("缺少工作台内容：%s", want)
 		}
 	}
-	if tt.HasText("首领巡回中 3/12") {
-		t.Fatal("状态栏不应展示插件内部进度")
+	if !tt.HasText("首领巡回中 3/12") {
+		t.Fatal("星结助手的实时状态应展示在「本轮结果」栏内")
 	}
 	const resultRow = "嘻哈蝠 · 闪耀 · 79 分 · 已放生 · 已确认离库"
 	if !tt.HasText("锻造 ≥80 · 已停止 · 已抓 1 · 达标 0 · 保护保留 0 · 已放生 1") || tt.HasText(resultRow) {

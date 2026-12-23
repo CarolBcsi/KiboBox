@@ -625,6 +625,10 @@ func TestCaptureWorkProtectDynamicLinesAndPreview(t *testing.T) {
 			{Labor: []nativePetLabor{{LaborID: 5, LaborGrade: 63}, {LaborID: 1, LaborGrade: 68}}, TalentIDs: []int64{10010330, 30030230}},
 			{Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 67}}, TalentIDs: []int64{30030230}},
 			{Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 66}}, TalentIDs: []int64{30030230}},
+			// 高分但非熔炼先锋 Lv.3（90分返料Lv.2 / 85分小胃口 / 82分先锋Lv.2）不应计入熔炉效率赛道
+			{Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 90}}, TalentIDs: []int64{30030220}},
+			{Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 85}}, TalentIDs: []int64{30030320}},
+			{Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 82}}, TalentIDs: []int64{30030120}},
 		},
 	}
 
@@ -659,6 +663,10 @@ func TestCaptureWorkProtectDynamicLinesAndPreview(t *testing.T) {
 	}
 	if tracks["farm_harvest"].BaselineText != "78分" || !tracks["farm_harvest"].FloorUsed {
 		t.Fatalf("耕作收获纯评分应走世界5保底 78分，实得 %+v", tracks["farm_harvest"])
+	}
+	// 燃火效率：90分返料Lv.2/85分小胃口/82分先锋Lv.2均不得入榜，应走世界5先锋Lv.3+83分保底（Lv3/+500.6%）
+	if tracks["fire_eff"].Count != 0 || !tracks["fire_eff"].FloorUsed || tracks["fire_eff"].BaselineText != "Lv3/+500.6%" {
+		t.Fatalf("燃火效率仅收熔炼先锋 Lv.3，实得 %+v", tracks["fire_eff"])
 	}
 	// 燃火返料：已有 3 只 Lv.3（68/67/66，均低于世界 5 保底 83分），凑满 3 只后套用世界保底 Lv3/83分
 	if tracks["fire_ref"].BaselineText != "Lv3/83分" || !tracks["fire_ref"].FloorUsed {
