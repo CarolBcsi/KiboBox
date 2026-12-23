@@ -1046,8 +1046,8 @@ func TestPluginHeaderDoesNotDuplicateRuntimeInfoOnWorldSwitch(t *testing.T) {
 		{"kogyoku.petbridge", true, petModRuntime{State: "active", Message: "等待进入大世界"}, ""},
 		{"kogyoku.world", true, petModRuntime{State: "error", Message: ""}, "请点击顶部「日志目录」查看详情"},
 		{"kogyoku.world", false, petModRuntime{State: "failed", Message: "加载失败：缺少依赖"}, "加载失败：缺少依赖"},
-		{captureResultsModID, true, petModRuntime{State: "waiting_world", Message: "等待场景加载…"}, "等待场景加载…"},
-		{captureResultsModID, true, petModRuntime{State: "running", Message: "巡回中 · 第 1/3 轮"}, "巡回中 · 第 1/3 轮"},
+		{captureResultsModID, true, petModRuntime{State: "waiting_world", Message: "等待场景加载…"}, ""},
+		{captureResultsModID, true, petModRuntime{State: "running", Message: "巡回中 · 第 1/3 轮"}, ""},
 	}
 	for _, c := range cases {
 		if got := modHeaderStatusDetail(c.modID, c.running, c.rt); got != c.want {
@@ -1095,5 +1095,53 @@ func TestPluginHeaderDoesNotDuplicateRuntimeInfoOnWorldSwitch(t *testing.T) {
 	}
 	if !tester.HasText("运行信息") || !tester.HasText("跨图轮采 · 等待切图至 弗利斯城邦（0s）") {
 		t.Fatal("下方「运行信息」栏应完整展示切图运行信息")
+	}
+}
+
+// TestCaptureLiveStatusMovesIntoResultsCard 星结助手顶栏统一只留状态标签，实时运行文案挪入下方「本轮结果」栏。
+func TestCaptureLiveStatusMovesIntoResultsCard(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("e2", 32)
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, content string) {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	liveText := "首领清次中 · 第 1 轮 · 站点 2/11 · 等待地形加载: 蓝晶刺（今日剩 3/5）"
+	write("manifest.json", `{"id":"kogyoku.pets","version":"0.1.0","protocol_version":1,"entry":"KogyokuPetPlugin.exe"}`)
+	write("KogyokuPetPlugin.exe", "stub")
+	write("runtime/enabled.ini", "[mods]\r\nkogyoku.capture=1\r\n")
+	write("runtime/mods/kogyoku.capture/mod.ini", "[mod]\nid=kogyoku.capture\nname=奇波全能星结助手\nversion=0.1.0\nenabled=true\n")
+	write("runtime/status.json", fmt.Sprintf(`{"schema":1,"pid":%d,"runtime":"ready","mods":[{"id":"kogyoku.capture","state":"running","message":%q}]}`, os.Getpid(), liveText))
+	write("runtime/state/kogyoku.capture/result-1798000001-000001-100001.json",
+		`{"schema":1,"id":"1798000001-000001-100001","mode":"boss","state":"running","pass":1,"passes":3,"point":2,"points":11,"rows":[{"name":"蓝晶刺","card":1000009,"state":"passed"}]}`)
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.pluginsPage()
+		})
+	}, 1100, 760)
+	tester.Frame()
+
+	if !tester.HasExactText("运行中") {
+		t.Fatal("星结助手顶部状态条应展示状态标签「运行中」")
+	}
+	if tester.HasExactText("·") {
+		t.Fatal("星结助手顶部状态条不应再拼接实时进度明细")
+	}
+	if !tester.HasText("本轮结果") || !tester.HasText(liveText) {
+		t.Fatal("下方「本轮结果」栏应展示实时运行状态文案")
 	}
 }

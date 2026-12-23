@@ -1013,7 +1013,7 @@ func captureResultOutcome(row captureResultRow) string {
 	return label
 }
 
-func (a *nativeApp) pluginCaptureResults(digest string, gameLive bool) {
+func (a *nativeApp) pluginCaptureResults(digest string, gameLive, modRunning bool, rt petModRuntime) {
 	files := captureResultFiles(digest)
 	index := 0
 	if a.pluginCaptureHistory && len(files) > 1 {
@@ -1024,10 +1024,18 @@ func (a *nativeApp) pluginCaptureResults(digest string, gameLive bool) {
 	if len(files) > 0 {
 		result, ok = readCaptureResult(files[index])
 	}
+	liveStatus := ""
+	if modRunning && index == 0 {
+		liveStatus = strings.TrimSpace(rt.Message)
+	}
 	a.pluginWorkbenchGroupCard("本轮结果", func() {
 		a.settingsRow(true, func() {
 			if !ok {
-				ui.Text("开始星结后，这里会显示本轮进度和结果。").Style(s.FontSize(12), s.TextColor(a.pal.muted))
+				msg := liveStatus
+				if msg == "" {
+					msg = "开始星结后，这里会显示本轮进度和结果。"
+				}
+				ui.Text(msg).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(a.pal.muted), s.LineHeight(1.45))
 				return
 			}
 			ui.Text(result.summary(gameLive && index == 0)).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(a.pal.ink))
@@ -1037,6 +1045,11 @@ func (a *nativeApp) pluginCaptureResults(digest string, gameLive bool) {
 			}
 			a.settingsAction(label, func() { a.pluginCaptureResultOpen = !a.pluginCaptureResultOpen; a.invalidate() })
 		})
+		if ok && liveStatus != "" {
+			a.settingsRow(false, func() {
+				ui.Text(liveStatus).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(a.pal.muted), s.LineHeight(1.45))
+			})
+		}
 		if !ok || !a.pluginCaptureResultOpen {
 			return
 		}

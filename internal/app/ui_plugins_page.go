@@ -594,7 +594,7 @@ func (a *nativeApp) pluginsDetailPanel(digest string, taken bool, item petModInf
 				a.pluginDetailSlideStyle(),
 			).Children(func() {
 				if item.ID == captureResultsModID {
-					a.pluginCaptureResults(digest, info.GameLive)
+					a.pluginCaptureResults(digest, info.GameLive, a.settings.PetPluginEnabled && running, rt)
 				}
 				if !a.settings.PetPluginEnabled {
 					a.pluginsDetailDisabledState(
@@ -756,10 +756,11 @@ func (a *nativeApp) pluginsDetailDisabledState(title, desc, btnLabel string, onA
 }
 
 // modHeaderStatusDetail 决定顶部状态条在状态名后是否拼接详细消息：
-// 非星结助手在运行态且存在宿主消息时，完整消息已单独展示在下方「运行信息」栏，
-// 顶部状态条只保留状态标签，避免切图（waiting_world）或等待状态把整段运行信息重复塞进顶栏。
+// 所有模组在运行态且存在宿主消息时，完整消息均已展示在下方「运行信息」或「本轮结果」栏，
+// 顶部状态条统一只保留状态标签，避免切图或长进度文案重复塞进顶栏。
 func modHeaderStatusDetail(modID string, running bool, rt petModRuntime) string {
-	if running && modID != captureResultsModID && strings.TrimSpace(rt.Message) != "" {
+	_ = modID
+	if running && strings.TrimSpace(rt.Message) != "" {
 		return ""
 	}
 	return modStatusDetail(rt)
