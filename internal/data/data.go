@@ -374,6 +374,7 @@ type nativeHomesteadJob struct {
 	OutputTargets       []nativeOutputTarget `json:"outputTargets"`
 	DefaultOutputTarget int                  `json:"defaultOutputTarget"`
 	DeploymentNote      string               `json:"deploymentNote"`
+	DeploymentTip       string               `json:"deploymentTip"`
 	RecommendationCount int                  `json:"recommendationCount"`
 	Range               string               `json:"range"`
 	Kibos               []string             `json:"kibos"`

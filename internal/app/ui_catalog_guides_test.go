@@ -610,3 +610,54 @@ func TestGuideCardsDragReorderAndReset(t *testing.T) {
 		t.Fatalf("GuideRanchOrder = %v, want %v", app.settings.GuideRanchOrder, wantRanch)
 	}
 }
+
+func TestGuideForgingDeploymentHint(t *testing.T) {
+	guides, err := loadNativeHomesteadGuides()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var forging nativeHomesteadJob
+	for _, job := range guides.Homestead.Jobs {
+		if job.LaborID == 11 {
+			forging = job
+		}
+		if job.LaborID != 11 && job.DeploymentNote != "" {
+			t.Fatalf("unexpected deployment hint on %s: %q", job.Job, job.DeploymentNote)
+		}
+	}
+	const note = "务必派驻 · 提升指定锻造传奇概率"
+	if forging.DeploymentNote != note || forging.DeploymentTip == "" {
+		t.Fatalf("forging hint = %q / %q", forging.DeploymentNote, forging.DeploymentTip)
+	}
+
+	app := newNativeApp(buildInfo{}, false)
+	app.page.Set(nativePageCatalog)
+	app.catalogState.subview = 2
+	app.guides = &nativeHomesteadGuides{Homestead: nativeHomesteadGuide{
+		Title: guides.Homestead.Title, Jobs: []nativeHomesteadJob{forging},
+	}}
+	app.pets = &nativePetExport{
+		LaborEfficiency: map[string]map[string]int{
+			"60": {"AccessoryTimeReduct": 6000},
+		},
+		Pets: []nativePet{{
+			GUID: "forger", Name: "笑面蝠", BoxIndex: 1, BoxSlot: 1,
+			Labor: []nativePetLabor{{LaborID: 11, LaborGrade: 60}},
+		}},
+	}
+	tt := ui.NewTester(app.view, 900, 900)
+	tt.Frame()
+	rect, ok := tt.Find(note)
+	if !ok {
+		t.Fatal("forging deployment hint is missing")
+	}
+	if tt.HasText("不建议驻扎") {
+		t.Fatal("forging card should not show a not-recommended hint")
+	}
+	tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
+	tt.Advance(time.Second)
+	tt.Frame()
+	if !tt.HasText("不派驻按无奇波基础分布计算") {
+		t.Fatal("forging hint tooltip is missing")
+	}
+}

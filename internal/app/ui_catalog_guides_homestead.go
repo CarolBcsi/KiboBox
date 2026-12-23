@@ -50,7 +50,12 @@ func (a *nativeApp) guideJobCard(job nativeHomesteadJob, owned map[int]int, hasI
 	card := a.guideCardStyled(fmt.Sprintf("guide-labor-%d", key), false, over, dragging, func() {
 		rangeText := a.adjustedLaborRangeText(job.Range)
 		rangeTip := a.laborRangeTooltip(job.Range)
-		a.guideCardHeadWithTip(job.Job, job.DeploymentNote, "评分 "+rangeText, rangeTip, false)
+		a.guideCardHeadWithTip(job.Job, "", "评分 "+rangeText, rangeTip, false)
+		if job.DeploymentNote != "" {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				a.guideBadgeWithTip(job.DeploymentNote, job.DeploymentTip, true)
+			})
+		}
 		if hasInventory {
 			a.guideCandidates(job)
 			a.guideJobReference(job, owned)
