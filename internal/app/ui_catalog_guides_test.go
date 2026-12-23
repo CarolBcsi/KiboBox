@@ -315,6 +315,133 @@ func TestGuideMiningEfficiencyFormula(t *testing.T) {
 	}
 }
 
+func TestGuideKindlingEfficiencyFormula(t *testing.T) {
+	app := &nativeApp{pets: &nativePetExport{
+		LaborEfficiency: map[string]map[string]int{
+			"82": {"TimeReduct": 8100},
+		},
+	}}
+	pioneer := app.guideOutput(guideCandidate{
+		Grade: 82,
+		Talents: []guideTalent{{
+			Name: "熔炼先锋", Level: 2, TargetID: 3003,
+			Effect: &guideTalentEffect{Kind: "time", Label: "耗时 −", Percent: 5},
+		}},
+	}, 3003, "TimeReduct")
+	// 生产配方耗时 = 基准 × (1 - 非工种缩减) × (1 - 工种评分缩减)。
+	// 燃火评分 82 对应 TimeReduct 81%，熔炼先锋 Lv.2 -5%，两者分属独立乘区。
+	wantBase := 1/(1-0.81) - 1
+	wantTotal := 1/((1-0.81)*(1-0.05)) - 1
+	if !pioneer.HasBase || math.Abs(pioneer.Base-wantBase) > 1e-9 {
+		t.Fatalf("kindling base = %v, want %v", pioneer.Base, wantBase)
+	}
+	if !pioneer.HasTotal || math.Abs(pioneer.Total-wantTotal) > 1e-9 {
+		t.Fatalf("kindling total = %v, want %v", pioneer.Total, wantTotal)
+	}
+	if !strings.Contains(pioneer.TotalTip, "评分缩时 81.00%") || !strings.Contains(pioneer.TotalTip, "天赋缩时 5%") ||
+		!strings.Contains(pioneer.TotalTip, "制作耗时取整（最低 1 秒）") {
+		t.Fatalf("kindling total tooltip = %q", pioneer.TotalTip)
+	}
+	refine := app.guideOutput(guideCandidate{
+		Grade: 82,
+		Talents: []guideTalent{{
+			Name: "熔炼天性", Level: 3, TargetID: 3003,
+			Effect: &guideTalentEffect{Kind: "refund", Label: "返料", Percent: 2},
+		}},
+	}, 3003, "TimeReduct")
+	if !refine.HasTotal || math.Abs(refine.Total-wantBase) > 1e-9 {
+		t.Fatalf("kindling refund talent should not change speed total: %v", refine)
+	}
+}
+
+func TestGuideKindlingSortModes(t *testing.T) {
+	guides, err := loadNativeHomesteadGuides()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kindling nativeHomesteadJob
+	for _, job := range guides.Homestead.Jobs {
+		if job.LaborID == 1 {
+			kindling = job
+			break
+		}
+	}
+	kindling.RecommendationCount = 5
+	app := newNativeApp(buildInfo{}, false)
+	app.page.Set(nativePageCatalog)
+	app.catalogState.subview = 2
+	app.guides = &nativeHomesteadGuides{Homestead: nativeHomesteadGuide{
+		Title: guides.Homestead.Title, Jobs: []nativeHomesteadJob{kindling},
+	}}
+	app.pets = &nativePetExport{
+		LaborEfficiency: map[string]map[string]int{
+			"60": {"TimeReduct": 6000},
+			"70": {"TimeReduct": 7000},
+			"80": {"TimeReduct": 8000},
+			"85": {"TimeReduct": 8250},
+			"90": {"TimeReduct": 8500},
+		},
+		HomeTalents: map[string]nativePetTalent{
+			"30030230": {Name: "熔炼天性", Level: 3, Desc: "派驻于熔炉、熔炼铺时，加工完成后，2%概率返还一个基础材料。"},
+			"30030220": {Name: "熔炼天性", Level: 2, Desc: "派驻于熔炉、熔炼铺时，加工完成后，1.5%概率返还一个基础材料。"},
+			"30030210": {Name: "熔炼天性", Level: 1, Desc: "派驻于熔炉、熔炼铺时，加工完成后，1%概率返还一个基础材料。"},
+			"30030320": {Name: "小胃口的好帮手", Level: 2, Desc: "派驻于熔炉、熔炼铺时，饱腹值消耗降低5%。"},
+			"30030120": {Name: "熔炼先锋", Level: 2, Desc: "派驻于熔炉、熔炼铺时，加工所需时间-5%。"},
+		},
+		Pets: []nativePet{
+			{GUID: "refund3", Name: "低分返料3", BoxIndex: 1, BoxSlot: 1, Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 60}}, TalentIDs: []int64{30030230}},
+			{GUID: "refund2", Name: "高分返料2", BoxIndex: 1, BoxSlot: 2, Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 80}}, TalentIDs: []int64{30030220}},
+			{GUID: "refund1", Name: "中分返料1", BoxIndex: 1, BoxSlot: 3, Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 70}}, TalentIDs: []int64{30030210}},
+			{GUID: "satiety", Name: "高分小胃口", BoxIndex: 1, BoxSlot: 4, Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 90}}, TalentIDs: []int64{30030320}},
+			{GUID: "pioneer", Name: "先锋高分", BoxIndex: 1, BoxSlot: 5, Labor: []nativePetLabor{{LaborID: 1, LaborGrade: 85}}, TalentIDs: []int64{30030120}},
+		},
+	}
+	tt := ui.NewTester(app.view, 1300, 900)
+	tt.Frame()
+	assertOrder := func(names []string) {
+		t.Helper()
+		prevY := float32(-1)
+		for _, name := range names {
+			rect, ok := tt.Find(name)
+			if !ok {
+				t.Fatalf("missing candidate %q", name)
+			}
+			if prevY >= 0 && rect.Y <= prevY {
+				t.Fatalf("candidate %q is not below previous row: y=%.1f prev=%.1f", name, rect.Y, prevY)
+			}
+			prevY = rect.Y
+		}
+	}
+	// 默认返料：熔炼天性 Lv.3 > Lv.2 > Lv.1 > 无返料，同层按评分从高到低。
+	if got := app.guideKindlingMode(); got != guideKindlingSortRefund {
+		t.Fatalf("default kindling mode = %q, want refund", got)
+	}
+	assertOrder([]string{"低分返料3", "高分返料2", "中分返料1", "高分小胃口", "先锋高分"})
+
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("click %q: %v", label, err)
+		}
+		tt.Advance(400 * time.Millisecond)
+		tt.Frame()
+	}
+	// 效率模式恢复当前按总效率排序：90分无天赋 > 85分熔炼先锋 Lv.2 > 80分 > 70分 > 60分。
+	click("燃火排序")
+	click("效率")
+	if app.catalogState.guideKindlingMode != guideKindlingSortEfficiency {
+		t.Fatalf("kindling mode = %q, want efficiency", app.catalogState.guideKindlingMode)
+	}
+	assertOrder([]string{"高分小胃口", "先锋高分", "高分返料2", "中分返料1", "低分返料3"})
+
+	click("燃火排序")
+	click("返料")
+	if app.catalogState.guideKindlingMode != guideKindlingSortRefund {
+		t.Fatalf("kindling mode = %q, want refund", app.catalogState.guideKindlingMode)
+	}
+	assertOrder([]string{"低分返料3", "高分返料2", "中分返料1", "高分小胃口", "先锋高分"})
+}
+
 func TestGuideAndCatalogLaborRangeScalesWithPlayerLevel(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	app := newNativeApp(buildInfo{}, false)

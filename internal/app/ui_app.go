@@ -182,6 +182,7 @@ type nativeCatalogState struct {
 	// 家园配置
 	guideTab           int
 	guideTarget        map[int]int
+	guideKindlingMode  string // 燃火卡片排序：refund=返料优先（默认），efficiency=按总效率
 	guideOpen          map[string]bool
 	guideDragLabor     int
 	guideDragOverLabor int

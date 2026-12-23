@@ -18,7 +18,7 @@ func (a *nativeApp) guideHomesteadContent(owned map[int]int, columns int, cardWi
 	hasInventory := a.pets != nil && len(a.pets.Pets) > 0
 	paragraph := "载入「我的奇波」数据后，可按工种评分和对口天赋推荐仓库个体。"
 	if hasInventory {
-		paragraph = "优先用存档配表换算基础效果，缺项用内置参考表。总效率按产出速度相对无派驻时的提升计算，计入该场景适用的天赋（评分缩时与天赋缩时乘算，双倍按期望计入），未计入心得、建筑加成和采集周期取整。返料和饱腹单列。"
+		paragraph = "优先用存档配表换算基础效果，缺项用内置参考表。总效率按产出速度相对无派驻时的提升计算，计入该场景适用的天赋（评分缩时与天赋缩时乘算，双倍按期望计入），未计入心得、建筑加成和周期/耗时取整。返料和饱腹单列。"
 	}
 	paragraphs := []string{paragraph}
 	if !hasInventory {
@@ -157,19 +157,41 @@ func (a *nativeApp) guideCandidates(job nativeHomesteadJob) {
 			break
 		}
 	}
+	isKindling := job.LaborID == 1
+	kindlingMode := a.guideKindlingMode()
 	render := func(active nativeOutputTarget) {
 		ranked := make([]guideCandidateOutput, 0, len(candidates))
 		for _, candidate := range candidates {
 			candidate.Talents = candidate.talentsForTarget(active.ID)
 			output := a.guideOutput(candidate, active.ID, active.Field)
-			ranked = append(ranked, guideCandidateOutput{Candidate: candidate, Output: output})
+			refundLevel := 0
+			if isKindling {
+				for _, talent := range candidate.Talents {
+					if talent.Effect != nil && talent.Effect.Kind == "refund" && talent.Level > refundLevel {
+						refundLevel = talent.Level
+					}
+				}
+			}
+			ranked = append(ranked, guideCandidateOutput{Candidate: candidate, Output: output, RefundLevel: refundLevel})
 		}
 		sort.SliceStable(ranked, func(i, j int) bool {
-			left, right := ranked[i].Output, ranked[j].Output
-			if left.HasTotal != right.HasTotal {
-				return left.HasTotal
+			left, right := ranked[i], ranked[j]
+			if isKindling && kindlingMode == guideKindlingSortRefund {
+				// 返料优先：先按返料天赋等级分层（Lv.3 > Lv.2 > Lv.1 > 无），
+				// 同层再按工种评分从高到低；总效率仍按当前算法展示，不参与此模式排序。
+				if left.RefundLevel != right.RefundLevel {
+					return left.RefundLevel > right.RefundLevel
+				}
+				if left.Candidate.Grade != right.Candidate.Grade {
+					return left.Candidate.Grade > right.Candidate.Grade
+				}
+				return false
 			}
-			return left.Total > right.Total
+			leftOutput, rightOutput := left.Output, right.Output
+			if leftOutput.HasTotal != rightOutput.HasTotal {
+				return leftOutput.HasTotal
+			}
+			return leftOutput.Total > rightOutput.Total
 		})
 		limit := job.RecommendationCount
 		if limit <= 0 {
@@ -185,7 +207,14 @@ func (a *nativeApp) guideCandidates(job nativeHomesteadJob) {
 
 	if len(targets) == 1 {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			ui.Text(targets[0].Label).Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
+			if isKindling {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+					ui.Text(targets[0].Label).Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
+					a.guideKindlingSortMenu(kindlingMode)
+				})
+			} else {
+				ui.Text(targets[0].Label).Style(s.FontSize(12.5), s.TextColor(a.pal.muted))
+			}
 			render(targets[0])
 		})
 		return
@@ -251,8 +280,40 @@ type guideOutput struct {
 }
 
 type guideCandidateOutput struct {
-	Candidate guideCandidate
-	Output    guideOutput
+	Candidate   guideCandidate
+	Output      guideOutput
+	RefundLevel int
+}
+
+const (
+	guideKindlingSortRefund     = "refund"
+	guideKindlingSortEfficiency = "efficiency"
+)
+
+func (a *nativeApp) guideKindlingMode() string {
+	if a.catalogState.guideKindlingMode == guideKindlingSortEfficiency {
+		return guideKindlingSortEfficiency
+	}
+	return guideKindlingSortRefund
+}
+
+func (a *nativeApp) guideKindlingSortMenu(mode string) {
+	current := "返料"
+	if mode == guideKindlingSortEfficiency {
+		current = "效率"
+	}
+	a.petSelectMenu(current, []string{"返料", "效率"}, petSelectConfig{
+		Width: petSelectButtonWidth(current, 13, 11, 62, 0),
+		Label: "燃火排序",
+		Key:   "catalog:guide:kindling-sort:1",
+	}, func(picked string) {
+		if picked == "效率" {
+			a.catalogState.guideKindlingMode = guideKindlingSortEfficiency
+		} else {
+			a.catalogState.guideKindlingMode = guideKindlingSortRefund
+		}
+		a.invalidate()
+	})
 }
 
 var (
@@ -467,15 +528,27 @@ func (a *nativeApp) guideOutput(candidate guideCandidate, target int, field stri
 		remaining = baseTime - timeReduction
 	case "AccessoryTimeReduct":
 		if timeReduction > 0 {
-			out.TotalTip = "锻造先锋按加工岗位规则估算：在评分缩短后的剩余时间上应用"
+			out.TotalTip = "锻造先锋按生产耗时乘算估算：在评分缩短后的剩余时间上应用；未计入心得、建筑加成和 1 秒保底"
 		}
 	case "maturity":
 		out.Label = "成熟效率 +"
 	}
 	if out.TotalTip == "" {
-		formula := "(1+双倍)÷((1-评分缩时)×(1-天赋缩时))−1"
-		if field == "WaterTimeReduct" {
-			formula = "(1+双倍)÷(1-评分缩时−天赋缩时)−1"
+		scale := "(1+双倍)"
+		if doubleChance <= 0 {
+			scale = "1"
+		}
+		formula := scale + "÷((1-评分缩时)×(1-天赋缩时))−1"
+		rounding := "采集周期取整"
+		switch field {
+		case "TimeReduct":
+			formula = scale + "÷((1-评分缩时)×(1-天赋缩时))−1"
+			rounding = "制作耗时取整（最低 1 秒）"
+		case "WaterTimeReduct":
+			formula = scale + "÷(1-评分缩时−天赋缩时)−1"
+			rounding = "作物成熟时间取整"
+		case "maturity":
+			rounding = "成熟时间取整"
 		}
 		detail := fmt.Sprintf("评分缩时 %.2f%%", scoreEffect*100)
 		if timeReduction > 0 {
@@ -484,7 +557,7 @@ func (a *nativeApp) guideOutput(candidate guideCandidate, target int, field stri
 		if doubleChance > 0 {
 			detail += fmt.Sprintf("，双倍产出 %g%%", doubleChance*100)
 		}
-		out.TotalTip = fmt.Sprintf("总效率 = %s；%s；未计入心得、建筑加成和采集周期取整", formula, detail)
+		out.TotalTip = fmt.Sprintf("总效率 = %s；%s；未计入心得、建筑加成和%s", formula, detail, rounding)
 	}
 	if remaining > 0 {
 		out.Total = (1+doubleChance)/remaining - 1
