@@ -81,13 +81,15 @@ func TestPluginConfigShowsHeaderGroupDescriptionDefaultsAndActions(t *testing.T)
 		"采集类别",
 		"采集说明文字。",
 		"备注说明文字。",
-		"操作 · 修改即保存",
 		"开始执行",
 		"停止执行",
 	} {
 		if !tester.HasText(want) {
 			t.Fatalf("缺少配置页内容：%s", want)
 		}
+	}
+	if tester.HasText("修改即保存") {
+		t.Fatal("空闲态不应再展示冗余的「修改即保存」提示")
 	}
 
 	// 没有 ini 时，默认开启的勾选项必须显示为开。

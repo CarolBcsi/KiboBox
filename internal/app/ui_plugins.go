@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -354,6 +355,13 @@ func (a *nativeApp) loadPetPluginMods(digest string) []petModInfo {
 	a.pluginModsIniMod = iniMod
 	a.pluginModsIniSize = iniSize
 	a.pluginModsReady = true
+	if len(a.pluginReloadingMod) > 0 {
+		for i := range a.pluginModsCache {
+			if a.pluginReloadingMod[digest+"|"+a.pluginModsCache[i].ID] {
+				a.pluginModsCache[i].Enabled = true
+			}
+		}
+	}
 	return a.pluginModsCache
 }
 
@@ -425,6 +433,16 @@ func readPetPluginMods(digest string) []petModInfo {
 
 // setPetPluginModEnabled 改写 enabled.ini；运行时每 0.5 秒重读，游戏内即时启停。
 func (a *nativeApp) setPetPluginModEnabled(digest, id string, on bool) {
+	if !on {
+		key := digest + "|" + id
+		if a.pluginReloadingMod != nil {
+			delete(a.pluginReloadingMod, key)
+		}
+		if c := a.pluginReloadCancel[key]; c != nil {
+			c.Store(true)
+			delete(a.pluginReloadCancel, key)
+		}
+	}
 	dir, err := petPluginPackageDir(configRoot(), digest)
 	if err != nil {
 		a.petPluginMessage = "无法定位插件目录：" + err.Error()
@@ -530,6 +548,173 @@ func (a *nativeApp) setPetPluginModEnabled(digest, id string, on bool) {
 	a.syncPetAutoSyncTimer()
 	a.syncPetGameConnectWatcher()
 	a.refreshPluginRuntimeSoon()
+}
+
+// clearModLocalCaches 清理指定模组的本地表单与展示缓存，便于重新加载时立刻读到最新 config.ui.json 与 ini。
+func (a *nativeApp) clearModLocalCaches(digest, modID string) {
+	prefix := digest + "|" + modID + "|"
+	for k := range a.pluginConfigTextSigs {
+		if strings.HasPrefix(k, prefix) {
+			delete(a.pluginConfigTextSigs, k)
+		}
+	}
+	for k := range a.pluginConfigNumSigs {
+		if strings.HasPrefix(k, prefix) {
+			delete(a.pluginConfigNumSigs, k)
+		}
+	}
+	for k := range a.pluginConfigNumValSigs {
+		if strings.HasPrefix(k, prefix) {
+			delete(a.pluginConfigNumValSigs, k)
+		}
+	}
+	for k := range a.pluginConfigNumEdit {
+		if strings.HasPrefix(k, prefix) {
+			delete(a.pluginConfigNumEdit, k)
+		}
+	}
+	for k := range a.pluginConfigNumEditSigs {
+		if strings.HasPrefix(k, prefix) {
+			delete(a.pluginConfigNumEditSigs, k)
+		}
+	}
+	if a.pluginActionFeedback != nil {
+		delete(a.pluginActionFeedback, digest+"|"+modID)
+	}
+	a.pluginModsReady = false
+	a.pluginRuntimeAt = time.Time{}
+	a.pluginStatusSig = ""
+}
+
+// reloadPetPluginMod 热重载单个模组：
+// - 游戏未运行时仅刷新本地配置与元数据缓存并轻提示，不改写 enabled.ini；
+// - 游戏在线时把该模组在 enabled.ini 置 0 等宿主完成 on_stop（约 700ms）再恢复 1，
+//   期间锁定该模组启用态避免左侧开关闪烁，且不影响其他正在运行的模组。
+func (a *nativeApp) reloadPetPluginMod(digest string, item petModInfo, info petPluginRuntime) {
+	if digest == "" || item.ID == "" {
+		return
+	}
+	key := digest + "|" + item.ID
+	if a.pluginReloadingMod[key] {
+		return
+	}
+	modName := strings.TrimSpace(item.Name)
+	if modName == "" {
+		modName = item.ID
+	}
+
+	a.clearModLocalCaches(digest, item.ID)
+
+	if !info.GameLive {
+		a.loadPetPluginMods(digest)
+		a.petPluginMessage = ""
+		a.pushToast(ToastItem{
+			Key:      "plugin-mod-reload",
+			Level:    ToastInfo,
+			Title:    modName + " 已刷新本地配置",
+			Subtitle: "游戏未运行，启动游戏后自动加载",
+		})
+		a.invalidate()
+		return
+	}
+
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		a.petPluginMessage = "无法定位插件目录：" + err.Error()
+		a.invalidate()
+		return
+	}
+	path := filepath.Join(dir, "runtime", "enabled.ini")
+	states := readEnabledMods(path)
+	if states == nil {
+		states = map[string]bool{}
+	}
+	for _, mod := range a.pluginModsCache {
+		if _, ok := states[mod.ID]; !ok {
+			states[mod.ID] = mod.Enabled
+		}
+	}
+	states[item.ID] = false
+	if err := writeEnabledMods(path, states); err != nil {
+		a.petPluginMessage = "重新加载模组失败：" + err.Error()
+		a.invalidate()
+		return
+	}
+
+	if a.pluginReloadingMod == nil {
+		a.pluginReloadingMod = map[string]bool{}
+	}
+	if a.pluginReloadCancel == nil {
+		a.pluginReloadCancel = map[string]*atomic.Bool{}
+	}
+	if a.pluginModPending == nil {
+		a.pluginModPending = map[string]pluginModIntent{}
+	}
+	cancelFlag := &atomic.Bool{}
+	a.pluginReloadingMod[key] = true
+	a.pluginReloadCancel[key] = cancelFlag
+	a.pluginModPending[key] = pluginModIntent{on: true, until: time.Now().Add(2500 * time.Millisecond)}
+	a.loadPetPluginMods(digest)
+	a.petPluginMessage = ""
+	a.invalidate()
+
+	delay := a.pluginReloadDelay
+	if delay <= 0 {
+		delay = 700 * time.Millisecond
+	}
+	go func() {
+		time.Sleep(delay)
+		if cancelFlag.Load() {
+			return
+		}
+		next := readEnabledMods(path)
+		if next == nil {
+			next = map[string]bool{}
+		}
+		next[item.ID] = true
+		writeErr := writeEnabledMods(path, next)
+
+		finish := func() {
+			if cancelFlag.Load() {
+				return
+			}
+			delete(a.pluginReloadingMod, key)
+			if a.pluginReloadCancel[key] == cancelFlag {
+				delete(a.pluginReloadCancel, key)
+			}
+			if writeErr != nil {
+				a.petPluginMessage = "重新加载模组失败：" + writeErr.Error()
+				a.pushToast(ToastItem{
+					Key:      "plugin-mod-reload",
+					Level:    ToastError,
+					Title:    modName + " 重新加载失败",
+					Subtitle: writeErr.Error(),
+				})
+			} else {
+				a.pluginModsReady = false
+				a.pluginRuntimeAt = time.Time{}
+				a.pluginStatusSig = ""
+				a.loadPetPluginMods(digest)
+				a.petPluginMessage = ""
+				a.pushToast(ToastItem{
+					Key:      "plugin-mod-reload",
+					Level:    ToastInfo,
+					Title:    modName + " 已重新加载",
+					Subtitle: "游戏内约 0.5 秒内恢复运行",
+				})
+			}
+			a.petBridgeSyncSignal()
+			a.syncPetAutoSyncTimer()
+			a.syncPetGameConnectWatcher()
+			a.refreshPluginRuntimeSoon()
+			a.invalidate()
+		}
+		if a.win != nil {
+			a.win.Update(finish)
+		} else {
+			finish()
+		}
+	}()
 }
 
 func writeEnabledMods(path string, states map[string]bool) error {

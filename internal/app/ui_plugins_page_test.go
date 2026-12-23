@@ -481,3 +481,117 @@ func TestPluginsWorkbenchChecklistCollapsibleToggleGroups(t *testing.T) {
 		t.Fatalf("关闭大类开关后选项错误: cat_plants=%q selected_items=%q", opts["cat_plants"], opts["selected_items"])
 	}
 }
+
+// TestPluginsDetailHeaderReloadButton 验证详情页右上角冗余开关改为单模组「重新加载」：
+// 1. 启用模组显示「重新加载」且无冗余 workbench| 开关；停用模组隐藏「重新加载」；
+// 2. 游戏在线点击「重新加载」：仅停启当前模组（不影响其他模组）、期间不闪烁为已停用、完成后恢复=1 并提示；
+// 3. 游戏未运行时点击「重新加载」：仅刷新本地配置并提示，不改写 enabled.ini。
+func TestPluginsDetailHeaderReloadButton(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("dd", 32)
+	installFakePluginWithMods(t, digest)
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iniPath := filepath.Join(dir, "runtime", "enabled.ini")
+	if err := os.WriteFile(iniPath, []byte("[mods]\r\nkogyoku.petbridge=1\r\nkibo.hudrange=1\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	statusPath := filepath.Join(dir, "runtime", "status.json")
+	if err := os.WriteFile(statusPath, []byte(`{"schema":1,"pid":4242,"runtime":"ready","mods":[{"id":"kogyoku.petbridge","state":"active","message":"大世界已就绪"},{"id":"kibo.hudrange","state":"active","message":"运行中"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	app.pluginReloadDelay = 60 * time.Millisecond
+
+	tt := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.pluginsPage()
+		})
+	}, 1180, 760)
+	tt.Frame()
+
+	// 1. 启用态：右侧头栏应显示「重新加载」，不再出现冗余 workbench| 开关
+	if _, ok := tt.Find("选项开关 workbench|" + digest + "|kogyoku.petbridge"); ok {
+		t.Fatal("详情页右上角不应再保留冗余开关")
+	}
+	if _, ok := tt.Find("重新加载 奇波/家园数据采集"); !ok {
+		t.Fatal("启用态详情页右上角缺少「重新加载」按钮")
+	}
+
+	// 2. 游戏在线点击「重新加载」：只将 kogyoku.petbridge 置 0，不影响 kibo.hudrange，且不闪烁为已停用
+	if err := tt.Click("重新加载 奇波/家园数据采集"); err != nil {
+		t.Fatalf("点击重新加载失败: %v", err)
+	}
+	tt.Frame()
+	midStates := readEnabledMods(iniPath)
+	if midStates["kogyoku.petbridge"] {
+		t.Fatalf("重载瞬间当前模组应先写 0 触发 on_stop: %+v", midStates)
+	}
+	if !midStates["kibo.hudrange"] {
+		t.Fatalf("单模组重载不应影响其他已启用模组: %+v", midStates)
+	}
+	if tt.HasText("该模组当前已停用") {
+		t.Fatal("重载期间右侧面板不应闪烁跳回已停用态")
+	}
+	if !tt.HasText("重载中…") {
+		t.Fatal("重载期间应显示「重载中…」状态")
+	}
+
+	// 等待后台恢复完成
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if !app.pluginReloadingMod[digest+"|kogyoku.petbridge"] && readEnabledMods(iniPath)["kogyoku.petbridge"] {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	afterStates := readEnabledMods(iniPath)
+	if !afterStates["kogyoku.petbridge"] || !afterStates["kibo.hudrange"] {
+		t.Fatalf("重载完成后两模组均应保持启用: %+v", afterStates)
+	}
+	if len(app.toasts) == 0 || !strings.Contains(app.toasts[len(app.toasts)-1].item.Title, "已重新加载") {
+		t.Fatalf("重载完成后应弹出「已重新加载」Toast: %+v", app.toasts)
+	}
+
+	// 3. 游戏未运行时点击「重新加载」：仅刷新本地配置，不改写 enabled.ini
+	oldTime := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(statusPath, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	app.pluginRuntimeAt = time.Time{}
+	app.invalidate()
+	tt.Frame()
+
+	iniStatBefore, err := os.Stat(iniPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("重新加载 奇波/家园数据采集"); err != nil {
+		t.Fatalf("游戏离线点击重新加载失败: %v", err)
+	}
+	tt.Frame()
+	iniStatAfter, err := os.Stat(iniPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !iniStatBefore.ModTime().Equal(iniStatAfter.ModTime()) {
+		t.Fatal("游戏未运行时点击重新加载不应改写 enabled.ini")
+	}
+	if len(app.toasts) == 0 || !strings.Contains(app.toasts[len(app.toasts)-1].item.Title, "已刷新本地配置") {
+		t.Fatalf("游戏离线重载应弹出「已刷新本地配置」Toast: %+v", app.toasts)
+	}
+
+	// 4. 停用模组后，右上角应隐藏「重新加载」按钮
+	app.setPetPluginModEnabled(digest, "kogyoku.petbridge", false)
+	app.invalidate()
+	tt.Frame()
+	if _, ok := tt.Find("重新加载 奇波/家园数据采集"); ok {
+		t.Fatal("停用态详情页右上角应隐藏「重新加载」按钮")
+	}
+}

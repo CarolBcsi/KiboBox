@@ -225,7 +225,11 @@ func (a *nativeApp) refreshHUDBackdrop() {
 			if !a.hud.shown || a.hud.win == nil || a.hud.backdropGen != gen || img == nil {
 				return
 			}
-			a.hud.backdrop = ui.NewBitmap(img)
+			if a.hud.backdrop == nil {
+				a.hud.backdrop = ui.NewBitmap(img)
+			} else {
+				a.hud.backdrop.Update(img)
+			}
 			a.hud.rev.Update(func(v int) int { return v + 1 })
 		})
 	}()

@@ -684,7 +684,7 @@ func (a *nativeApp) pluginConfigActionsRow(digest, modID string, cfg petModConfi
 	}
 	visible := make([]petModAction, 0, len(cfg.Actions))
 	for _, act := range cfg.Actions {
-		if petModActionVisible(act, modState) {
+		if petModActionVisibleWithConfig(act, cfg, modState) {
 			visible = append(visible, act)
 		}
 	}
@@ -734,6 +734,63 @@ func (a *nativeApp) pluginConfigActionsRow(digest, modID string, cfg petModConfi
 }
 
 func (a *nativeApp) runModAction(digest, modID string, cfg petModConfig, action petModAction) {
+	info := a.pluginRuntimeInfo(digest)
+	a.runModActionWithRuntime(digest, modID, cfg, action, info.Mods[modID])
+}
+
+func (a *nativeApp) schedulePluginFeedbackInvalidate(delay time.Duration) {
+	time.AfterFunc(delay, func() {
+		if a.shuttingDown || a.win == nil {
+			return
+		}
+		a.win.Update(func() { a.invalidate() })
+	})
+}
+
+func (a *nativeApp) toggleModActionField(digest, modID string, cfg petModConfig, action petModAction, rt petModRuntime) {
+	if action.ToggleField == "" {
+		a.runModActionWithRuntime(digest, modID, cfg, action, rt)
+		return
+	}
+	nextOn := !petModActionToggleOn(action, cfg)
+	fbKey := digest + "|" + modID
+	if a.pluginActionFeedback == nil {
+		a.pluginActionFeedback = map[string]pluginActionFeedback{}
+	}
+	label := strings.TrimSpace(action.Label)
+	if label == "" {
+		label = action.ID
+	}
+	if err := writeModOption(digest, modID, action.ToggleField, modBoolText(nextOn)); err != nil {
+		a.petPluginMessage = "写入模组开关失败：" + err.Error()
+		a.pluginActionFeedback[fbKey] = pluginActionFeedback{
+			ActionID:  action.ID,
+			Label:     label,
+			At:        time.Now(),
+			ErrorText: err.Error(),
+		}
+		a.schedulePluginFeedbackInvalidate(12200 * time.Millisecond)
+	} else {
+		a.petPluginMessage = ""
+		val := nextOn
+		a.pluginActionFeedback[fbKey] = pluginActionFeedback{
+			ActionID:    action.ID,
+			Label:       label,
+			At:          time.Now(),
+			BaseMessage: strings.TrimSpace(rt.Message),
+			ToggleOn:    &val,
+		}
+		a.schedulePluginFeedbackInvalidate(6200 * time.Millisecond)
+	}
+	a.refreshPluginRuntimeSoon()
+	a.invalidate()
+}
+
+func (a *nativeApp) runModActionWithRuntime(digest, modID string, cfg petModConfig, action petModAction, rt petModRuntime) {
+	a.runModActionWithFeedback(digest, modID, cfg, action, rt, true)
+}
+
+func (a *nativeApp) runModActionWithFeedback(digest, modID string, cfg petModConfig, action petModAction, rt petModRuntime, showSuccessFeedback bool) {
 	updates := map[string]string{}
 	if action.SavesFields() {
 		saved := map[string]string{}
@@ -754,8 +811,20 @@ func (a *nativeApp) runModAction(digest, modID string, cfg petModConfig, action 
 		updates[k] = v
 	}
 	updates["revision"] = newModRevision()
+	fbKey := digest + "|" + modID
+	if a.pluginActionFeedback == nil {
+		a.pluginActionFeedback = map[string]pluginActionFeedback{}
+	}
+	label := action.ResolveLabel(cfg)
 	if err := writeModOptions(digest, modID, updates); err != nil {
 		a.petPluginMessage = "写入模组操作失败：" + err.Error()
+		a.pluginActionFeedback[fbKey] = pluginActionFeedback{
+			ActionID:  action.ID,
+			Label:     label,
+			At:        time.Now(),
+			ErrorText: err.Error(),
+		}
+		a.schedulePluginFeedbackInvalidate(12200 * time.Millisecond)
 	} else {
 		if a.pluginConfigNumEdit != nil || a.pluginConfigNumEditSigs != nil {
 			prefix := digest + "|" + modID + "|"
@@ -771,6 +840,18 @@ func (a *nativeApp) runModAction(digest, modID string, cfg petModConfig, action 
 			}
 		}
 		a.petPluginMessage = ""
+		if showSuccessFeedback {
+			a.pluginActionFeedback[fbKey] = pluginActionFeedback{
+				ActionID:    action.ID,
+				Label:       label,
+				At:          time.Now(),
+				BaseMessage: strings.TrimSpace(rt.Message),
+			}
+			a.schedulePluginFeedbackInvalidate(1250 * time.Millisecond)
+			a.schedulePluginFeedbackInvalidate(6200 * time.Millisecond)
+		} else {
+			delete(a.pluginActionFeedback, fbKey)
+		}
 	}
 	a.refreshPluginRuntimeSoon()
 	a.invalidate()
@@ -851,7 +932,7 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 			}
 		}
 	case "multi_select":
-		if hasRaw && strings.TrimSpace(raw) != "" {
+		if hasRaw && strings.TrimSpace(raw) != "" && !(field.AllowsEmpty() && strings.EqualFold(strings.TrimSpace(raw), "none")) {
 			if _, ok := pluginMultiSelectParse(raw, field.Options); !ok {
 				notice = "已保存的值无效，当前显示默认值"
 			}
@@ -860,6 +941,18 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 		if _, _, _, _, ok := petModHotkeyRead(field, values); !ok {
 			notice = "已保存的热键无效，当前显示默认值"
 		}
+	}
+	if field.Type == "notice" {
+		msg := strings.TrimSpace(field.Desc)
+		if msg == "" {
+			msg = strings.TrimSpace(field.Label)
+		}
+		if msg != "" {
+			a.settingsRow(first, func() {
+				ui.Text(msg).Style(s.Grow(1), s.MinWidth(0), s.FontSize(11.5), s.TextColor(a.pal.muted), s.LineHeight(1.45), s.Padding(4, 2))
+			})
+		}
+		return
 	}
 	if field.Type == "checklist" {
 		a.pluginChecklistRow(digest, modID, field, values, raw, first)
@@ -874,17 +967,28 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 		return
 	}
 	if field.Type == "multi_select" {
-		selectedList := pluginMultiSelectCurrentValues(raw, field)
+		selectedList := pluginMultiSelectCurrentValuesWithPresence(raw, hasRaw, field)
 		selectedSet := make(map[string]bool, len(selectedList))
 		for _, v := range selectedList {
 			selectedSet[v] = true
 		}
+		minSel := field.EffectiveMinSelect()
+		maxSel := field.MaxSelect
+		noticeKey := digest + "|" + modID + "|" + field.Key
+		limitNotice := a.pluginMultiSelectNotice[noticeKey]
 		a.settingsRow(first, func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Padding(6, 14, 8, 2)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 						ui.Text(label).Style(s.FontSize(12.5), s.TextColor(a.pal.ink), s.NoWrap(true))
-						if len(selectedList) > 1 {
+						if maxSel > 0 {
+							ui.Row().Style(
+								s.Height(20), s.Padding(0, 7), s.Radius(999), s.NoShrink(true),
+								s.Background(a.pal.accentSoft), s.Align(s.Center), s.Justify(s.Center),
+							).Children(func() {
+								ui.Text(fmt.Sprintf("已选 %d / %d", len(selectedList), maxSel)).Style(s.FontSize(10.5), s.TextColor(a.pal.accent), s.NoWrap(true))
+							})
+						} else if len(selectedList) > 1 {
 							ui.Row().Style(
 								s.Height(20), s.Padding(0, 7), s.Radius(999), s.NoShrink(true),
 								s.Background(a.pal.accentSoft), s.Align(s.Center), s.Justify(s.Center),
@@ -899,8 +1003,12 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 					if notice != "" {
 						ui.Text(notice).Style(s.FontSize(11), s.TextColor(s.Hex("#c08a2f")), s.Width(s.Fill))
 					}
+					if limitNotice != "" {
+						ui.Text(limitNotice).Style(s.FontSize(11), s.TextColor(s.Hex("#c08a2f")), s.Width(s.Fill))
+					}
 				})
 				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+					atMax := maxSel > 0 && len(selectedList) >= maxSel
 					for _, opt := range field.Options {
 						option := opt
 						selected := selectedSet[option.Value]
@@ -913,6 +1021,8 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 							border = a.pal.accent
 							fg = s.Hex("#ffffff")
 							hoverBg = a.pal.accent
+						} else if atMax {
+							fg = a.pal.muted
 						}
 						btn := motionButton().Label(label+" "+option.Label).Style(
 							s.Height(28), s.Padding(0, 12), s.Radius(14), s.NoShrink(true),
@@ -929,12 +1039,26 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 								}
 							}
 							if nextSet[option.Value] {
-								if len(nextSet) <= 1 {
+								if len(nextSet) <= minSel {
 									return
 								}
 								delete(nextSet, option.Value)
+								if a.pluginMultiSelectNotice != nil {
+									delete(a.pluginMultiSelectNotice, noticeKey)
+								}
 							} else {
+								if maxSel > 0 && len(nextSet) >= maxSel {
+									if a.pluginMultiSelectNotice == nil {
+										a.pluginMultiSelectNotice = map[string]string{}
+									}
+									a.pluginMultiSelectNotice[noticeKey] = fmt.Sprintf("最多可选 %d 项，请先取消一项后再选", maxSel)
+									a.invalidate()
+									return
+								}
 								nextSet[option.Value] = true
+								if a.pluginMultiSelectNotice != nil {
+									delete(a.pluginMultiSelectNotice, noticeKey)
+								}
 							}
 							nextVals := make([]string, 0, len(nextSet))
 							for _, item := range field.Options {
@@ -942,7 +1066,11 @@ func (a *nativeApp) pluginConfigRowWithFields(digest, modID string, allFields []
 									nextVals = append(nextVals, item.Value)
 								}
 							}
-							if err := writeModOption(digest, modID, field.Key, strings.Join(nextVals, ",")); err != nil {
+							serialized := strings.Join(nextVals, ",")
+							if len(nextVals) == 0 && field.AllowsEmpty() {
+								serialized = "none"
+							}
+							if err := writeModOption(digest, modID, field.Key, serialized); err != nil {
 								a.petPluginMessage = "写入模组配置失败：" + err.Error()
 							} else {
 								a.petPluginMessage = ""
@@ -1360,19 +1488,40 @@ func pluginMultiSelectParse(raw string, options []petModOption) ([]string, bool)
 	return out, true
 }
 
-func pluginMultiSelectCurrentValues(raw string, field petModField) []string {
+func pluginMultiSelectCurrentValuesWithPresence(raw string, hasRaw bool, field petModField) []string {
 	if len(field.Options) == 0 {
 		return nil
 	}
+	trimmed := strings.TrimSpace(raw)
+	if field.AllowsEmpty() && hasRaw && (trimmed == "" || strings.EqualFold(trimmed, "none")) {
+		return []string{}
+	}
 	if vals, ok := pluginMultiSelectParse(raw, field.Options); ok {
+		if field.MaxSelect > 0 && len(vals) > field.MaxSelect {
+			return vals[:field.MaxSelect]
+		}
 		return vals
 	}
 	if field.Default != nil {
-		if vals, ok := pluginMultiSelectParse(fmt.Sprint(field.Default), field.Options); ok {
+		defStr := strings.TrimSpace(fmt.Sprint(field.Default))
+		if field.AllowsEmpty() && (defStr == "" || strings.EqualFold(defStr, "none")) {
+			return []string{}
+		}
+		if vals, ok := pluginMultiSelectParse(defStr, field.Options); ok {
+			if field.MaxSelect > 0 && len(vals) > field.MaxSelect {
+				return vals[:field.MaxSelect]
+			}
 			return vals
 		}
 	}
+	if field.AllowsEmpty() {
+		return []string{}
+	}
 	return []string{field.Options[0].Value}
+}
+
+func pluginMultiSelectCurrentValues(raw string, field petModField) []string {
+	return pluginMultiSelectCurrentValuesWithPresence(raw, strings.TrimSpace(raw) != "", field)
 }
 
 func parseCaptureWorkJobIDs(raw string) []int {

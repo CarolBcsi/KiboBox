@@ -363,25 +363,25 @@ type captureProtectTrackSpec struct {
 }
 
 var captureProtectTrackSpecs = []captureProtectTrackSpec{
-	{id: "fire_eff", job: 1, label: "熔炉效率", kind: "eff", field: "TimeReduct", pkey: 3003, requiresPioneerLv3: true, slotN: 3},
-	{id: "fire_ref", job: 1, label: "熔炉返料", kind: "refund", rkey: 3003, slotN: 3},
-	{id: "leather_eff", job: 2, label: "制革效率", kind: "eff", field: "TimeReduct", pkey: 3004, requiresPioneerLv3: true, slotN: 3},
-	{id: "leather_ref", job: 2, label: "制革返料", kind: "refund", rkey: 3004, slotN: 3},
-	{id: "spin_eff", job: 2, label: "纺车效率", kind: "eff", field: "TimeReduct", pkey: 3007, requiresPioneerLv3: true, slotN: 3},
-	{id: "spin_ref", job: 2, label: "纺车返料", kind: "refund", rkey: 3007, slotN: 3},
-	{id: "mill_eff", job: 2, label: "磨坊效率", kind: "eff", field: "TimeReduct", pkey: 3006, requiresPioneerLv3: true, slotN: 3},
-	{id: "mill_ref", job: 2, label: "磨坊返料", kind: "refund", rkey: 3006, slotN: 3},
-	{id: "lumber_eff", job: 3, label: "林果园", kind: "eff", field: "GatherTimeReduct", pkey: 2001, dkey: 2001, slotN: 3},
+	{id: "fire_eff", job: 1, label: "熔炉效率", kind: "eff", field: "TimeReduct", pkey: 3003, requiresPioneerLv3: true, slotN: 1},
+	{id: "fire_ref", job: 1, label: "熔炉返料", kind: "refund", rkey: 3003, slotN: 1},
+	{id: "leather_eff", job: 2, label: "制革效率", kind: "eff", field: "TimeReduct", pkey: 3004, requiresPioneerLv3: true, slotN: 1},
+	{id: "leather_ref", job: 2, label: "制革返料", kind: "refund", rkey: 3004, slotN: 1},
+	{id: "spin_eff", job: 2, label: "纺车效率", kind: "eff", field: "TimeReduct", pkey: 3007, requiresPioneerLv3: true, slotN: 1},
+	{id: "spin_ref", job: 2, label: "纺车返料", kind: "refund", rkey: 3007, slotN: 1},
+	{id: "mill_eff", job: 2, label: "磨坊效率", kind: "eff", field: "TimeReduct", pkey: 3006, requiresPioneerLv3: true, slotN: 1},
+	{id: "mill_ref", job: 2, label: "磨坊返料", kind: "refund", rkey: 3006, slotN: 1},
+	{id: "lumber_eff", job: 3, label: "林果园", kind: "eff", field: "GatherTimeReduct", pkey: 2001, dkey: 2001, slotN: 1},
 	{id: "elem_eff", job: 4, label: "石炉效率", kind: "eff", field: "TimeReduct", pkey: 3005, requiresPioneerLv3: true, slotN: 1},
 	{id: "elem_ref", job: 4, label: "石炉返料", kind: "refund", rkey: 3005, slotN: 1},
-	{id: "farm_sow", job: 5, label: "播种综合", kind: "sow", field: "SeedRecycle", pkey: 1001, slotN: 3},
-	{id: "farm_harvest", job: 5, label: "收获纯分", kind: "pure", slotN: 3},
+	{id: "farm_sow", job: 5, label: "播种综合", kind: "sow", field: "SeedRecycle", pkey: 1001, slotN: 1},
+	{id: "farm_harvest", job: 5, label: "收获纯分", kind: "pure", slotN: 1},
 	{id: "water_eff", job: 6, label: "浇水成熟", kind: "water", field: "WaterTimeReduct", pkey: 1002, slotN: 1},
 	{id: "mine_eff", job: 7, label: "矿场", kind: "eff", field: "GatherTimeReduct", pkey: 2003, dkey: 2003, slotN: 5},
 	{id: "care_pasture", job: 9, label: "牧场纯分", kind: "pure", slotN: 1},
 	{id: "care_hunt", job: 9, label: "投食点", kind: "eff", field: "GatherTimeReduct", pkey: 2004, dkey: 2004, slotN: 1},
 	{id: "care_hatch", job: 9, label: "孵化桩", kind: "hatch", field: "EggTimeReduct", slotN: 3},
-	{id: "forge_eff", job: 11, label: "锻造铺", kind: "eff", field: "AccessoryTimeReduct", pkey: 8008, slotN: 3},
+	{id: "forge_eff", job: 11, label: "锻造铺", kind: "eff", field: "AccessoryTimeReduct", pkey: 8008, slotN: 1},
 }
 
 type captureParsedTalents struct {
@@ -697,7 +697,7 @@ func (a *nativeApp) buildCaptureWorkProtectSnapshot(digest string) (captureWorkP
 
 	lines := make([]captureWorkProtectLine, 0, len(captureWorkJobOrder))
 	for _, jid := range captureWorkJobOrder {
-		slotN := 3
+		slotN := 1
 		if jid == 7 {
 			slotN = 5
 		}
@@ -1028,6 +1028,45 @@ func captureResultOutcome(row captureResultRow) string {
 	return label
 }
 
+var (
+	reCapturePassSeg     = regexp.MustCompile(`^第\s*\d+(?:/\d+)?\s*轮$`)
+	reCaptureStopSeg     = regexp.MustCompile(`^(?:站点|点位)\s*\d+/\d+$`)
+	reCaptureCaughtSeg   = regexp.MustCompile(`^已抓\s*\d+$`)
+	reCaptureDoneRepeat  = regexp.MustCompile(`^已完成\s*\d+\s*轮巡回(?:（[^）]*）)?$`)
+)
+
+// compactCaptureLiveAction 当「本轮结果」第一行已展示模式、轮次、点位与已抓统计时，
+// 剥离宿主 status.message 中与之重复的前缀段，只保留当前这一步的实时动作。
+func compactCaptureLiveAction(liveMsg string, resultState string) string {
+	liveMsg = strings.TrimSpace(liveMsg)
+	if liveMsg == "" {
+		return ""
+	}
+	rawParts := strings.Split(liveMsg, "·")
+	kept := make([]string, 0, len(rawParts))
+	for _, p := range rawParts {
+		seg := strings.TrimSpace(p)
+		if seg == "" {
+			continue
+		}
+		switch seg {
+		case "巡回中", "首领清次中", "星结中", "待命":
+			continue
+		}
+		if reCapturePassSeg.MatchString(seg) || reCaptureStopSeg.MatchString(seg) || reCaptureCaughtSeg.MatchString(seg) {
+			continue
+		}
+		if resultState == "completed" && reCaptureDoneRepeat.MatchString(seg) {
+			continue
+		}
+		kept = append(kept, seg)
+	}
+	if len(kept) == 0 {
+		return ""
+	}
+	return "当前：" + strings.Join(kept, " · ")
+}
+
 func (a *nativeApp) pluginCaptureResults(digest string, gameLive, modRunning bool, rt petModRuntime) {
 	files := captureResultFiles(digest)
 	index := 0
@@ -1061,9 +1100,11 @@ func (a *nativeApp) pluginCaptureResults(digest string, gameLive, modRunning boo
 			a.settingsAction(label, func() { a.pluginCaptureResultOpen = !a.pluginCaptureResultOpen; a.invalidate() })
 		})
 		if ok && liveStatus != "" {
-			a.settingsRow(false, func() {
-				ui.Text(liveStatus).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(a.pal.muted), s.LineHeight(1.45))
-			})
+			if compact := compactCaptureLiveAction(liveStatus, result.State); compact != "" {
+				a.settingsRow(false, func() {
+					ui.Text(compact).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(a.pal.muted), s.LineHeight(1.45))
+				})
+			}
 		}
 		if !ok || !a.pluginCaptureResultOpen {
 			return

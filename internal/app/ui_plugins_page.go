@@ -110,6 +110,10 @@ func (a *nativeApp) resolveModLiveState(digest string, item petModInfo, info pet
 		rt = petModRuntime{}
 	}
 	key := digest + "|" + item.ID
+	if a.pluginReloadingMod[key] {
+		rt.State = "loading"
+		return rt, true, "重载中…"
+	}
 	running := modActuallyOn(rt.State, item.Enabled)
 	if pending, ok := a.pluginModPending[key]; ok {
 		if running == pending.on || time.Now().After(pending.until) {
@@ -581,8 +585,8 @@ func (a *nativeApp) pluginsDetailPanel(digest string, taken bool, item petModInf
 		s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line), s.Radius(16),
 		s.Overflow(s.Clip),
 	).Children(func() {
-		// 顶部固定头栏（标题 + 开关 + 实时状态条 + 置顶主操作按钮）
-		a.pluginsDetailHeader(digest, item, rt, running, stateText, cfg, hasCfg, actionsTop)
+		// 顶部固定头栏（标题 + 轻量状态胶囊 + 移除/重新加载 + 置顶主操作按钮）
+		a.pluginsDetailHeader(digest, item, info, rt, running, stateText, cfg, hasCfg, actionsTop)
 
 		// 下方可滚动配置工作区
 		ui.ScrollView().TrackScroll(a.scrollState("plugin-workbench-detail")).Style(
@@ -633,7 +637,7 @@ func (a *nativeApp) pluginsDetailPanel(digest string, taken bool, item petModInf
 				}
 				if hasCfg {
 					hasContent = true
-					a.pluginsDetailConfigBody(digest, item, cfg, actionsTop, rt.State)
+					a.pluginsDetailConfigBody(digest, item, cfg, actionsTop, rt)
 				}
 				if !hasContent {
 					a.settingsCard(func() {
@@ -649,19 +653,86 @@ func (a *nativeApp) pluginsDetailPanel(digest string, taken bool, item petModInf
 	})
 }
 
-func (a *nativeApp) pluginsDetailHeader(digest string, item petModInfo, rt petModRuntime, running bool, stateText string, cfg petModConfig, hasCfg, actionsTop bool) {
-	headerSwitchKey := "workbench|" + digest + "|" + item.ID
+func (a *nativeApp) modStateTextColor(state string, enabled bool) s.Color {
+	switch state {
+	case "active", "running", "hidden", "idle":
+		if enabled {
+			return s.Hex("#1f7a4c")
+		}
+		return a.pal.muted
+	case "starting", "loading", "retrying", "waiting_world", "waiting_bridge", "paused":
+		if enabled {
+			return s.Hex("#9a6212")
+		}
+		return a.pal.muted
+	case "failed", "stop_failed", "blocked", "error":
+		if enabled {
+			return s.Hex("#c0492f")
+		}
+		return a.pal.muted
+	case "disabled":
+		if enabled {
+			return s.Hex("#9a6212")
+		}
+		return a.pal.muted
+	}
+	if enabled {
+		return s.Hex("#9a6212")
+	}
+	return a.pal.muted
+}
+
+func (a *nativeApp) pluginModStatePill(state, label string, enabled bool) {
+	if strings.TrimSpace(label) == "" {
+		return
+	}
+	dotColor := a.modStateColor(state, enabled)
+	textColor := a.modStateTextColor(state, enabled)
+	bg := mixColor(dotColor, a.pal.paper, 0.11)
+	border := mixColor(dotColor, a.pal.line, 0.35)
+	if !enabled {
+		bg = a.pal.surface
+		border = a.pal.line
+	}
+	ui.Row().Style(
+		s.Height(22), s.Padding(0, 9), s.Radius(999), s.NoShrink(true),
+		s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+		s.Align(s.Center), s.Gap(5),
+	).Children(func() {
+		ui.Box().Style(s.Width(6), s.Height(6), s.Radius(999), s.NoShrink(true), s.Background(dotColor))
+		ui.Text(label).Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(textColor), s.NoWrap(true))
+	})
+}
+
+func (a *nativeApp) seedWarehouseJumpButton() {
+	jumpBtn := motionButton().Label("前往烹饪-种子").Style(
+		s.Height(26), s.Padding(0, 11), s.Radius(999), s.NoShrink(true),
+		s.Background(a.pal.accentSoft), s.BorderWidth(1), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.35)),
+		s.Hover(s.Background(mixColor(a.pal.accent, a.pal.paper, 0.16)), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.55))),
+		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+	).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(3)).Children(func() {
+			ui.Text("查看种子库").Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent), s.NoWrap(true))
+			ui.Text("›").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.Margin(0, 0, 1, 0), s.NoWrap(true))
+		})
+	})
+	jumpBtn.OnClick(a.openHomeSeedsWarehouse)
+}
+
+func (a *nativeApp) pluginsDetailHeader(digest string, item petModInfo, info petPluginRuntime, rt petModRuntime, running bool, stateText string, cfg petModConfig, hasCfg, actionsTop bool) {
 	sourceLabel := "内置"
 	if item.External {
 		sourceLabel = "外部"
 	}
+	liveMsg := modHeaderStatusDetail(item.ID, running, rt)
+	reloading := a.pluginReloadingMod[digest+"|"+item.ID]
 
 	ui.Column().Style(
 		s.Width(s.Fill), s.NoShrink(true),
 		s.Padding(18, 22, 16, 22), s.Gap(10),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(a.pal.line),
 	).Children(func() {
-		// 第一行：模组名 + 版本 + 来源 + 移除 + 开关
+		// 第一行：模组名 + 版本 + 来源 + 轻量状态胶囊 + 移除 + 重新加载
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(item.Name).Style(
 				s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(a.pal.ink),
@@ -671,6 +742,9 @@ func (a *nativeApp) pluginsDetailHeader(digest string, item petModInfo, rt petMo
 				ui.Text("v"+item.Version).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
 			}
 			a.tag(sourceLabel, !item.External)
+			if a.settings.PetPluginEnabled && (running || liveMsg != "") {
+				a.pluginModStatePill(rt.State, stateText, running || liveMsg != "")
+			}
 			ui.Box().Style(s.Grow(1))
 			if item.External {
 				rmBtn := motionButton().Label("移除 "+item.Name).Style(
@@ -682,10 +756,29 @@ func (a *nativeApp) pluginsDetailHeader(digest string, item petModInfo, rt petMo
 				})
 				rmBtn.OnClick(func() { a.removeExternalMod(digest, item) })
 			}
-			if a.settings.PetPluginEnabled {
-				a.pluginSwitch(headerSwitchKey, running, true, func(on bool) {
-					a.setPetPluginModEnabled(digest, item.ID, on)
+			if a.settings.PetPluginEnabled && running {
+				reloadText := "重新加载"
+				textColor := a.pal.ink
+				bg := a.pal.surface
+				attrs := []s.Attr{
+					s.Height(28), s.Padding(0, 12), s.Radius(8), s.NoShrink(true),
+					s.Background(bg), s.BorderWidth(1), s.BorderColor(a.pal.line),
+					s.Align(s.Center), s.Justify(s.Center),
+				}
+				if reloading {
+					reloadText = "重载中…"
+					textColor = a.pal.muted
+				} else {
+					attrs = append(attrs, s.Hover(s.Background(a.pal.hover)), s.Cursor(s.CursorPointer))
+				}
+				reloadBtn := motionButton().Label("重新加载 " + item.Name).Style(attrs...).Children(func() {
+					ui.Text(reloadText).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(textColor), s.NoWrap(true))
 				})
+				if !reloading {
+					reloadBtn.OnClick(func() {
+						a.reloadPetPluginMod(digest, item, info)
+					})
+				}
 			}
 		})
 
@@ -694,42 +787,22 @@ func (a *nativeApp) pluginsDetailHeader(digest string, item petModInfo, rt petMo
 			ui.Text(desc).Style(s.FontSize(12.5), s.TextColor(a.pal.muted), s.Width(s.Fill), s.LineHeight(1.55))
 		}
 
-		// 第三行：实时运行状态条（开启状态下常驻展示）
-		liveMsg := modHeaderStatusDetail(item.ID, running, rt)
-		if a.settings.PetPluginEnabled && (running || liveMsg != "") {
+		// 仅在存在异常或非运行态附加提示说明时按需展示轻提示条；正常待命/运行时不再占一行空灰框
+		if a.settings.PetPluginEnabled && liveMsg != "" && liveMsg != stateText {
 			dotColor := a.modStateColor(rt.State, running || liveMsg != "")
 			ui.Row().Style(
-				s.Width(s.Fill), s.Padding(8, 12), s.Radius(10),
+				s.Width(s.Fill), s.Padding(7, 11), s.Radius(9),
 				s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(a.pal.line),
 				s.Align(s.Center), s.Gap(8),
 			).Children(func() {
-				ui.Box().Style(s.Width(8), s.Height(8), s.Radius(999), s.NoShrink(true), s.Background(dotColor))
-				ui.Text(stateText).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(a.pal.ink), s.NoWrap(true))
-				if liveMsg != "" && liveMsg != stateText {
-					ui.Text("·").Style(s.FontSize(12), s.TextColor(a.pal.muted), s.NoWrap(true))
-					ui.Text(liveMsg).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.MinWidth(0), s.LineHeight(1.4))
-				}
-				ui.Box().Style(s.Grow(1))
-				if item.ID == seedKeeperModID {
-					jumpBtn := motionButton().Label("前往烹饪-种子").Style(
-						s.Height(24), s.Padding(0, 10), s.Radius(999), s.NoShrink(true),
-						s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line),
-						s.Hover(s.Background(a.pal.accentSoft), s.BorderColor(mixColor(a.pal.accent, a.pal.line, 0.45))),
-						s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
-					).Children(func() {
-						ui.Row().Style(s.Align(s.Center), s.Gap(3)).Children(func() {
-							ui.Text("查看种子库").Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(a.pal.accent), s.NoWrap(true))
-							ui.Text("›").Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(a.pal.accent), s.Margin(0, 0, 1, 0), s.NoWrap(true))
-						})
-					})
-					jumpBtn.OnClick(a.openHomeSeedsWarehouse)
-				}
+				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(999), s.NoShrink(true), s.Background(dotColor))
+				ui.Text(liveMsg).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.Grow(1), s.MinWidth(0), s.LineHeight(1.4))
 			})
 		}
 
-		// 第四行：actions_position=="top" 时，把操作按钮直接固定在顶栏
+		// 第三行：actions_position=="top" 时，把操作按钮直接固定在顶栏
 		if a.settings.PetPluginEnabled && running && actionsTop {
-			a.pluginWorkbenchActionsBar(digest, item.ID, cfg, true, rt.State)
+			a.pluginWorkbenchActionsBar(digest, item.ID, cfg, true, rt)
 		}
 	})
 }
@@ -784,41 +857,210 @@ func (a *nativeApp) pluginModRuntimeInfoCard(rt petModRuntime) {
 }
 
 func (a *nativeApp) pluginWorkbenchGroupCard(title string, body func()) {
+	a.pluginWorkbenchGroupCardWithAction(title, nil, body)
+}
+
+func (a *nativeApp) pluginWorkbenchGroupCardWithAction(title string, rightAction func(), body func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		if strings.TrimSpace(title) != "" {
-			ui.Text(title).Style(
-				s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink),
-				s.Padding(0, 4),
-			)
+		if strings.TrimSpace(title) != "" || rightAction != nil {
+			ui.Row().Style(s.Width(s.Fill), s.Padding(0, 4), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+				if strings.TrimSpace(title) != "" {
+					ui.Text(title).Style(
+						s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(a.pal.ink),
+					)
+				}
+				if rightAction != nil {
+					rightAction()
+				}
+			})
 		}
 		a.settingsCard(body)
 	})
 }
 
-func (a *nativeApp) pluginWorkbenchActionsBar(digest, modID string, cfg petModConfig, primaryFirst bool, modState string) {
+type pluginActionFeedback struct {
+	ActionID    string
+	Label       string
+	At          time.Time
+	BaseMessage string
+	ToggleOn    *bool
+	ErrorText   string
+}
+
+func isPluginSectionTabsField(field petModField) bool {
+	if field.Type != "select" || len(field.Options) < 2 {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(field.Presentation), "tabs") || field.Key == "ui_section"
+}
+
+func (a *nativeApp) pluginSectionTabs(digest, modID string, field petModField, tabSig *ui.Signal[int], pillKey string) {
+	ui.Dynamic(func() {
+		curIdx := tabSig.Get()
+		ui.Row().Key("plugin-tabs-"+modID+"-"+field.Key).Style(
+			s.Background(a.pal.paper), s.BorderWidth(1), s.BorderColor(a.pal.line),
+			s.Radius(12), s.Padding(3), s.Gap(2), s.Align(s.Center), s.AlignSelf(s.Start), s.Wrap(true),
+		).Children(func() {
+			for i, opt := range field.Options {
+				idx := i
+				option := opt
+				selected := idx == curIdx
+				textColor := a.pal.muted
+				bg := s.Transparent
+				if selected {
+					textColor = a.pal.accent
+					bg = s.RGBA(0, 0, 0, 0)
+				}
+				bAttrs := []s.Attr{
+					s.Padding(6, 14), s.Radius(9), s.Background(bg),
+					s.Position(s.Relative), s.Cursor(s.CursorPointer),
+				}
+				if !selected {
+					bAttrs = append(bAttrs, s.Hover(s.Background(a.pal.surface), s.TextColor(a.pal.ink)))
+				}
+				btn := motionButton().Key("plugin-tab-"+modID+"-"+option.Value).Label(option.Label).Style(bAttrs...).Children(func() {
+					if selected {
+						a.selectionPill(pillKey, 9, a.pal.accentSoft, selectionPillMotion, s.Shadow(pillIndicatorShadow)).Key("pill")
+					}
+					tAttrs := []s.Attr{s.Position(s.Relative), s.ZIndex(1), s.FontSize(12.5), s.TextColor(textColor), s.NoWrap(true)}
+					if selected {
+						tAttrs = append(tAttrs, s.FontWeight(s.Bold))
+					}
+					ui.Text(option.Label).Key("label").Style(tAttrs...)
+				})
+				btn.OnClick(func() {
+					oldIdx := tabSig.Peek()
+					if idx == oldIdx {
+						return
+					}
+					if idx > oldIdx {
+						a.innerDirection = -1
+					} else {
+						a.innerDirection = 1
+					}
+					if err := writeModOption(digest, modID, field.Key, option.Value); err != nil {
+						a.petPluginMessage = "切换分页失败：" + err.Error()
+						a.invalidate()
+						return
+					}
+					a.petPluginMessage = ""
+					tabSig.Set(idx)
+				})
+			}
+		})
+	})
+}
+
+func compactModFeedbackSummary(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if msg == "" {
+		return ""
+	}
+	lines := strings.Split(msg, "\n")
+	picked := ""
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line != "" {
+			picked = line
+			break
+		}
+	}
+	if picked == "" {
+		return ""
+	}
+	// 持续巡回/运行进度已在下方「本轮结果 / 运行信息」栏实时展示，不再抄一遍到顶栏回执里
+	for _, livePrefix := range []string{"巡回中", "首领清次中", "星结中"} {
+		if strings.HasPrefix(picked, livePrefix) {
+			return ""
+		}
+	}
+	// 若消息以「待命 · 」开头，只保留真正有意义的后半段回执
+	for _, prefix := range []string{"待命 · ", "运行中 · "} {
+		if strings.HasPrefix(picked, prefix) {
+			picked = strings.TrimSpace(strings.TrimPrefix(picked, prefix))
+		}
+	}
+	return picked
+}
+
+func (a *nativeApp) activePluginActionFeedback(digest, modID string) (pluginActionFeedback, bool) {
+	fb, hasFB := a.pluginActionFeedback[digest+"|"+modID]
+	if !hasFB {
+		return pluginActionFeedback{}, false
+	}
+	ttl := 6 * time.Second
+	if fb.ErrorText != "" {
+		ttl = 12 * time.Second
+	}
+	if time.Since(fb.At) > ttl {
+		return pluginActionFeedback{}, false
+	}
+	return fb, true
+}
+
+func (a *nativeApp) pluginWorkbenchActionFeedbackRow(fb pluginActionFeedback, rt petModRuntime) {
+	now := time.Now()
+	ts := fb.At.Format("15:04:05")
+	if fb.ErrorText != "" {
+		ui.Text(fmt.Sprintf("操作失败（%s）· %s", ts, fb.ErrorText)).Style(
+			s.FontSize(11), s.TextColor(s.Hex("#c0492f")), s.Width(s.Fill), s.LineHeight(1.4),
+		)
+		return
+	}
+	if fb.ToggleOn != nil {
+		verb := "已关闭"
+		color := a.pal.muted
+		if *fb.ToggleOn {
+			verb = "已开启"
+			color = s.Hex("#1f7a4c")
+		}
+		ui.Text(fmt.Sprintf("✓ %s「%s」· %s", verb, fb.Label, ts)).Style(
+			s.FontSize(11), s.TextColor(color), s.Width(s.Fill), s.LineHeight(1.4),
+		)
+		return
+	}
+	curMsg := strings.TrimSpace(rt.Message)
+	summary := ""
+	if curMsg != "" && (curMsg != fb.BaseMessage || (now.Sub(fb.At) >= 450*time.Millisecond && strings.ToLower(strings.TrimSpace(rt.State)) != "running")) {
+		summary = compactModFeedbackSummary(curMsg)
+	}
+	text := fmt.Sprintf("✓ 已触发「%s」· %s", fb.Label, ts)
+	if summary != "" {
+		text = fmt.Sprintf("✓ 已触发「%s」· %s · %s", fb.Label, ts, summary)
+	}
+	ui.Text(text).Style(
+		s.FontSize(11), s.TextColor(s.Hex("#1f7a4c")), s.Width(s.Fill), s.LineHeight(1.4),
+	)
+}
+
+func (a *nativeApp) pluginWorkbenchActionsBar(digest, modID string, cfg petModConfig, primaryFirst bool, rt petModRuntime) {
 	visible := make([]petModAction, 0, len(cfg.Actions))
 	for _, act := range cfg.Actions {
-		if petModActionVisible(act, modState) {
+		if petModActionVisibleWithConfig(act, cfg, rt.State) {
 			visible = append(visible, act)
 		}
 	}
 	if len(visible) == 0 {
 		return
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+	fb, hasFB := a.activePluginActionFeedback(digest, modID)
+	flashActive := hasFB && fb.ErrorText == "" && time.Since(fb.At) < 1200*time.Millisecond
+
+	renderButtons := func() {
 		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
 			for i, act := range visible {
 				action := act
-				label := strings.TrimSpace(action.Label)
-				if label == "" {
-					label = action.ID
-				}
+				label := action.ResolveLabel(cfg)
+				isToggle := action.ToggleField != ""
+				toggleOn := isToggle && petModActionToggleOn(action, cfg)
+				isFlashing := !isToggle && flashActive && fb.ActionID == action.ID
+
 				bg := a.pal.surface
 				border := a.pal.line
 				fg := a.pal.accent
 				hoverBg := a.pal.hover
 				isDanger := strings.EqualFold(action.Variant, "danger")
-				isPrimary := (primaryFirst && i == 0) || strings.EqualFold(action.Variant, "primary") || isDanger
+				isPrimary := (primaryFirst && i == 0 && !isToggle) || strings.EqualFold(action.Variant, "primary") || isDanger
 				if isDanger {
 					bg = s.Hex("#c0492f")
 					border = s.Hex("#c0492f")
@@ -829,26 +1071,65 @@ func (a *nativeApp) pluginWorkbenchActionsBar(digest, modID string, cfg petModCo
 					border = a.pal.accentFill
 					fg = s.Hex("#ffffff")
 					hoverBg = primaryButtonHover
+				} else if toggleOn {
+					bg = mixColor(s.Hex("#1f7a4c"), a.pal.paper, 0.12)
+					border = mixColor(s.Hex("#1f7a4c"), a.pal.line, 0.55)
+					fg = s.Hex("#1f7a4c")
+					hoverBg = mixColor(s.Hex("#1f7a4c"), a.pal.paper, 0.18)
+				} else if isFlashing {
+					bg = a.pal.accentSoft
+					border = mixColor(a.pal.accent, a.pal.line, 0.55)
+					fg = a.pal.accent
+					hoverBg = a.pal.accentSoft
+				}
+
+				displayLabel := label
+				if isFlashing && !isPrimary && !isDanger {
+					displayLabel = "✓ " + label
 				}
 				btn := motionButton().Label("执行 "+label).Style(
 					s.Height(32), s.Padding(0, 14), s.Radius(9), s.NoShrink(true),
 					s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
-					s.Hover(s.Background(hoverBg)), s.Align(s.Center), s.Justify(s.Center),
+					s.Hover(s.Background(hoverBg)), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 				).Children(func() {
-					lblAttrs := []s.Attr{s.FontSize(12.5), s.TextColor(fg), s.NoWrap(true)}
-					if isPrimary {
-						lblAttrs = append(lblAttrs, s.FontWeight(s.Bold))
-					}
-					ui.Text(label).Style(lblAttrs...)
+					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+						if isToggle {
+							dot := a.pal.muted
+							if toggleOn {
+								dot = s.Hex("#1f7a4c")
+							}
+							ui.Box().Style(s.Width(6), s.Height(6), s.Radius(999), s.Background(dot))
+						}
+						lblAttrs := []s.Attr{s.FontSize(12.5), s.TextColor(fg), s.NoWrap(true)}
+						if isPrimary || toggleOn || isFlashing {
+							lblAttrs = append(lblAttrs, s.FontWeight(s.Bold))
+						}
+						ui.Text(displayLabel).Style(lblAttrs...)
+					})
 				})
-				btn.OnClick(func() { a.runModAction(digest, modID, cfg, action) })
+				showSuccessFeedback := !isPrimary && !isDanger
+				btn.OnClick(func() {
+					if isToggle {
+						a.toggleModActionField(digest, modID, cfg, action, rt)
+					} else {
+						a.runModActionWithFeedback(digest, modID, cfg, action, rt, showSuccessFeedback)
+					}
+				})
 			}
 		})
-		ui.Text("操作 · 修改即保存").Style(s.FontSize(11), s.TextColor(a.pal.muted))
+	}
+
+	if !hasFB {
+		renderButtons()
+		return
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		renderButtons()
+		a.pluginWorkbenchActionFeedbackRow(fb, rt)
 	})
 }
 
-func (a *nativeApp) pluginsDetailConfigBody(digest string, item petModInfo, cfg petModConfig, actionsTop bool, modState string) {
+func (a *nativeApp) pluginsDetailConfigBody(digest string, item petModInfo, cfg petModConfig, actionsTop bool, rt petModRuntime) {
 	if desc := strings.TrimSpace(cfg.Desc); desc != "" && desc != strings.TrimSpace(item.Desc) {
 		a.settingsCard(func() {
 			a.settingsRow(true, func() {
@@ -857,6 +1138,59 @@ func (a *nativeApp) pluginsDetailConfigBody(digest string, item petModInfo, cfg 
 		})
 	}
 
+	// 检测是否存在顶部分页 Tab（presentation=="tabs" 或 key=="ui_section"）。
+	// 用局部 Signal + nextPillMountKey + innerSwap 驱动：
+	// 1. 外层重排（如展开/收起「本轮结果」）换代落位，杜绝选中胶囊跨坐标飞入；
+	// 2. 点击切换分页时只改局部 Signal，胶囊丝滑滑动且下方卡片沿用全站 innerSwap 转场动画。
+	var tabField petModField
+	hasTabField := false
+	for _, field := range cfg.Fields {
+		if !petModFieldVisible(field, cfg) {
+			continue
+		}
+		if isPluginSectionTabsField(field) {
+			tabField = field
+			hasTabField = true
+			break
+		}
+	}
+
+	if !hasTabField {
+		a.pluginsDetailConfigSections(digest, item, cfg, actionsTop, rt)
+		return
+	}
+
+	curVal := pluginSelectCurrentValue(cfg.Values[tabField.Key], tabField)
+	initIdx := 0
+	for i, opt := range tabField.Options {
+		if opt.Value == curVal {
+			initIdx = i
+			break
+		}
+	}
+	tabSig := ui.NewSignal(initIdx)
+	pillKey := nextPillMountKey(fmt.Sprintf("plugin-tab:%s:%s", item.ID, tabField.Key))
+
+	a.pluginSectionTabs(digest, item.ID, tabField, tabSig, pillKey)
+	a.innerSwap(tabSig, false, 12, func(activeIdx int) {
+		if activeIdx < 0 || activeIdx >= len(tabField.Options) {
+			activeIdx = 0
+		}
+		activeCfg := cfg
+		if fresh, ok := readPetModConfig(digest, item.ID); ok {
+			activeCfg = fresh
+		}
+		clonedValues := make(map[string]string, len(activeCfg.Values)+1)
+		for k, v := range activeCfg.Values {
+			clonedValues[k] = v
+		}
+		clonedValues[tabField.Key] = tabField.Options[activeIdx].Value
+		activeCfg.Values = clonedValues
+		a.pluginsDetailConfigSections(digest, item, activeCfg, actionsTop, rt)
+	})
+}
+
+func (a *nativeApp) pluginsDetailConfigSections(digest string, item petModInfo, cfg petModConfig, actionsTop bool, rt petModRuntime) {
 	type fieldGroup struct {
 		name   string
 		fields []petModField
@@ -866,6 +1200,9 @@ func (a *nativeApp) pluginsDetailConfigBody(digest string, item petModInfo, cfg 
 
 	for _, field := range cfg.Fields {
 		if !petModFieldVisible(field, cfg) {
+			continue
+		}
+		if isPluginSectionTabsField(field) {
 			continue
 		}
 		if field.Advanced {
@@ -879,13 +1216,23 @@ func (a *nativeApp) pluginsDetailConfigBody(digest string, item petModInfo, cfg 
 		groups[len(groups)-1].fields = append(groups[len(groups)-1].fields, field)
 	}
 
-	for _, grp := range groups {
+	if item.ID == seedKeeperModID && len(groups) == 0 {
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+			a.seedWarehouseJumpButton()
+		})
+	}
+
+	for grpIdx, grp := range groups {
 		title := grp.name
 		if title == "" {
 			title = "配置"
 		}
 		fields := grp.fields
-		a.pluginWorkbenchGroupCard(title, func() {
+		var rightAction func()
+		if item.ID == seedKeeperModID && grpIdx == 0 {
+			rightAction = a.seedWarehouseJumpButton
+		}
+		a.pluginWorkbenchGroupCardWithAction(title, rightAction, func() {
 			wide := a.contentWidth() >= 820
 			for idx := 0; idx < len(fields); idx++ {
 				if wide && idx+1 < len(fields) && isPairedOrderedList(fields[idx], fields[idx+1]) {
@@ -946,7 +1293,7 @@ func (a *nativeApp) pluginsDetailConfigBody(digest string, item petModInfo, cfg 
 		a.settingsCard(func() {
 			a.settingsRow(true, func() {
 				ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Padding(6, 2)).Children(func() {
-					a.pluginWorkbenchActionsBar(digest, item.ID, cfg, false, modState)
+					a.pluginWorkbenchActionsBar(digest, item.ID, cfg, false, rt)
 				})
 			})
 		})

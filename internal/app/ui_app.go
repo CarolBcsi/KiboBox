@@ -452,6 +452,9 @@ type nativeApp struct {
 	pluginSwitchTargets   map[string]float32
 	pluginSwitchLoopRev   map[string]int
 	pluginReloadingMods   atomic.Bool
+	pluginReloadingMod    map[string]bool
+	pluginReloadCancel    map[string]*atomic.Bool
+	pluginReloadDelay     time.Duration
 	pluginModPending      map[string]pluginModIntent
 	pluginHotkeySigs      map[string]*ui.Signal[ui.KeyShortcut]
 	pluginConfigTextSigs    map[string]*ui.Signal[string]
@@ -460,6 +463,8 @@ type nativeApp struct {
 	pluginConfigNumEdit     map[string]bool
 	pluginConfigNumEditSigs map[string]*ui.Signal[bool]
 	pluginConfigAdvOpen      map[string]bool
+	pluginActionFeedback     map[string]pluginActionFeedback
+	pluginMultiSelectNotice  map[string]string
 	pluginCaptureResultOpen  bool
 	pluginCaptureHistory     bool
 	pluginCaptureProcess     bool

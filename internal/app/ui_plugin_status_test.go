@@ -646,9 +646,12 @@ func TestCaptureWorkProtectDynamicLinesAndPreview(t *testing.T) {
 	if tracks["care_pasture"].SlotN != 1 || tracks["care_pasture"].BaselineText != "91分" {
 		t.Fatalf("照料牧场纯评分应仅比第1(91分)，实得 %+v", tracks["care_pasture"])
 	}
-	if tracks["care_hunt"].SlotN != 1 || tracks["water_eff"].SlotN != 1 || tracks["elem_eff"].SlotN != 1 || tracks["elem_ref"].SlotN != 1 {
-		t.Fatalf("投食/浇水/元素应仅比第1，实得 hunt=%d water=%d elem=%d elem_ref=%d",
-			tracks["care_hunt"].SlotN, tracks["water_eff"].SlotN, tracks["elem_eff"].SlotN, tracks["elem_ref"].SlotN)
+	if tracks["care_hunt"].SlotN != 1 || tracks["water_eff"].SlotN != 1 || tracks["elem_eff"].SlotN != 1 || tracks["elem_ref"].SlotN != 1 ||
+		tracks["lumber_eff"].SlotN != 1 || tracks["forge_eff"].SlotN != 1 || tracks["fire_eff"].SlotN != 1 || tracks["fire_ref"].SlotN != 1 ||
+		tracks["leather_eff"].SlotN != 1 || tracks["spin_eff"].SlotN != 1 || tracks["mill_eff"].SlotN != 1 ||
+		tracks["farm_sow"].SlotN != 1 || tracks["farm_harvest"].SlotN != 1 {
+		t.Fatalf("除矿场(5)与孵化桩(3)外各岗位应仅比第1，实得 lumber=%d forge=%d fire=%d farm_sow=%d farm_harvest=%d",
+			tracks["lumber_eff"].SlotN, tracks["forge_eff"].SlotN, tracks["fire_eff"].SlotN, tracks["farm_sow"].SlotN, tracks["farm_harvest"].SlotN)
 	}
 	if tracks["care_hatch"].SlotN != 3 || tracks["care_hatch"].Baseline < 3.30 {
 		t.Fatalf("照料孵化桩应仍按前3且带 -1800s 效率应超过 330%%，实得 %+v", tracks["care_hatch"])
@@ -657,20 +660,20 @@ func TestCaptureWorkProtectDynamicLinesAndPreview(t *testing.T) {
 	if tracks["mine_eff"].SlotN != 5 || tracks["mine_eff"].FloorUsed || tracks["mine_eff"].Baseline < 0.39 {
 		t.Fatalf("采矿前5带天赋效率应超过 39%% 且不回退白板保底，实得 %+v", tracks["mine_eff"])
 	}
-	// 耕作：播种综合吃种植先锋 Lv.3（>27%），收获纯评分按世界5保底 78分
-	if tracks["farm_sow"].FloorUsed || tracks["farm_sow"].Baseline < 0.27 {
-		t.Fatalf("耕作播种综合吃种植先锋 Lv.3 应超过 27%%，实得 %+v", tracks["farm_sow"])
+	// 耕作：播种综合仅比第 1（80分+种植先锋 Lv.3），收获纯评分仅比第 1（80分，高于世界5保底 78分）
+	if tracks["farm_sow"].FloorUsed || tracks["farm_sow"].Baseline < 0.30 {
+		t.Fatalf("耕作播种综合仅比第 1 且吃种植先锋 Lv.3 应超过 30%%，实得 %+v", tracks["farm_sow"])
 	}
-	if tracks["farm_harvest"].BaselineText != "78分" || !tracks["farm_harvest"].FloorUsed {
-		t.Fatalf("耕作收获纯评分应走世界5保底 78分，实得 %+v", tracks["farm_harvest"])
+	if tracks["farm_harvest"].BaselineText != "80分" || tracks["farm_harvest"].FloorUsed {
+		t.Fatalf("耕作收获纯评分仅比第 1（80分 > 78分保底），实得 %+v", tracks["farm_harvest"])
 	}
 	// 燃火效率：90分返料Lv.2/85分小胃口/82分先锋Lv.2均不得入榜，应走世界5先锋Lv.3+83分保底（Lv3/+500.6%）
 	if tracks["fire_eff"].Count != 0 || !tracks["fire_eff"].FloorUsed || tracks["fire_eff"].BaselineText != "Lv3/+500.6%" {
 		t.Fatalf("燃火效率仅收熔炼先锋 Lv.3，实得 %+v", tracks["fire_eff"])
 	}
-	// 燃火返料：已有 3 只 Lv.3（68/67/66，均低于世界 5 保底 83分），凑满 3 只后套用世界保底 Lv3/83分
+	// 燃火返料：已有 3 只 Lv.3（68/67/66，最高 68 低于世界 5 保底 83分），凑满第 1 名后套用世界保底 Lv3/83分
 	if tracks["fire_ref"].BaselineText != "Lv3/83分" || !tracks["fire_ref"].FloorUsed {
-		t.Fatalf("燃火返料凑满 3 只且第 3 只低于世界保底时应走 Lv3/83分 保底，实得 %+v", tracks["fire_ref"])
+		t.Fatalf("燃火返料已有 Lv.3 且第 1 只低于世界保底时应走 Lv3/83分 保底，实得 %+v", tracks["fire_ref"])
 	}
 
 	tester := ui.NewTester(func() {
@@ -1149,7 +1152,191 @@ func TestCaptureLiveStatusMovesIntoResultsCard(t *testing.T) {
 	if tester.HasExactText("·") {
 		t.Fatal("星结助手顶部状态条不应再拼接实时进度明细")
 	}
-	if !tester.HasText("本轮结果") || !tester.HasText(liveText) {
-		t.Fatal("下方「本轮结果」栏应展示实时运行状态文案")
+	if !tester.HasText("本轮结果") || !tester.HasText("当前：等待地形加载: 蓝晶刺（今日剩 3/5）") {
+		t.Fatal("下方「本轮结果」栏应展示去重后的当前实时动作文案")
+	}
+	if tester.HasText("站点 2/11") {
+		t.Fatal("「本轮结果」第二行不应再重复显示已存在于第一行的轮次/站点信息")
+	}
+}
+
+// TestCaptureRedesignedTabsQuickActionsAndFeedback 验证新版星结助手的 3 页轻量胶囊 Tab、
+// 动态主按钮、默认仅展示「残血锁 1 血」、自定义快捷按钮 0~3 上限与空选不回退、when_not 联动隐藏以及点击即时回执。
+func TestCaptureRedesignedTabsQuickActionsAndFeedback(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("e3", 32)
+	dir, err := petPluginPackageDir(configRoot(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, content string) {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfgRaw, err := os.ReadFile(`D:\WindowsDev\KogyokuMods\kogyoku.capture\config.ui.json`)
+	if err != nil {
+		t.Fatalf("read capture config.ui.json: %v", err)
+	}
+	write("manifest.json", `{"id":"kogyoku.pets","version":"0.1.0","protocol_version":1,"entry":"KogyokuPetPlugin.exe"}`)
+	write("KogyokuPetPlugin.exe", "stub")
+	write("runtime/enabled.ini", "[mods]\r\nkogyoku.capture=1\r\n")
+	write("runtime/mods/kogyoku.capture/mod.ini", "[mod]\nid=kogyoku.capture\nname=奇波全能星结助手\nversion=0.1.0\nenabled=true\n")
+	write("runtime/mods/kogyoku.capture/config.ui.json", string(cfgRaw))
+	write("runtime/config/kogyoku.capture.ini", "[options]\r\nmode=work\r\n")
+	write("runtime/status.json", fmt.Sprintf(`{"schema":1,"pid":%d,"runtime":"ready","mods":[{"id":"kogyoku.capture","state":"idle","message":"大世界已就绪"}]}`, os.Getpid()))
+
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			_ = app.rev.Get()
+			app.pluginsPage()
+		})
+	}, 1160, 860)
+	tester.Frame()
+
+	// 1. 首屏：动态主按钮「开始刷工作奇波」、默认只展示「残血锁 1 血」、巡回轮数直接可见、3 个 Tab 均可见，且空闲时不显示「修改即保存」
+	for _, want := range []string{"开始刷工作奇波", "残血锁 1 血", "玩法与巡回", "星结卡与保护", "捕捉与高级", "巡回轮数上限", "待命"} {
+		if !tester.HasText(want) {
+			t.Fatalf("首屏缺少期望内容：%s", want)
+		}
+	}
+	if tester.HasText("修改即保存") {
+		t.Fatal("空闲态不应再展示「修改即保存」")
+	}
+	for _, hidden := range []string{"一键清今日首领", "直飞特殊 / 未图鉴", "快速补星结卡"} {
+		if tester.HasText(hidden) {
+			t.Fatalf("默认未勾选的顶栏快捷按钮不应显示：%s", hidden)
+		}
+	}
+
+	// 1.5 点击主按钮「开始刷工作奇波」不应弹出多余的绿色回执条（按钮与状态胶囊自身会切换）
+	if err := tester.Click("执行 开始刷工作奇波"); err != nil {
+		t.Fatalf("click 开始刷工作奇波: %v", err)
+	}
+	tester.Frame()
+	if tester.HasText("✓ 已触发「开始刷工作奇波」") {
+		t.Fatal("启停主按钮成功时不应在下方重复弹出绿色回执条")
+	}
+
+	// 2. 点击「残血锁 1 血」开关态按钮：文案切换为已开，且底部出现动态回执条
+	if err := tester.Click("执行 残血锁 1 血"); err != nil {
+		t.Fatalf("click 残血锁 1 血: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("残血锁 1 血 · 已开") || !tester.HasText("✓ 已开启「残血锁 1 血」") {
+		t.Fatal("点击残血锁 1 血后应高亮切换文案并显示已开启回执")
+	}
+
+	// 3. 切到首领模式：动态主按钮改名「开始首领巡回」，且 boss_clear_all 默认开启时隐藏「巡回轮数上限」
+	if err := tester.Click("运行模式 首领巡回"); err != nil {
+		t.Fatalf("click 首领巡回: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("开始首领巡回") {
+		t.Fatal("切到首领巡回后主按钮应动态显示「开始首领巡回」")
+	}
+	if tester.HasText("巡回轮数上限") {
+		t.Fatal("首领巡回默认开启清完今日次数时，巡回轮数上限应自动隐藏")
+	}
+
+	// 4. 切到第 3 页「捕捉与高级」：沿用 innerSwap 方向动画，测试自定义顶栏快捷按钮（最多 3 个 + 允许清空为 0 且不回退默认值）
+	if err := tester.Click("捕捉与高级"); err != nil {
+		t.Fatalf("click 捕捉与高级 tab: %v", err)
+	}
+	if app.innerDirection != -1 {
+		t.Fatalf("向右切换分页应设置 innerDirection=-1，实际 %d", app.innerDirection)
+	}
+	tester.Advance(300 * time.Millisecond)
+	if !tester.HasText("自定义顶栏展示按钮（最多 3 个）") || !tester.HasText("已选 1 / 3") {
+		t.Fatal("第 3 页应展示自定义顶栏快捷按钮及已选计数 1 / 3")
+	}
+	// 再选 2 个（达到 3 个上限）
+	if err := tester.Click("自定义顶栏展示按钮（最多 3 个） 一键清今日首领"); err != nil {
+		t.Fatalf("select 一键清今日首领: %v", err)
+	}
+	tester.Frame()
+	if err := tester.Click("自定义顶栏展示按钮（最多 3 个） 快速补星结卡"); err != nil {
+		t.Fatalf("select 快速补星结卡: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("已选 3 / 3") || !tester.HasText("一键清今日首领") || !tester.HasText("快速补星结卡") {
+		t.Fatal("勾选至 3 个后顶栏应同步显示所选快捷按钮")
+	}
+	// 再点第 4 个应触发上限提示而不超过 3 个
+	if err := tester.Click("自定义顶栏展示按钮（最多 3 个） 手动清理缓存"); err != nil {
+		t.Fatalf("select 4th button: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("最多可选 3 项") || !tester.HasText("已选 3 / 3") {
+		t.Fatal("选满 3 个后再点第 4 个应提示上限并维持 3 / 3")
+	}
+	// 点顶栏「一键清今日首领」应立即展示 ✓ 短态反馈与回执条
+	if err := tester.Click("执行 一键清今日首领"); err != nil {
+		t.Fatalf("click 一键清今日首领: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("✓ 一键清今日首领") || !tester.HasText("✓ 已触发「一键清今日首领」") {
+		t.Fatal("点击一次性快捷按钮后按钮与回执条应立即反馈")
+	}
+
+	// 全部取消：应允许变为 0 / 3，且不回退默认值
+	for _, lbl := range []string{"残血锁 1 血", "一键清今日首领", "快速补星结卡"} {
+		if err := tester.Click("自定义顶栏展示按钮（最多 3 个） " + lbl); err != nil {
+			t.Fatalf("unselect %s: %v", lbl, err)
+		}
+		tester.Frame()
+	}
+	if !tester.HasText("已选 0 / 3") {
+		t.Fatal("全部取消后应允许保持 0 / 3，不能回退默认值")
+	}
+
+	// 向左切回第 1 页「玩法与巡回」：应反向触发 innerDirection=+1
+	if err := tester.Click("玩法与巡回"); err != nil {
+		t.Fatalf("click 玩法与巡回 tab: %v", err)
+	}
+	if app.innerDirection != 1 {
+		t.Fatalf("向左切换分页应设置 innerDirection=1，实际 %d", app.innerDirection)
+	}
+	tester.Advance(300 * time.Millisecond)
+	if !tester.HasText("目标与模式") {
+		t.Fatal("切回第 1 页后应展示「目标与模式」")
+	}
+}
+
+// TestSeedKeeperHeaderStatePillAndSeedsJumpButton 验证种子仓托管统一使用第一行状态小胶囊，
+// 且「查看种子库」按钮迁移到分组标题行右侧后依然可见并可正常跳转至家园种子页。
+func TestSeedKeeperHeaderStatePillAndSeedsJumpButton(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	digest := strings.Repeat("e4", 32)
+	descriptor := `{
+		"schema":1,
+		"title":"种子仓托管",
+		"fields":[
+			{"key":"star_priority","type":"select","group":"种子仓规则","label":"星级优先顺序","default":"high","options":[{"label":"高星优先","value":"high"},{"label":"低星优先","value":"low"}]}
+		]
+	}`
+	writeModConfigFixture(t, digest, seedKeeperModID, descriptor)
+	app := newNativeApp(buildInfo{}, false)
+	app.settings.PetPluginPackage = digest
+	app.settings.PetPluginEnabled = true
+	tester := expandModConfig(t, app)
+
+	for _, want := range []string{"运行中", "种子仓规则", "查看种子库"} {
+		if !tester.HasText(want) {
+			t.Fatalf("种子仓托管页缺少期望内容：%s", want)
+		}
+	}
+	if err := tester.Click("前往烹饪-种子"); err != nil {
+		t.Fatalf("点击查看种子库按钮失败: %v", err)
+	}
+	if app.page.Peek() != nativePageHome || app.homeState.tab != 2 {
+		t.Fatalf("点击查看种子库后应跳转至家园-种子页，实际 page=%v tab=%d", app.page.Peek(), app.homeState.tab)
 	}
 }

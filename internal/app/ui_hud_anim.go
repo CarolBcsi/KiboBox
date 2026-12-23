@@ -123,7 +123,7 @@ const (
 	hudPollEvery     = 120 * time.Millisecond
 	hudPIDEvery      = 1500 * time.Millisecond
 	hudFollowEvery   = 500 * time.Millisecond
-	hudBackdropEvery = 140 * time.Millisecond
+	hudBackdropEvery = time.Second / 60
 	hudDefaultKey    = "F8"
 	hudRadarModKey   = "kibo.hudrange"
 )

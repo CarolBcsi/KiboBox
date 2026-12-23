@@ -60,13 +60,17 @@ type petModField struct {
 	Label            string                     `json:"label"`
 	Desc             string                     `json:"description"`
 	Group            string                     `json:"group"`
+	Presentation     string                     `json:"presentation"`
 	Default          any                        `json:"default"`
 	Min              float64                    `json:"min"`
 	Max              float64                    `json:"max"`
 	Step             float64                    `json:"step"`
 	MaxLength        int                        `json:"max_length"`
+	MinSelect        *int                       `json:"min_select"`
+	MaxSelect        int                        `json:"max_select"`
 	Options          []petModOption             `json:"options"`
 	When             map[string][]string        `json:"when"`
+	WhenNot          map[string][]string        `json:"when_not"`
 	Advanced         bool                       `json:"advanced"`
 	Source           string                     `json:"source"`
 	SourceField      string                     `json:"source_field"`
@@ -77,30 +81,61 @@ type petModField struct {
 	Unit             string
 }
 
+// AllowsEmpty 返回 multi_select 是否允许清空为 0 项（显式设置 min_select=0 时允许）。
+func (f petModField) AllowsEmpty() bool {
+	return f.MinSelect != nil && *f.MinSelect == 0
+}
+
+// EffectiveMinSelect 返回 multi_select 至少需要保留的选中数量（缺省 1）。
+func (f petModField) EffectiveMinSelect() int {
+	if f.MinSelect != nil {
+		if *f.MinSelect < 0 {
+			return 0
+		}
+		return *f.MinSelect
+	}
+	return 1
+}
+
 // petModAction 对应 config.ui.json 里的动作按钮。
 type petModAction struct {
-	ID         string
-	Label      string
-	SaveFields *bool
-	Values     map[string]string
-	WhenState  []string
-	Variant    string
+	ID               string
+	Label            string
+	ActiveLabel      string
+	LabelByField     string
+	LabelMap         map[string]string
+	ToggleField      string
+	ShowIfSelectedIn string
+	SaveFields       *bool
+	Values           map[string]string
+	WhenState        []string
+	Variant          string
 }
 
 func (a *petModAction) UnmarshalJSON(raw []byte) error {
 	var obj struct {
-		ID         string         `json:"id"`
-		Label      string         `json:"label"`
-		SaveFields *bool          `json:"save_fields"`
-		Values     map[string]any `json:"values"`
-		WhenState  []string       `json:"when_state"`
-		Variant    string         `json:"variant"`
+		ID               string            `json:"id"`
+		Label            string            `json:"label"`
+		ActiveLabel      string            `json:"active_label"`
+		LabelByField     string            `json:"label_by_field"`
+		LabelMap         map[string]string `json:"label_map"`
+		ToggleField      string            `json:"toggle_field"`
+		ShowIfSelectedIn string            `json:"show_if_selected_in"`
+		SaveFields       *bool             `json:"save_fields"`
+		Values           map[string]any    `json:"values"`
+		WhenState        []string          `json:"when_state"`
+		Variant          string            `json:"variant"`
 	}
 	if err := json.Unmarshal(raw, &obj); err != nil {
 		return err
 	}
 	a.ID = obj.ID
 	a.Label = obj.Label
+	a.ActiveLabel = strings.TrimSpace(obj.ActiveLabel)
+	a.LabelByField = strings.TrimSpace(obj.LabelByField)
+	a.LabelMap = obj.LabelMap
+	a.ToggleField = strings.TrimSpace(obj.ToggleField)
+	a.ShowIfSelectedIn = strings.TrimSpace(obj.ShowIfSelectedIn)
 	a.SaveFields = obj.SaveFields
 	a.WhenState = obj.WhenState
 	a.Variant = strings.TrimSpace(obj.Variant)
@@ -124,6 +159,61 @@ func (a *petModAction) UnmarshalJSON(raw []byte) error {
 		}
 	}
 	return nil
+}
+
+// ResolveLabel 按当前配置返回按钮展示文案（支持 toggle_field 开关文案与 label_by_field 动态模式文案）。
+func (a petModAction) ResolveLabel(cfg petModConfig) string {
+	if a.ToggleField != "" {
+		if petModActionToggleOn(a, cfg) && a.ActiveLabel != "" {
+			return a.ActiveLabel
+		}
+	}
+	if a.LabelByField != "" && len(a.LabelMap) > 0 {
+		cur := petModEffectiveValue(a.LabelByField, cfg)
+		if mapped := strings.TrimSpace(a.LabelMap[cur]); mapped != "" {
+			return mapped
+		}
+	}
+	if label := strings.TrimSpace(a.Label); label != "" {
+		return label
+	}
+	return a.ID
+}
+
+// petModActionToggleOn 返回开关型动作按钮关联的 checkbox 字段当前是否开启。
+func petModActionToggleOn(act petModAction, cfg petModConfig) bool {
+	if act.ToggleField == "" {
+		return false
+	}
+	return strings.EqualFold(petModEffectiveValue(act.ToggleField, cfg), "true")
+}
+
+// petModActionVisibleWithConfig 同时校验运行态 when_state 与自定义快捷按钮勾选（show_if_selected_in）。
+func petModActionVisibleWithConfig(act petModAction, cfg petModConfig, state string) bool {
+	if !petModActionVisible(act, state) {
+		return false
+	}
+	if act.ShowIfSelectedIn == "" {
+		return true
+	}
+	var target *petModField
+	for i := range cfg.Fields {
+		if cfg.Fields[i].Key == act.ShowIfSelectedIn {
+			target = &cfg.Fields[i]
+			break
+		}
+	}
+	if target == nil {
+		return true
+	}
+	raw, hasRaw := cfg.Values[target.Key]
+	selected := pluginMultiSelectCurrentValuesWithPresence(raw, hasRaw, *target)
+	for _, item := range selected {
+		if strings.EqualFold(strings.TrimSpace(item), strings.TrimSpace(act.ID)) {
+			return true
+		}
+	}
+	return false
 }
 
 // petModActionVisible 判断动作按钮在当前模组运行态下是否可见。
@@ -193,7 +283,7 @@ func petModEffectiveValue(key string, cfg petModConfig) string {
 	case "select":
 		return pluginSelectCurrentValue(raw, *target)
 	case "multi_select":
-		return strings.Join(pluginMultiSelectCurrentValues(raw, *target), ",")
+		return strings.Join(pluginMultiSelectCurrentValuesWithPresence(raw, hasRaw, *target), ",")
 	default:
 		if hasRaw && strings.TrimSpace(raw) != "" {
 			return strings.TrimSpace(raw)
@@ -205,24 +295,49 @@ func petModEffectiveValue(key string, cfg petModConfig) string {
 	}
 }
 
-// petModFieldVisible 判断配置项是否满足 when 条件（无条件时默认可见）。
+// petModFieldVisible 判断配置项是否满足 when / when_not 条件（无条件时默认可见）。
+// when：所有键各自命中允许列表之一才显示；when_not：所有键同时命中排除列表时隐藏。
 func petModFieldVisible(field petModField, cfg petModConfig) bool {
-	if len(field.When) == 0 {
-		return true
-	}
-	for depKey, allowed := range field.When {
-		if len(allowed) == 0 {
-			continue
+	if len(field.When) > 0 {
+		for depKey, allowed := range field.When {
+			if len(allowed) == 0 {
+				continue
+			}
+			cur := petModEffectiveValue(depKey, cfg)
+			matched := false
+			for _, want := range allowed {
+				if strings.EqualFold(cur, strings.TrimSpace(want)) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				return false
+			}
 		}
-		cur := petModEffectiveValue(depKey, cfg)
-		matched := false
-		for _, want := range allowed {
-			if strings.EqualFold(cur, strings.TrimSpace(want)) {
-				matched = true
+	}
+	if len(field.WhenNot) > 0 {
+		allExcluded := true
+		hasRule := false
+		for depKey, excluded := range field.WhenNot {
+			if len(excluded) == 0 {
+				continue
+			}
+			hasRule = true
+			cur := petModEffectiveValue(depKey, cfg)
+			matched := false
+			for _, deny := range excluded {
+				if strings.EqualFold(cur, strings.TrimSpace(deny)) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				allExcluded = false
 				break
 			}
 		}
-		if !matched {
+		if hasRule && allExcluded {
 			return false
 		}
 	}
