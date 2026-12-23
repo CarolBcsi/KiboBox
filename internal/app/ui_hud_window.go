@@ -54,7 +54,7 @@ func hudPillLeft(width float64) float64 {
 }
 
 func hudDragInputRect(pillLeft, height int) mygo.Rectangle {
-	return mygo.Rectangle{X: pillLeft, Y: 0, Width: hudDragHitW, Height: height}
+	return mygo.Rectangle{X: pillLeft, Y: hudPillTop, Width: hudDragHitW, Height: height}
 }
 
 func (a *nativeApp) syncHUDInputRegion() {
@@ -216,8 +216,8 @@ func (a *nativeApp) hudPosition(pid uint32, width, height int) (int, int) {
 		return targetArea.X, targetArea.Y
 	}
 	// 默认优先贴在游戏主窗口纯画面客户区的顶部正中间（多屏异构 DPI 下按显示器原点换算），
-	// 拿不到游戏窗口矩形时回退到游戏所在显示器工作区的顶部正中间。
-	const hudTopMargin = 14
+	// 扣除画布内 hudPillTop 偏移后，胶囊视觉顶边仍精确停在距游戏顶边 14px 处。
+	const hudTopMargin = 14 - hudPillTop
 	anchor := targetArea
 	if hasClient && clientW > 0 && clientH > 0 {
 		anchor = mygo.Rectangle{
@@ -346,14 +346,17 @@ var hudGripIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" fill="current
 var hudMessageIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 3.6h10.8a1 1 0 0 1 1 1v5.4a1 1 0 0 1-1 1H7.2l-3 2.5v-2.5H2.6a1 1 0 0 1-1-1V4.6a1 1 0 0 1 1-1z"/><path d="M4.7 6h6.6M4.7 8.3h4.4"/></svg>`))
 
 type hudGlassPalette struct {
-	tint      s.Color
-	border    s.Color
-	divider   s.Color
-	grip      s.Color
-	gripHover s.Color
-	iconColor s.Color
-	mainText  s.Color
-	subText   s.Color
-	badgeBG   s.Color
-	badgeText s.Color
+	tint         s.Color
+	clarity      float32
+	border       s.Color
+	topHighlight s.Color
+	shadow       s.BoxShadow
+	grip         s.Color
+	gripHover    s.Color
+	iconColor    s.Color
+	mainText     s.Color
+	subText      s.Color
+	badgeBG      s.Color
+	badgeBorder  s.Color
+	badgeText    s.Color
 }

@@ -14,6 +14,10 @@ func RaiseWindow(hwnd uintptr) {}
 
 func CaptureBackdrop(hwnd uintptr) *image.RGBA { return nil }
 
+func CaptureGameBackdrop(hudHWND uintptr, gamePID uint32) *image.RGBA { return nil }
+
+func StopBackdropCapture() {}
+
 func GameProcessID() uint32 { return 0 }
 
 func GameWindowMetrics(pid uint32) (monitor uintptr, relX, relY, w, h int, hasClient bool) {

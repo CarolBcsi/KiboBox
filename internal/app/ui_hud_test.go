@@ -1,6 +1,8 @@
 package app
 
 import (
+	"image"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -423,11 +425,50 @@ func TestHUDGlassPaletteFollowsTheme(t *testing.T) {
 func TestHUDInputRegionOnlyCoversDragHandle(t *testing.T) {
 	left := int(hudPillLeft(hudIdleW))
 	idle := hudDragInputRect(left, hudIdleH)
-	if idle.X != left || idle.Y != 0 || idle.Width != hudDragHitW || idle.Height != hudIdleH {
+	if idle.X != left || idle.Y != hudPillTop || idle.Width != hudDragHitW || idle.Height != hudIdleH {
 		t.Fatalf("待机态输入区域 = %+v", idle)
 	}
 	if idle.Width >= hudCanvasW/4 {
 		t.Fatalf("输入区域过宽（%d / %d），会遮挡游戏操作", idle.Width, hudCanvasW)
+	}
+}
+
+func TestHUDBackdropLumaHysteresis(t *testing.T) {
+	darkImg := image.NewRGBA(image.Rect(0, 0, hudCanvasW, hudCanvasH))
+	for i := 0; i < len(darkImg.Pix); i += 4 {
+		darkImg.Pix[i], darkImg.Pix[i+1], darkImg.Pix[i+2], darkImg.Pix[i+3] = 24, 28, 36, 255
+	}
+	luma, ok := sampleHUDBackdropLuma(darkImg, hudPillLeft(hudIdleW), hudPillTop, hudIdleW, hudIdleH, hudCanvasW, hudCanvasH)
+	if !ok || luma >= 0.2 {
+		t.Fatalf("暗背景采样异常：luma=%.3f ok=%v", luma, ok)
+	}
+	h := &pluginHUD{}
+	h.updateBackdropLuma(luma)
+	if !h.backdropLumaInit || !h.adaptiveDark {
+		t.Fatalf("暗背景首次采样应进入暗玻璃：%+v", h)
+	}
+	// 略高于中值的灰色不应因轻微波动立刻跳切（迟滞保护）。
+	h.updateBackdropLuma(0.58)
+	if !h.adaptiveDark {
+		t.Fatal("迟滞区间内不应闪烁切到浅玻璃")
+	}
+	// 持续高亮度画面应平滑切到浅玻璃。
+	brightImg := image.NewRGBA(image.Rect(0, 0, hudCanvasW, hudCanvasH))
+	c := color.RGBA{R: 235, G: 240, B: 248, A: 255}
+	for y := 0; y < hudCanvasH; y++ {
+		for x := 0; x < hudCanvasW; x++ {
+			brightImg.SetRGBA(x, y, c)
+		}
+	}
+	brightLuma, ok := sampleHUDBackdropLuma(brightImg, hudPillLeft(hudIdleW), hudPillTop, hudIdleW, hudIdleH, hudCanvasW, hudCanvasH)
+	if !ok || brightLuma <= 0.85 {
+		t.Fatalf("亮背景采样异常：luma=%.3f ok=%v", brightLuma, ok)
+	}
+	for i := 0; i < 12; i++ {
+		h.updateBackdropLuma(brightLuma)
+	}
+	if h.adaptiveDark {
+		t.Fatalf("持续亮背景应切到浅玻璃，当前 luma=%.3f", h.backdropLuma)
 	}
 }
 
@@ -436,7 +477,7 @@ func TestHUDPositionClampsToVisibleDisplay(t *testing.T) {
 	secondary := mygo.Rectangle{X: 1920, Y: 0, Width: 1920, Height: 1040}
 
 	// 仍在副屏内：保持在副屏且右边界夹紧。
-	x, y := clampHUDPosition(3600, 100, hudCanvasW, hudCanvasH, []mygo.Rectangle{primary, secondary}, primary)
+	x, y := clampHUDPosition(3500, 100, hudCanvasW, hudCanvasH, []mygo.Rectangle{primary, secondary}, primary)
 	if x != 3840-hudCanvasW || y != 100 {
 		t.Fatalf("副屏右边界夹紧 = (%d, %d)，想要 (%d, 100)", x, y, 3840-hudCanvasW)
 	}

@@ -190,11 +190,10 @@ func (a *nativeApp) stopHUDBackdropLoop() {
 		a.hud.backdropTimer.Stop()
 		a.hud.backdropTimer = nil
 	}
-	if a.hud.win != nil {
-		hudwin.SetCaptureExcluded(a.hud.win.NativeHandle(), false)
-	}
+	hudwin.StopBackdropCapture()
 	a.hud.capturing = false
 	a.hud.backdrop = nil
+	a.hud.backdropLumaInit = false
 }
 
 func (a *nativeApp) refreshHUDBackdrop() {
@@ -206,18 +205,20 @@ func (a *nativeApp) refreshHUDBackdrop() {
 	if hwnd == 0 {
 		return
 	}
+	gamePID := a.hudGamePID()
+	if gamePID == 0 {
+		return
+	}
 	gen := hud.backdropGen
 	hud.capturing = true
-	// 仅在抓背景这一帧短暂排除 HUD 自身，抓完立即恢复 WDA_NONE，兼顾真液态玻璃折射与截图可见。
-	hudwin.SetCaptureExcluded(hwnd, true)
+	// 使用 WGC 定向抓取游戏窗口的 GPU 画面，天然排除浮在其上的 HUD，
+	// 无需设置 WDA_EXCLUDEFROMCAPTURE，系统与第三方截图工具随时可拍到 HUD。
 	go func() {
-		hudwin.WaitDWMFrame()
-		img := hudwin.CaptureBackdrop(hwnd)
+		img := hudwin.CaptureGameBackdrop(hwnd, gamePID)
 		if a.win == nil {
 			return
 		}
 		a.win.Update(func() {
-			hudwin.SetCaptureExcluded(hwnd, false)
 			if a.hud == nil {
 				return
 			}

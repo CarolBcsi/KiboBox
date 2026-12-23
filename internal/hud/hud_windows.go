@@ -39,6 +39,7 @@ var hudBitBlt = hudGdi32.NewProc("BitBlt")
 
 var hudDwmapi = windows.NewLazySystemDLL("dwmapi.dll")
 var hudDwmSetWindowAttribute = hudDwmapi.NewProc("DwmSetWindowAttribute")
+var hudDwmGetWindowAttribute = hudDwmapi.NewProc("DwmGetWindowAttribute")
 var hudDwmFlush = hudDwmapi.NewProc("DwmFlush")
 
 type hudWindowSearch struct {

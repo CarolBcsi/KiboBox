@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"math"
 	"regexp"
 	"time"
@@ -54,11 +55,14 @@ type pluginHUD struct {
 	cachedPID       uint32
 	pidCheckedAt    time.Time
 	followCheckedAt time.Time
-	backdropGen     uint64
-	backdropTimer   *time.Timer
-	backdrop        *ui.Bitmap
-	capturing       bool
-	winW, winH      int // 当前窗口实际尺寸
+	backdropGen      uint64
+	backdropTimer    *time.Timer
+	backdrop         *ui.Bitmap
+	backdropLuma     float64 // 平滑后的背后画面相对亮度 [0, 1]
+	backdropLumaInit bool
+	adaptiveDark     bool // 随游戏画面亮度自适应的明暗态（带迟滞防闪烁）
+	capturing        bool
+	winW, winH       int // 当前窗口实际尺寸
 	lastX, lastY    int // 上次由程序放置的窗口坐标，用于检测游戏窗口是否移动
 	savePos         *time.Timer
 	model           hudModel
@@ -105,8 +109,9 @@ type hudModel struct {
 }
 
 const (
-	hudCanvasW       = 464 // 画布宽，为 424px 展开态预留左右 Q 弹过冲余量
-	hudCanvasH       = 152 // 画布高，为多行模组消息卡片与 Q 弹过冲预留高度
+	hudCanvasW       = 496 // 画布宽，为 424px 展开态预留左右 Q 弹过冲与悬浮阴影余量
+	hudCanvasH       = 184 // 画布高，为多行模组消息卡片、顶部受光与底部柔散阴影预留高度
+	hudPillTop       = 12  // 胶囊距透明画布顶边的偏移，避免顶部环境阴影被窗口边缘裁切
 	hudIdleW         = 172 // 待机紧凑小药丸
 	hudIdleH         = 36
 	hudScanW         = 424 // 脉冲扫描 / 常驻展开横条
@@ -255,4 +260,81 @@ func (a *nativeApp) animateHUDTo(m hudModel) {
 			}
 		}
 	}()
+}
+
+// sampleHUDBackdropLuma 按 8×4 网格采样胶囊正背后的游戏画面平均相对亮度（Rec.709），
+// 兼容任意 DPI 缩放比（将 DIP 胶囊坐标按画布比例映射到物理截图坐标）。
+func sampleHUDBackdropLuma(img *image.RGBA, pillLeft, pillTop, pillW, pillH float64, canvasW, canvasH int) (float64, bool) {
+	if img == nil || canvasW <= 0 || canvasH <= 0 || pillW <= 0 || pillH <= 0 {
+		return 0, false
+	}
+	b := img.Bounds()
+	imgW, imgH := b.Dx(), b.Dy()
+	if imgW <= 0 || imgH <= 0 {
+		return 0, false
+	}
+	scaleX := float64(imgW) / float64(canvasW)
+	scaleY := float64(imgH) / float64(canvasH)
+	x0 := pillLeft * scaleX
+	y0 := pillTop * scaleY
+	x1 := (pillLeft + pillW) * scaleX
+	y1 := (pillTop + pillH) * scaleY
+
+	const cols, rows = 8, 4
+	var sum float64
+	count := 0
+	for r := 0; r < rows; r++ {
+		fy := (float64(r) + 0.5) / float64(rows)
+		py := b.Min.Y + int(y0+(y1-y0)*fy)
+		if py < b.Min.Y {
+			py = b.Min.Y
+		} else if py >= b.Max.Y {
+			py = b.Max.Y - 1
+		}
+		for c := 0; c < cols; c++ {
+			fx := (float64(c) + 0.5) / float64(cols)
+			px := b.Min.X + int(x0+(x1-x0)*fx)
+			if px < b.Min.X {
+				px = b.Min.X
+			} else if px >= b.Max.X {
+				px = b.Max.X - 1
+			}
+			off := img.PixOffset(px, py)
+			if off < 0 || off+2 >= len(img.Pix) {
+				continue
+			}
+			rr := float64(img.Pix[off])
+			gg := float64(img.Pix[off+1])
+			bb := float64(img.Pix[off+2])
+			sum += (0.2126*rr + 0.7152*gg + 0.0722*bb) / 255.0
+			count++
+		}
+	}
+	if count == 0 {
+		return 0, false
+	}
+	return sum / float64(count), true
+}
+
+// updateBackdropLuma 对背后画面亮度做指数平滑并用迟滞阈值切换亮/暗玻璃，避免画面晃动时闪烁。
+func (h *pluginHUD) updateBackdropLuma(luma float64) {
+	if h == nil {
+		return
+	}
+	if !h.backdropLumaInit {
+		h.backdropLuma = luma
+		h.backdropLumaInit = true
+		h.adaptiveDark = luma < 0.54
+		return
+	}
+	h.backdropLuma = h.backdropLuma*0.82 + luma*0.18
+	if h.adaptiveDark {
+		if h.backdropLuma > 0.62 {
+			h.adaptiveDark = false
+		}
+	} else {
+		if h.backdropLuma < 0.46 {
+			h.adaptiveDark = true
+		}
+	}
 }
