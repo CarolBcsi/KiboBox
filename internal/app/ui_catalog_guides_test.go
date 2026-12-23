@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,16 +70,16 @@ func TestGuideRecommendationLocatesPetInItsHouse(t *testing.T) {
 			if _, ok := tt.Find("奇波29"); !ok {
 				t.Fatal("fifth mining recommendation is missing")
 			}
-			score, ok := tt.Find("评分 50 · 基础 +17%")
+			score, ok := tt.Find("评分 50 · 基础 +17.65%")
 			if !ok {
 				t.Fatal("base efficiency score is missing")
 			}
 			tt.MoveTo(ui.Point{X: score.X + score.W/2, Y: score.Y + score.H/2})
 			tt.Advance(time.Second)
 			tt.Frame()
-			if _, ok := tt.Find(fmt.Sprintf("%s = 1500 · 15.00%%（存档配表） · 未取整基础效率 +17.65%%",
+			if _, ok := tt.Find(fmt.Sprintf("%s = 1500 · 15.00%%（存档配表） · 基础效率 +17.65%%",
 				mining.OutputTargets[0].Field)); !ok {
-				t.Fatal("score tooltip did not show source and unrounded efficiency")
+				t.Fatal("score tooltip did not show source and exact base efficiency")
 			}
 
 			if err := tt.Click("奇波29"); err != nil {
@@ -271,6 +272,46 @@ func TestGuideOutputUsesMatchingTalentAndWorkRules(t *testing.T) {
 	pastureResult := app.guideOutput(pastureWithTalent, guidePastureTarget, "PastureTimeReduct")
 	if !pastureResult.HasTotal || !pastureResult.HasBase || math.Abs(pastureResult.Total-(1/.7792-1)) > 1e-9 {
 		t.Fatalf("牧场采收应忽略天赋并保留总效率：%v", pastureResult)
+	}
+}
+
+func TestGuideMiningEfficiencyFormula(t *testing.T) {
+	app := &nativeApp{pets: &nativePetExport{
+		LaborEfficiency: map[string]map[string]int{
+			"77": {"GatherTimeReduct": 2456},
+		},
+	}}
+	pioneer := app.guideOutput(guideCandidate{
+		Grade: 77,
+		Talents: []guideTalent{{
+			Name: "采矿先锋", Level: 3, TargetID: 2003,
+			Effect: &guideTalentEffect{Kind: "time", Label: "耗时 −", Percent: 10},
+		}},
+	}, 2003, "GatherTimeReduct")
+	// 游戏公式：采集周期 ∝ (1 - 科技与天赋缩时) × (1 - 评分缩时)。
+	// 不计心得时，10% 间隔天赋与 24.56% 评分缩时是两个乘区，总效率为 +47.28%。
+	wantBase := 1/(1-0.2456) - 1
+	wantTotal := 1/((1-0.2456)*(1-0.10)) - 1
+	if !pioneer.HasBase || math.Abs(pioneer.Base-wantBase) > 1e-9 {
+		t.Fatalf("mining base = %v, want %v", pioneer.Base, wantBase)
+	}
+	if !pioneer.HasTotal || math.Abs(pioneer.Total-wantTotal) > 1e-9 {
+		t.Fatalf("mining total = %v, want %v", pioneer.Total, wantTotal)
+	}
+	if !strings.Contains(pioneer.TotalTip, "评分缩时 24.56%") || !strings.Contains(pioneer.TotalTip, "天赋缩时 10%") ||
+		!strings.Contains(pioneer.TotalTip, "未计入心得") {
+		t.Fatalf("mining total tooltip = %q", pioneer.TotalTip)
+	}
+	intuition := app.guideOutput(guideCandidate{
+		Grade: 77,
+		Talents: []guideTalent{{
+			Name: "采矿直觉", Level: 3, TargetID: 2003,
+			Effect: &guideTalentEffect{Kind: "double", Label: "双倍", Percent: 10},
+		}},
+	}, 2003, "GatherTimeReduct")
+	wantIntuition := 1.10/(1-0.2456) - 1
+	if !intuition.HasTotal || math.Abs(intuition.Total-wantIntuition) > 1e-9 {
+		t.Fatalf("mining intuition total = %v, want %v", intuition.Total, wantIntuition)
 	}
 }
 

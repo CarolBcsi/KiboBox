@@ -18,7 +18,7 @@ func (a *nativeApp) guideHomesteadContent(owned map[int]int, columns int, cardWi
 	hasInventory := a.pets != nil && len(a.pets.Pets) > 0
 	paragraph := "载入「我的奇波」数据后，可按工种评分和对口天赋推荐仓库个体。"
 	if hasInventory {
-		paragraph = "优先用存档配表换算基础效果，缺项用内置参考表。总效率计入该场景适用的天赋，未计入心得、建筑加成和配方取整。返料和饱腹单列。"
+		paragraph = "优先用存档配表换算基础效果，缺项用内置参考表。总效率按产出速度相对无派驻时的提升计算，计入该场景适用的天赋（评分缩时与天赋缩时乘算，双倍按期望计入），未计入心得、建筑加成和采集周期取整。返料和饱腹单列。"
 	}
 	paragraphs := []string{paragraph}
 	if !hasInventory {
@@ -472,6 +472,20 @@ func (a *nativeApp) guideOutput(candidate guideCandidate, target int, field stri
 	case "maturity":
 		out.Label = "成熟效率 +"
 	}
+	if out.TotalTip == "" {
+		formula := "(1+双倍)÷((1-评分缩时)×(1-天赋缩时))−1"
+		if field == "WaterTimeReduct" {
+			formula = "(1+双倍)÷(1-评分缩时−天赋缩时)−1"
+		}
+		detail := fmt.Sprintf("评分缩时 %.2f%%", scoreEffect*100)
+		if timeReduction > 0 {
+			detail += fmt.Sprintf("，天赋缩时 %g%%", timeReduction*100)
+		}
+		if doubleChance > 0 {
+			detail += fmt.Sprintf("，双倍产出 %g%%", doubleChance*100)
+		}
+		out.TotalTip = fmt.Sprintf("总效率 = %s；%s；未计入心得、建筑加成和采集周期取整", formula, detail)
+	}
 	if remaining > 0 {
 		out.Total = (1+doubleChance)/remaining - 1
 		out.HasTotal = true
@@ -530,11 +544,13 @@ func (a *nativeApp) guideCandidateRow(row guideCandidateOutput) {
 	scoreText := fmt.Sprintf("评分 %d", candidate.Grade)
 	scoreTip := row.Output.RateInfo
 	if row.Output.HasBase {
-		scoreText += fmt.Sprintf(" · 基础 +%d%%", int(math.Floor(row.Output.Base*100+1e-7)))
+		// 基础百分比与总效率一样保留实际精度，避免截成整数后与总效率
+		// 反算结果对不上（例如 32.56% 截成 32% 后乘 0.9 得不到 47.28%）。
+		scoreText += fmt.Sprintf(" · 基础 +%s%%", trimNumber(row.Output.Base*100))
 		if scoreTip != "" {
 			scoreTip += " · "
 		}
-		scoreTip += fmt.Sprintf("未取整基础效率 +%.2f%%", row.Output.Base*100)
+		scoreTip += fmt.Sprintf("基础效率 +%.2f%%", row.Output.Base*100)
 	}
 
 	button := ui.ButtonBase().Style(s.Width(s.Fill), s.Padding(7, 9), s.Radius(9), s.Background(a.pal.surface), s.BorderWidth(1), s.BorderColor(s.Transparent), s.Align(s.Start), s.Gap(7), s.Hover(s.BorderColor(a.pal.accent), s.Background(a.pal.accentSoft))).Children(func() {
